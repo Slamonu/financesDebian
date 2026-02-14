@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+html, body {
+    height: 100%;
+    margin: 0;
+    font-family: Arial, sans-serif;
+}
+
+/* Page layout (column) */
+body {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Header (row flexbox) */
+.header {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+
+    background: tomato;
+    padding: 20px;
+    font-weight: bold;
+}
+
+/* Footer (row flexbox) */
+.footer {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+
+    background: lightgreen;
+    padding: 15px;
+    font-weight: bold;
+}
+
+/* Middle section */
+.content {
+    flex: 1;
+    display: flex;         /* row layout */
+    overflow: hidden;
+}
+
+/* Left sidebar (column flexbox) */
+.aside-1 {
+    display: flex;
+    flex-direction: column;
+
+    width: 200px;
+    background: gold;
+    padding: 10px;
+    gap: 10px;
+    overflow-y: auto;
+}
+
+/* Right sidebar (column flexbox) */
+.aside-2 {
+    display: flex;
+    flex-direction: column;
+
+    width: 200px;
+    background: hotpink;
+    padding: 10px;
+    gap: 10px;
+    overflow-y: auto;
+}
+
+/* Main content (row flexbox) */
+.main {
+    flex: 1;
+
+    display: flex;
+    flex-direction: row;
+    gap: 20px;
+
+    background: deepskyblue;
+    padding: 20px;
+    overflow-y: auto;
+}
+</style>
+</head>
+
+<body>
+
+<header class="header">
+    <div>Header Left</div>
+    <div>Header Center</div>
+    <div>Header Right</div>
+</header>
+
+<div class="content">
+    <aside class="aside-1">
+        <div>Menu 1</div>
+        <div>Menu 2</div>
+        <div>Menu 3</div>
+    </aside>
+
+    <article class="main">
+        <div>Main Block 1</div>
+        <div>Main Block 2</div>
+        <div>Main Block 3</div>
+    </article>
+
+    <aside class="aside-2">
+        <div>Widget 1</div>
+        <div>Widget 2</div>
+        <div>Widget 3</div>
+    </aside>
+</div>
+
+<footer class="footer">
+    <div>Footer Left</div>
+    <div>Footer Center</div>
+    <div>Footer Right</div>
+</footer>
+
+</body>
+</html>
