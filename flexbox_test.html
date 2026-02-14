@@ -1,122 +1,183 @@
 <!DOCTYPE html>
 <html>
+
 <head>
-<style>
-html, body {
-    height: 100%;
-    margin: 0;
-    font-family: Arial, sans-serif;
-}
+    <style>
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+            font-family: Arial, sans-serif;
+        }
 
-/* Page layout (column) */
-body {
-    display: flex;
-    flex-direction: column;
-}
+        /* Page layout (column) */
+        body {
+            display: flex;
+            flex-direction: column;
+            background-color: black;
+        }
 
-/* Header (row flexbox) */
-.header {
-    display: flex;
-    flex-direction: row;
-    justify-content: center;
-    align-items: center;
+        /* Header (row flexbox) */
+        .header {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            align-items: center;
 
-    background: tomato;
-    padding: 20px;
-    font-weight: bold;
-}
+            background: tomato;
+            padding: 20px;
+            font-weight: bold;
+        }
 
-/* Footer (row flexbox) */
-.footer {
-    display: flex;
-    flex-direction: row;
-    justify-content: center;
-    align-items: center;
+        /* Footer (row flexbox) */
+        .footer {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            align-items: center;
 
-    background: lightgreen;
-    padding: 15px;
-    font-weight: bold;
-}
+            background: lightgreen;
+            padding: 15px;
+            font-weight: bold;
+        }
 
-/* Middle section */
-.content {
-    flex: 1;
-    display: flex;         /* row layout */
-    overflow: hidden;
-}
+        /* Middle section */
+        .content {
+            flex: 1;
+            display: flex;
+            /* row layout */
+            overflow: hidden;
+        }
 
-/* Left sidebar (column flexbox) */
-.aside-1 {
-    display: flex;
-    flex-direction: column;
+        /* Left sidebar (column flexbox) */
+        .aside-1 {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            width: 200px;
+            background: gold;
+            padding: 10px;
+            gap: 10px;
+            overflow-y: auto;
+        }
 
-    width: 200px;
-    background: gold;
-    padding: 10px;
-    gap: 10px;
-    overflow-y: auto;
-}
+        /* Right sidebar (column flexbox) */
+        .aside-2 {
+            display: flex;
+            flex-direction: column;
 
-/* Right sidebar (column flexbox) */
-.aside-2 {
-    display: flex;
-    flex-direction: column;
+            width: 200px;
+            background: hotpink;
+            padding: 10px;
+            gap: 10px;
+            overflow-y: auto;
+        }
 
-    width: 200px;
-    background: hotpink;
-    padding: 10px;
-    gap: 10px;
-    overflow-y: auto;
-}
+        /* Main content (row flexbox) */
+        .main {
+            flex: 1;
 
-/* Main content (row flexbox) */
-.main {
-    flex: 1;
+            display: grid;
+            /* 3 equal columns */
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
 
-    display: flex;
-    flex-direction: row;
-    gap: 20px;
+            background: deepskyblue;
+            padding: 20px;
+            overflow-y: auto;
+        }
 
-    background: deepskyblue;
-    padding: 20px;
-    overflow-y: auto;
-}
-</style>
+        .sidebar-btn {
+            border-radius: 10px;
+            background-color: #db1f48;
+            color: white;
+            transition: background-color 750ms;
+        }
+
+        .sidebar-btn:hover {
+            background-color: #004369;
+        }
+
+        .fade:focus,
+        .fade:active {
+            background-color: black;
+            transition: none;
+        }
+
+        .btn-label {
+            margin: 10px;
+        }
+
+        .card {
+            display: flex;
+            background-color: #004369;
+            color: white;
+            border-radius: 8px;
+            align-items: center;
+            justify-content: center;
+            min-height: 100px;
+        }
+
+        /* Takes 1 column (33%) */
+        .span-1 {
+            grid-column: span 1;
+        }
+
+        /* Takes 2 columns (66%) */
+        .span-2 {
+            grid-column: span 2;
+        }
+
+        /* Takes full row (100%) */
+        .span-3 {
+            grid-column: span 3;
+        }
+    </style>
 </head>
 
 <body>
 
-<header class="header">
-    <div>Header Left</div>
-    <div>Header Center</div>
-    <div>Header Right</div>
-</header>
+    <header class="header">
+        <div>Header Left</div>
+        <div>Header Center</div>
+        <div>Header Right</div>
+    </header>
 
-<div class="content">
-    <aside class="aside-1">
-        <div>Menu 1</div>
-        <div>Menu 2</div>
-        <div>Menu 3</div>
-    </aside>
+    <div class="content">
+        <aside class="aside-1">
+            <div class="sidebar-btn">
+                <div class="btn-label">Menu 1</div>
+            </div>
+            <div class="sidebar-btn">
+                <div class="btn-label">Menu 2</div>
+            </div>
+            <div class="sidebar-btn">
+                <div class="btn-label">Menu 3</div>
+            </div>
+        </aside>
 
-    <article class="main">
-        <div>Main Block 1</div>
-        <div>Main Block 2</div>
-        <div>Main Block 3</div>
-    </article>
+        <article class="main">
+            <div class="card span-1">Main Block 1</div>
+            <div class="card span-1">Main Block 2</div>
+            <div class="card span-1">Main Block 3</div>
+            <div class="card span-2">Main Block 1</div>
+            <div class="card span-1">Main Block 2</div>
+            <div class="card span-3">Main Block 3</div>
+        </article>
 
-    <aside class="aside-2">
-        <div>Widget 1</div>
-        <div>Widget 2</div>
-        <div>Widget 3</div>
-    </aside>
-</div>
+        <aside class="aside-2">
+            <div>Widget 1</div>
+            <div>Widget 2</div>
+            <div>Widget 3</div>
+        </aside>
+    </div>
 
-<footer class="footer">
-    <div>Footer Left</div>
-    <div>Footer Center</div>
-    <div>Footer Right</div>
-</footer>
+    <footer class="footer">
+        <div>Footer Left</div>
+        <div>Footer Center</div>
+        <div>Footer Right</div>
+    </footer>
 
 </body>
+
 </html>
