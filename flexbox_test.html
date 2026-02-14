@@ -5,7 +5,7 @@
     <style>
         html,
         body {
-            height: 100%;
+            min-height: 100%;
             margin: 0;
             font-family: Arial, sans-serif;
         }
@@ -45,20 +45,20 @@
         .content {
             flex: 1;
             display: flex;
-            /* row layout */
-            overflow: hidden;
         }
 
         /* Left sidebar (column flexbox) */
-        .aside-1 {
+        .sidebar-left {
+            position: sticky;
+            top: 0;
+            height: 100vh;
             display: flex;
             flex-direction: column;
-            justify-content: center;
+            justify-content: flex-start;
             width: 200px;
             background: gold;
             padding: 10px;
             gap: 10px;
-            overflow-y: auto;
         }
 
         /* Right sidebar (column flexbox) */
@@ -96,6 +96,18 @@
 
         .sidebar-btn:hover {
             background-color: #004369;
+        }
+
+        .sidebar-title {
+            margin-bottom: auto;
+            /* pushes the rest downward */
+        }
+
+        .sidebar-center-group {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 10px;
         }
 
         .fade:focus,
@@ -137,22 +149,25 @@
 
 <body>
 
-    <header class="header">
+    <!--    <header class="header">
         <div>Header Left</div>
         <div>Header Center</div>
         <div>Header Right</div>
     </header>
-
+-->
     <div class="content">
-        <aside class="aside-1">
-            <div class="sidebar-btn">
-                <div class="btn-label">Menu 1</div>
-            </div>
-            <div class="sidebar-btn">
-                <div class="btn-label">Menu 2</div>
-            </div>
-            <div class="sidebar-btn">
-                <div class="btn-label">Menu 3</div>
+        <aside class="sidebar-left">
+            <div class="sidebar-title">Minha Carteira</div>
+            <div class="sidebar-center-group">
+                <div class="sidebar-btn">
+                    <div class="btn-label">Menu 1</div>
+                </div>
+                <div class="sidebar-btn">
+                    <div class="btn-label">Menu 2</div>
+                </div>
+                <div class="sidebar-btn">
+                    <div class="btn-label">Menu 3</div>
+                </div>
             </div>
         </aside>
 
@@ -163,21 +178,35 @@
             <div class="card span-2">Main Block 1</div>
             <div class="card span-1">Main Block 2</div>
             <div class="card span-3">Main Block 3</div>
+            <div class="card span-1">Main Block 1</div>
+            <div class="card span-1">Main Block 2</div>
+            <div class="card span-1">Main Block 3</div>
+            <div class="card span-2">Main Block 1</div>
+            <div class="card span-1">Main Block 2</div>
+            <div class="card span-3">Main Block 3</div>
+            <div class="card span-1">Main Block 1</div>
+            <div class="card span-1">Main Block 2</div>
+            <div class="card span-1">Main Block 3</div>
+            <div class="card span-2">Main Block 1</div>
+            <div class="card span-1">Main Block 2</div>
+            <div class="card span-3">Main Block 3</div>
         </article>
 
+        <!--
         <aside class="aside-2">
             <div>Widget 1</div>
             <div>Widget 2</div>
             <div>Widget 3</div>
         </aside>
+    -->
     </div>
-
+    <!--
     <footer class="footer">
         <div>Footer Left</div>
         <div>Footer Center</div>
         <div>Footer Right</div>
     </footer>
-
+-->
 </body>
 
 </html>
