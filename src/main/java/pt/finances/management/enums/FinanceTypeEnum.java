@@ -19,6 +19,6 @@ public enum FinanceTypeEnum {
                 return type;
             }
         }
-        throw new IllegalArgumentException("Invalid FinanceType code: " + code);
+        throw new IllegalArgumentException("Invalid Finance Type code: " + code);
     }
 }
