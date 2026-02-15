@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="#{app.title}">Finance Dashboard</title>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+</head>
+
+<body>
+
+<!--    <header class="header">
+    <div>Header Left</div>
+    <div>Header Center</div>
+    <div>Header Right</div>
+</header>
+-->
+<div class="content">
+    <aside class="sidebar-left">
+        <h2 class="sidebar-title" th:text="#{app.logo}">My Wallet</h2>
+        <div class="sidebar-center-group">
+            <div class="sidebar-btn">
+                <div class="btn-label" th:text="#{menu.dashboard}">Dashboard</div>
+            </div>
+            <div class="sidebar-btn">
+                <div class="btn-label" th:text="#{menu.message}">Message</div>
+            </div>
+            <div class="sidebar-btn">
+                <div class="btn-label" th:text="#{menu.notifications}">Notifications</div>
+            </div>
+        </div>
+    </aside>
+
+    <article class="main">
+        <div class="card span-1">
+            <h3>$1100.00</h3>
+            <h3 th:text="#{card.earnings}">Total Earnings</h3>
+        </div>
+        <div class="card span-1">
+            <h3>$600.00</h3>
+            <h3 th:text="#{card.expenses}">Total1 Expenses</h3>
+        </div>
+        <div class="card span-1">
+            <h3>$500.00</h3>
+            <h3 th:text="#{card.savings}">Total Savings</h3>
+        </div>
+        <div class="card span-2">
+            <div th:replace="fragments/home/chart"></div>
+        </div>
+        <div class="card span-1">
+            <div class="side-widgets">
+                <div class="savings">
+                    <h3 th:text="#{side.savings}">Savings</h3>
+                    <h2>$300.00</h2>
+                    <div class="bars">
+                        <div></div>
+                        <div></div>
+                        <div></div>
+                        <div></div>
+                        <div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="card span-2">
+            <div class="chart-container">
+                <canvas id="savingsChart"></canvas>
+            </div>
+        </div>
+        <div class="card span-1">
+            <div class="transactions">
+                <h3 th:text="#{side.latestTransactions}">Latest Transactions</h3>
+                <div class="transaction">
+                    <span>Payment to Nick</span>
+                    <span>$300</span>
+                </div>
+                <div class="transaction">
+                    <span>Receive Salary</span>
+                    <span>$2000</span>
+                </div>
+            </div>
+        </div>
+    </article>
+
+    <!--
+    <aside class="aside-2">
+        <div>Widget 1</div>
+        <div>Widget 2</div>
+        <div>Widget 3</div>
+    </aside>
+-->
+</div>
+<!--
+<footer class="footer">
+    <div>Footer Left</div>
+    <div>Footer Center</div>
+    <div>Footer Right</div>
+</footer>
+-->
+</body>
+
+</html>

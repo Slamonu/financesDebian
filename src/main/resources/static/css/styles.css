@@ -1,0 +1,145 @@
+html,
+body {
+    min-height: 100%;
+    margin: 0;
+    font-family: Arial, sans-serif;
+}
+
+/* Page layout (column) */
+body {
+    display: flex;
+    flex-direction: column;
+    background-color: black;
+    color: white;
+}
+
+/* Header (row flexbox) */
+.header {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+
+    background: tomato;
+    padding: 20px;
+    font-weight: bold;
+}
+
+/* Footer (row flexbox) */
+.footer {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+
+    background: lightgreen;
+    padding: 15px;
+    font-weight: bold;
+}
+
+/* Middle section */
+.content {
+    flex: 1;
+    display: flex;
+}
+
+/* Left sidebar (column flexbox) */
+.sidebar-left {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    width: 200px;
+    background: #1e1630;
+    padding: 10px;
+    gap: 10px;
+}
+
+/* Right sidebar (column flexbox) */
+.aside-2 {
+    display: flex;
+    flex-direction: column;
+
+    width: 200px;
+    background: hotpink;
+    padding: 10px;
+    gap: 10px;
+    overflow-y: auto;
+}
+
+/* Main content (row flexbox) */
+.main {
+    flex: 1;
+
+    display: grid;
+    /* 3 equal columns */
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.sidebar-btn {
+    border-radius: 10px;
+    background: linear-gradient(90deg, #a100ff, #7a00ff);
+    transition: 1s;
+}
+
+.sidebar-btn:hover {
+    background: linear-gradient(90deg, #7a00ff, #a100ff);
+}
+
+.sidebar-title {
+    margin-bottom: auto;
+    /* pushes the rest downward */
+}
+
+.sidebar-center-group {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+}
+
+.fade:focus,
+.fade:active {
+    background-color: black;
+    transition: none;
+}
+
+.btn-label {
+    margin: 10px;
+}
+
+.card {
+    display: flex;
+    background: #a100ff;
+    color: white;
+    flex-direction: column;
+    border-radius: 8px;
+    align-items: center;
+    justify-content: center;
+    min-height: 100px;
+    transition: 1s;
+}
+
+.card:hover {
+    background: #7a00ff;
+}
+
+/* Takes 1 column (33%) */
+.span-1 {
+    grid-column: span 1;
+}
+
+/* Takes 2 columns (66%) */
+.span-2 {
+    grid-column: span 2;
+}
+
+/* Takes full row (100%) */
+.span-3 {
+    grid-column: span 3;
+}
