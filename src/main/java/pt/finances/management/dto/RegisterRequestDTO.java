@@ -8,6 +8,7 @@ import pt.finances.management.enums.PaymentMethodEnum;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Getter
 @Setter
@@ -16,7 +17,7 @@ public class RegisterRequestDTO {
     private FinanceTypeEnum type;
     private BigDecimal amount;
     @JsonFormat(pattern = "yyyy-MM-dd")
-    private LocalDate date;
+    private LocalDateTime date;
     private PaymentMethodEnum paymentMethod;
     private String note;
 }
