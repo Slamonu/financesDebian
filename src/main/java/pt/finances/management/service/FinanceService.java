@@ -16,11 +16,9 @@ import java.util.List;
 public class FinanceService {
 
     private final FinanceRepository repository;
-    private final FinanceMapper mapper;
 
-    public FinanceService(FinanceRepository repository, FinanceMapper mapper) {
+    public FinanceService(FinanceRepository repository) {
         this.repository = repository;
-        this.mapper = mapper;
     }
 
     private List<Finance> getAll() {
@@ -34,7 +32,7 @@ public class FinanceService {
     public void registerFinance(RegisterRequestDTO registerRequestDTO) throws FinanceMapperException, FinanceRepositoryException {
         //TODO: PROPER LOGGING
         try {
-            Finance finance = mapper.dtoToEntity(registerRequestDTO);
+            Finance finance = FinanceMapper.dtoToEntity(registerRequestDTO);
             repository.save(finance);
         } catch (FinanceMapperException e) {
             throw e;

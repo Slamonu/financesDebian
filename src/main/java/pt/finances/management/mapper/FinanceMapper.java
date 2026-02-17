@@ -6,7 +6,7 @@ import pt.finances.management.entity.Finance;
 
 public class FinanceMapper {
 
-    public Finance dtoToEntity(RegisterRequestDTO registerRequestDTO) throws FinanceMapperException {
+    public static Finance dtoToEntity(RegisterRequestDTO registerRequestDTO) throws FinanceMapperException {
         //TODO: PROPER LOGGING
         try{
             return Finance.builder()
