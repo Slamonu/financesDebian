@@ -10,6 +10,6 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class ChartFinanceDTO {
 
-    private BigDecimal amount;
+    private double amount;
     private LocalDate date;
 }

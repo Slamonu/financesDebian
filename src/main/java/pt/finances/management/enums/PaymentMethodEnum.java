@@ -1,5 +1,8 @@
 package pt.finances.management.enums;
 
+import lombok.Getter;
+
+@Getter
 public enum PaymentMethodEnum {
     CASH(1),
     DEBIT_CARD(2),

@@ -6,6 +6,6 @@ import pt.finances.management.entity.Finance;
 public class ChartFinanceMapper {
 
     public static ChartFinanceDTO financeToDTO(Finance finance) {
-        return new ChartFinanceDTO(finance.getAmount(), finance.getDate().toLocalDate());
+        return new ChartFinanceDTO(finance.getAmount().doubleValue(), finance.getDate().toLocalDate());
     }
 }
