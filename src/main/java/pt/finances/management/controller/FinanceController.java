@@ -27,6 +27,7 @@ public class FinanceController {
 
     @GetMapping("dashboard")
     public String home(Model model) {
+        //TODO: create proper logging
         ObjectMapper mapper = new ObjectMapper();
         model.addAttribute("financeDataJson", mapper.writeValueAsString(financeService.getMainChartDTO()));
         return "dashboard";
@@ -34,18 +35,33 @@ public class FinanceController {
 
     @GetMapping("registerFinance")
     public String registerFinance(Model model) {
+        //TODO: create proper logging
         return "registerFinance";
     }
 
 
     @PostMapping("register")
-    public ResponseEntity<Map<String, Object>> register(@RequestBody RegisterRequestDTO RegisterRequestDTO) {
+    public ResponseEntity<Map<String, Object>> register(@RequestBody RegisterRequestDTO registerRequestDTO) {
+        try {
+            Map<String, Object> response = new HashMap<>();
+            financeService.registerFinance(registerRequestDTO);
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("timestamp", LocalDateTime.now());
-        response.put("status", 201);
-        response.put("message", "User created");
+            response.put("timestamp", LocalDateTime.now());
+            response.put("status", HttpStatus.CREATED.value());
+            response.put("message", "User created");
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (Exception e) {
+            //TODO: create proper logging
+            e.printStackTrace();
+            Map<String, Object> response = new HashMap<>();
+            response.put("timestamp", LocalDateTime.now());
+            response.put("status", HttpStatus.INTERNAL_SERVER_ERROR);
+            response.put("message", e.getMessage());
+            response.put("cause", e.getCause().toString());
+
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        }
+
     }
 }

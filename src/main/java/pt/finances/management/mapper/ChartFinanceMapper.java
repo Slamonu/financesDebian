@@ -1,4 +1,4 @@
-package pt.finances.management;
+package pt.finances.management.mapper;
 
 import pt.finances.management.dto.ChartFinanceDTO;
 import pt.finances.management.entity.Finance;
