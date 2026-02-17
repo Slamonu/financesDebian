@@ -18,5 +18,5 @@ public class RegisterRequestDTO {
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate date;
     private PaymentMethodEnum paymentMethod;
-
+    private String note;
 }

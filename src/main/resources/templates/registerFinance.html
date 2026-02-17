@@ -6,6 +6,8 @@
     <link rel="stylesheet" th:href="@{/css/styles.css}">
 </head>
 <body>
+<script th:src="@{/js/registerFinance/register-finance.js}" defer></script>
+
 <div class="content">
     <aside class="sidebar-left">
         <h2 class="sidebar-title" th:text="#{app.logo}">My Wallet</h2>
@@ -23,74 +25,43 @@
     </aside>
 
     <article class="main">
-        <form id="transactionForm">
-            <label th:text="#{registerFinances.type}">Type:</label>
-            <select name="type" required>
-                <option value="" th:text="#{registerFinances.selectType}">Select type</option>
-                <option value="INCOME" th:text="#{menu.FinanceType.Income}">Income</option>
-                <option value="EXPENSE" th:text="#{menu.FinanceType.Expense}">Expense</option>
-            </select>
-            <br><br>
+        <div class="card span-3">
+            <form id="transactionForm">
+                <label th:text="#{registerFinances.type}">Type:</label>
+                <select name="type" required>
+                    <option value="" th:text="#{registerFinances.selectType}">Select type</option>
+                    <option value="INCOME" th:text="#{menu.FinanceType.Income}">Income</option>
+                    <option value="EXPENSE" th:text="#{menu.FinanceType.Expense}">Expense</option>
+                </select>
+                <br><br>
 
-            <label th:text="#{registerFinances.amount}">Amount:</label>
-            <input type="number" name="amount" step="0.01" required>
-            <br><br>
+                <label th:text="#{registerFinances.amount}">Amount:</label>
+                <input type="number" name="amount" step="0.01" required>
+                <br><br>
 
-            <label th:text="#{registerFinances.date}">Date:</label>
-            <input type="date" name="date" required>
-            <br><br>
+                <label th:text="#{registerFinances.date}">Date:</label>
+                <input type="date" name="date" required>
+                <br><br>
 
-            <label th:text="#{registerFinances.paymentMethod}">Payment Method:</label>
-            <select name="paymentMethod" required>
-                <option value="" th:text="#{registerFinances.selectPaymentMethod}">Select payment method</option>
-                <option value="CASH"th:text="#{menu.PaymentMethod.Cash}">Cash</option>
-                <option value="DEBIT_CARD"th:text="#{menu.PaymentMethod.DebitCard}">Debit Card</option>
-                <option value="MEAL_CARD"th:text="#{menu.PaymentMethod.MealCard}">Meal Card</option>
-            </select>
-            <br><br>
+                <label th:text="#{registerFinances.paymentMethod}">Payment Method:</label>
+                <select name="paymentMethod" required>
+                    <option value="" th:text="#{registerFinances.selectPaymentMethod}">Select payment method</option>
+                    <option value="CASH" th:text="#{menu.PaymentMethod.Cash}">Cash</option>
+                    <option value="DEBIT_CARD" th:text="#{menu.PaymentMethod.DebitCard}">Debit Card</option>
+                    <option value="MEAL_CARD" th:text="#{menu.PaymentMethod.MealCard}">Meal Card</option>
+                </select>
+                <br><br>
 
-            <button type="submit" th:text="#{menu.submitButton}">Submit</button>
-        </form>
-
-        <p id="responseMessage"></p>
+                <label th:text="#{menu.notes}">Notes:</label>
+                <textarea name="note" rows="10" required></textarea>
+                <br><br>
+                <button type="submit" th:text="#{menu.submitButton}">Submit</button>
+            </form>
+            <p id="responseMessage"></p>
+        </div>
     </article>
 
     <script>
-        document.getElementById("transactionForm").addEventListener("submit", function(event) {
-            event.preventDefault();
-
-            const formData = new FormData(event.target);
-
-            const data = {
-                type: formData.get("type"),
-                amount: parseFloat(formData.get("amount")),
-                date: formData.get("date"),
-                paymentMethod: formData.get("paymentMethod")
-            };
-
-            fetch("http://localhost:8080/register", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(data)
-            })
-                .then(async response => {
-                    const result = await response.json();
-
-                    if (!response.ok) {
-                        throw new Error(result.message || "Something went wrong");
-                    }
-
-                    return result;
-                })
-                .then(data => {
-                    document.getElementById("responseMessage").innerText = "Success!";
-                })
-                .catch(error => {
-                    document.getElementById("responseMessage").innerText = "Error: " + error.message;
-                });
-        });
     </script>
 </div>
 </body>
