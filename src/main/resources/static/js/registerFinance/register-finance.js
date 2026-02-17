@@ -9,7 +9,7 @@
             const data = {
                 type: formData.get("type"),
                 amount: parseFloat(formData.get("amount")),
-                date: formData.get("date"),
+                date: Utils.formatDate(formData.get("date"), "dd/MM/yyyy", "yyyy-MM-ddTHH:mm:ss"),
                 paymentMethod: formData.get("paymentMethod"),
                 note: formData.get("note")
             };
@@ -34,7 +34,7 @@
                     document.getElementById("responseMessage").innerText = "Submetido com sucesso!";
                 })
                 .catch(error => {
-                    document.getElementById("responseMessage").innerText = "Ocurreu um erro na submissão: " + error.message;
+                    document.getElementById("responseMessage").innerText = "Ocorreu um erro na submissão: " + error.message;
                 });
         });
     }

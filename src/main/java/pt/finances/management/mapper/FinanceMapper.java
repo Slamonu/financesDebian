@@ -17,7 +17,7 @@ public class FinanceMapper {
                 .date(registerRequestDTO.getDate())
                 .build();}
         catch(Exception e){
-            throw new FinanceMapperException("Não foi possível mapear o DTO: " + e.getMessage(), e.getCause());
+            throw new FinanceMapperException(e.getMessage(), e.getCause());
         }
     }
 }

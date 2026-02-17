@@ -1,6 +1,7 @@
 package pt.finances.management.service;
 
 import org.springframework.stereotype.Service;
+import pt.finances.management.exception.ChartFinanceMapperException;
 import pt.finances.management.exception.FinanceMapperException;
 import pt.finances.management.exception.FinanceRepositoryException;
 import pt.finances.management.mapper.ChartFinanceMapper;
@@ -10,6 +11,7 @@ import pt.finances.management.entity.Finance;
 import pt.finances.management.mapper.FinanceMapper;
 import pt.finances.management.repository.FinanceRepository;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -26,7 +28,15 @@ public class FinanceService {
     }
 
     public List<ChartFinanceDTO> getMainChartDTO() {
-        return getAll().stream().map(ChartFinanceMapper::financeToDTO).toList();
+        try {
+            List<ChartFinanceDTO> chartFinanceDTOs = new ArrayList<>();
+            for (Finance finance : getAll()) {
+                chartFinanceDTOs.add(ChartFinanceMapper.financeToDTO(finance));
+            }
+            return chartFinanceDTOs;
+        } catch (ChartFinanceMapperException e) {
+            throw new RuntimeException(e.getMessage(), e.getCause());
+        }
     }
 
     public void registerFinance(RegisterRequestDTO registerRequestDTO) throws FinanceMapperException, FinanceRepositoryException {
@@ -36,7 +46,7 @@ public class FinanceService {
             repository.save(finance);
         } catch (FinanceMapperException e) {
             throw e;
-        }catch (Exception e) {
+        } catch (Exception e) {
             throw new FinanceRepositoryException(e.getMessage(), e.getCause());
         }
     }
