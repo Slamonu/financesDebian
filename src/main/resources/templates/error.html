@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="#{registerFinances.title}"></title>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+</head>
+<body>
+<div class="content">
+    <div th:replace="~{fragments/home/sidebar}"></div>
+
+    <article class="main">
+        <div class="card span-3" th:text="${errorMessage}"></div>
+    </article>
+</div>
+</body>
+</html>
