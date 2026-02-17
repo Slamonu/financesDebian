@@ -9,20 +9,7 @@
 <script th:src="@{/js/registerFinance/register-finance.js}" defer></script>
 
 <div class="content">
-    <aside class="sidebar-left">
-        <h2 class="sidebar-title" th:text="#{app.logo}">My Wallet</h2>
-        <div class="sidebar-center-group">
-            <div class="sidebar-btn">
-                <div class="btn-label" th:text="#{menu.dashboard}">Dashboard</div>
-            </div>
-            <div class="sidebar-btn">
-                <div class="btn-label" th:text="#{menu.message}">Message</div>
-            </div>
-            <div class="sidebar-btn">
-                <div class="btn-label" th:text="#{menu.notifications}">Notifications</div>
-            </div>
-        </div>
-    </aside>
+    <div th:replace="fragments/home/sidebar"></div>
 
     <article class="main">
         <div class="card span-3">
@@ -60,9 +47,6 @@
             <p id="responseMessage"></p>
         </div>
     </article>
-
-    <script>
-    </script>
 </div>
 </body>
 </html>

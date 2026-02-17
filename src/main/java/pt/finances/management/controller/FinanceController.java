@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Controller
+@RequestMapping("/")
 public class FinanceController {
 
     private final FinanceService financeService;
@@ -24,20 +25,20 @@ public class FinanceController {
         this.financeService = financeService;
     }
 
-    @GetMapping("/")
+    @GetMapping("dashboard")
     public String home(Model model) {
         ObjectMapper mapper = new ObjectMapper();
         model.addAttribute("financeDataJson", mapper.writeValueAsString(financeService.getMainChartDTO()));
         return "dashboard";
     }
 
-    @GetMapping("/registerFinance")
+    @GetMapping("registerFinance")
     public String registerFinance(Model model) {
         return "registerFinance";
     }
 
 
-    @PostMapping("/register")
+    @PostMapping("register")
     public ResponseEntity<Map<String, Object>> register(@RequestBody RegisterRequestDTO RegisterRequestDTO) {
 
         Map<String, Object> response = new HashMap<>();

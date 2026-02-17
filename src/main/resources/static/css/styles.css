@@ -85,15 +85,12 @@ body {
     border-radius: 10px;
     background: linear-gradient(90deg, #a100ff, #7a00ff);
     transition: 1s;
+    text-decoration: none;
+    color: white;
 }
 
 .sidebar-btn:hover {
     background: linear-gradient(90deg, #7a00ff, #a100ff);
-}
-
-.sidebar-title {
-    margin-bottom: auto;
-    /* pushes the rest downward */
 }
 
 .sidebar-center-group {

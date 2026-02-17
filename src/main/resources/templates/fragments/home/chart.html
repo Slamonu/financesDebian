@@ -1,14 +1,12 @@
-<body>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script th:src="@{/js/chart/chart-white.js}" defer></script>
 <script th:src="@{/js/chart/finance-charts.js}" defer></script>
 <!-- Charts Section -->
 <div th:fragment="financeChartFragment" class="chart large">
-        <h3 th:text="#{card.expenses}">Total Expenses</h3>
-        <div class="chart-placeholder">
-            <div class="chart-container">
-                <div id="financeChart" th:data-finance="${financeDataJson}"></div>
-            </div>
+    <h3 th:text="#{card.expenses}">Total Expenses</h3>
+    <div class="chart-placeholder">
+        <div class="chart-container">
+            <div id="financeChart" th:data-finance="${financeDataJson}"></div>
         </div>
     </div>
-</body>
+</div>
