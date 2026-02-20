@@ -24,7 +24,7 @@ public class FinanceService {
     }
 
     private List<Finance> getAll() {
-        return repository.findAll();
+        return repository.findAllFinanceByDateAsc();
     }
 
     public List<ChartFinanceDTO> getMainChartDTO() {
