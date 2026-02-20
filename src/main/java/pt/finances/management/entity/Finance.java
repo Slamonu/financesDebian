@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
+import org.springframework.format.annotation.DateTimeFormat;
 import pt.finances.management.enums.FinanceTypeEnum;
 import pt.finances.management.enums.PaymentMethodEnum;
 
@@ -28,6 +29,8 @@ public class Finance {
     private String description;
     @Column(name = "AMMOUNT")
     private BigDecimal amount;
+
+    @DateTimeFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime date;
 
     @Column(name = "TYPE_ID")
