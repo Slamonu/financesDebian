@@ -9,44 +9,19 @@
 <script th:src="@{/js/registerFinance/register-finance.js}" defer></script>
 
 <div class="content">
-    <div th:replace="fragments/home/sidebar"></div>
+    <div th:replace="~{fragments/home/sidebar}"></div>
 
     <article class="main">
-        <div class="card span-3">
-            <form id="transactionForm">
-                <label th:text="#{registerFinances.type}">Type:</label>
-                <select name="type" required>
-                    <option value="" th:text="#{registerFinances.selectType}">Select type</option>
-                    <option value="INCOME" th:text="#{menu.FinanceType.Income}">Income</option>
-                    <option value="EXPENSE" th:text="#{menu.FinanceType.Expense}">Expense</option>
-                </select>
-                <br><br>
-
-                <label th:text="#{registerFinances.amount}">Amount:</label>
-                <input type="number" name="amount" step="0.01" required>
-                <br><br>
-
-                <label th:text="#{registerFinances.date}">Date:</label>
-                <input type="date" name="date" required>
-                <br><br>
-
-                <label th:text="#{registerFinances.paymentMethod}">Payment Method:</label>
-                <select name="paymentMethod" required>
-                    <option value="" th:text="#{registerFinances.selectPaymentMethod}">Select payment method</option>
-                    <option value="CASH" th:text="#{menu.PaymentMethod.Cash}">Cash</option>
-                    <option value="DEBIT_CARD" th:text="#{menu.PaymentMethod.DebitCard}">Debit Card</option>
-                    <option value="MEAL_CARD" th:text="#{menu.PaymentMethod.MealCard}">Meal Card</option>
-                </select>
-                <br><br>
-
-                <label th:text="#{menu.notes}">Notes:</label>
-                <textarea name="note" rows="10" required></textarea>
-                <br><br>
-                <button type="submit" th:text="#{menu.submitButton}">Submit</button>
-            </form>
-            <p id="responseMessage"></p>
+        <div class="card span-1">
+            <div th:replace="~{fragments/registerFinance/registerFinanceForm}"></div>
         </div>
+
+        <div class="card span-2">
+            <div th:replace="~{fragments/home/chart}"></div>
+        </div>
+
     </article>
+
 </div>
 </body>
 </html>
