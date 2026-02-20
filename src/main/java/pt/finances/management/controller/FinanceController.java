@@ -2,7 +2,6 @@ package pt.finances.management.controller;
 
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -28,15 +27,20 @@ public class FinanceController {
     @GetMapping("dashboard")
     public String home(Model model) {
         //TODO: create proper logging
-        ObjectMapper mapper = new ObjectMapper();
-        model.addAttribute("financeDataJson", mapper.writeValueAsString(financeService.getMainChartDTO()));
+        addFinanceChart(model);
         return "dashboard";
     }
 
     @GetMapping("registerFinance")
     public String registerFinance(Model model) {
+        addFinanceChart(model);
         //TODO: create proper logging
         return "registerFinance";
+    }
+
+    private void addFinanceChart(Model model) {
+        ObjectMapper mapper = new ObjectMapper();
+        model.addAttribute("financeDataJson", mapper.writeValueAsString(financeService.getMainChartDTO()));
     }
 
 
