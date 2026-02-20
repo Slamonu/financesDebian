@@ -81,6 +81,17 @@ body {
     overflow-y: auto;
 }
 
+.chart {
+    min-width: 95%;
+    min-height: 95%;
+    position: relative;
+    margin: 20px;
+}
+.chart canvas {
+    width: 100% !important;
+    height: 100% !important;
+}
+
 .sidebar-btn {
     border-radius: 10px;
     background: linear-gradient(90deg, #a100ff, #7a00ff);
