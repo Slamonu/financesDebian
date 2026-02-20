@@ -23,14 +23,14 @@ public class FinanceService {
         this.repository = repository;
     }
 
-    private List<Finance> getAll() {
+    private List<Finance> getAllFinanceByDateAsc() {
         return repository.findAllFinanceByDateAsc();
     }
 
     public List<ChartFinanceDTO> getMainChartDTO() {
         try {
             List<ChartFinanceDTO> chartFinanceDTOs = new ArrayList<>();
-            for (Finance finance : getAll()) {
+            for (Finance finance : getAllFinanceByDateAsc()) {
                 chartFinanceDTOs.add(ChartFinanceMapper.financeToDTO(finance));
             }
             return chartFinanceDTOs;
