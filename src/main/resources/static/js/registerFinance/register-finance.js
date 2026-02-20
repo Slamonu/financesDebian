@@ -9,7 +9,7 @@
             const data = {
                 type: formData.get("type"),
                 amount: parseFloat(formData.get("amount")),
-                date: Utils.formatDate(formData.get("date"), "dd/MM/yyyy", "yyyy-MM-ddTHH:mm:ss"),
+                date: formData.get("datatime"),
                 paymentMethod: formData.get("paymentMethod"),
                 note: formData.get("note")
             };
