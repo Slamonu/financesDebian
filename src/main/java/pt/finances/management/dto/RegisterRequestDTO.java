@@ -16,7 +16,7 @@ public class RegisterRequestDTO {
 
     private FinanceTypeEnum type;
     private BigDecimal amount;
-    @JsonFormat(pattern = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime date;
     private PaymentMethodEnum paymentMethod;
     private String note;
