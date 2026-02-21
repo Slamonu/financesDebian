@@ -6,12 +6,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+import pt.finances.management.dto.FinanceDTO;
 import pt.finances.management.dto.RegisterRequestDTO;
+import pt.finances.management.entity.Finance;
 import pt.finances.management.service.FinanceService;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Controller
@@ -43,6 +46,9 @@ public class FinanceController {
         model.addAttribute("financeDataJson", mapper.writeValueAsString(financeService.getMainChartDTO()));
     }
 
+    public ResponseEntity<List<FinanceDTO>> getFinances() {
+        return ResponseEntity.ok(financeService.getFinances());
+    }
 
     @PostMapping("register")
     public ResponseEntity<Map<String, Object>> register(@RequestBody RegisterRequestDTO registerRequestDTO) {
