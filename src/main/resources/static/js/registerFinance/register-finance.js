@@ -32,6 +32,8 @@
                 })
                 .then(data => {
                     document.getElementById("responseMessage").innerText = "Submetido com sucesso!";
+                    //TODO: Utilizar um método mais correto para atualizar o gráfico
+                    location.reload()
                 })
                 .catch(error => {
                     document.getElementById("responseMessage").innerText = "Ocorreu um erro na submissão: " + error.message;
