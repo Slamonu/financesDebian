@@ -9,7 +9,7 @@
         const valuesIncome = labels.map(d => aggregated[d].income);
         const valuesExpense = labels.map(d => aggregated[d].expense);
 
-        drawTwoStackBarChart(containerId, labels, valuesIncome, valuesExpense);
+        Utils.drawTwoStackBarChart(containerId, labels, valuesIncome, valuesExpense);
     }
 
     function getFinanceData() {
