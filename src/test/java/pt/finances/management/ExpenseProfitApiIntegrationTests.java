@@ -1,0 +1,773 @@
+package pt.finances.management;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import pt.finances.management.entity.Expense;
+import pt.finances.management.entity.FinanceCategory;
+import pt.finances.management.entity.Profit;
+import pt.finances.management.entity.User;
+import pt.finances.management.enums.CategoryType;
+import pt.finances.management.repository.ExpenseRepository;
+import pt.finances.management.repository.FinanceCategoryRepository;
+import pt.finances.management.repository.ProfitRepository;
+import pt.finances.management.repository.UserRepository;
+import pt.finances.management.security.JwtService;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:api-integration")
+@AutoConfigureMockMvc
+class ExpenseProfitApiIntegrationTests {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private ExpenseRepository expenseRepository;
+
+    @Autowired
+    private ProfitRepository profitRepository;
+
+    @Autowired
+    private FinanceCategoryRepository categoryRepository;
+
+    @Autowired
+    private JwtService jwtService;
+
+    private User currentUser;
+    private User otherUser;
+    private String currentUserToken;
+
+    @BeforeEach
+    void setUp() {
+        profitRepository.deleteAll();
+        expenseRepository.deleteAll();
+        categoryRepository.deleteAllInBatch();
+        userRepository.deleteAll();
+
+        currentUser = userRepository.save(User.builder()
+                .email("current@example.com")
+                .password("{noop}password")
+                .name("Current User")
+                .build());
+        otherUser = userRepository.save(User.builder()
+                .email("other@example.com")
+                .password("{noop}password")
+                .name("Other User")
+                .build());
+        currentUserToken = jwtService.generateToken(currentUser.getEmail());
+    }
+
+    @Test
+    void authenticatedUserRetrievesOnlyTheirOwnExpenses() throws Exception {
+        expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), currentUser));
+        expenseRepository.save(expense("Fuel", "20.00", LocalDate.of(2026, 7, 24), otherUser));
+
+        mockMvc.perform(get("/api/expenses").header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].category").value("Groceries"));
+    }
+
+    @Test
+    void pageRoutesRenderAndRootRedirectsToLogin() throws Exception {
+        mockMvc.perform(get("/"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+
+        mockMvc.perform(get("/login"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"transactionsTableBody\" data-row-limit=\"5\"")))
+                .andExpect(content().string(containsString("My transactions")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("id=\"expensesTableBody\" data-row-limit=\"5\""))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("id=\"profitsTableBody\" data-row-limit=\"5\""))));
+
+        mockMvc.perform(get("/expenses"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"expenseCategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"expenseSubcategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"expenseNewCategory\"")))
+                .andExpect(content().string(containsString("id=\"expenseFilterCategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"expenseFilterSubcategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"expenseDateFrom\"")))
+                .andExpect(content().string(containsString("id=\"expenseDateTo\"")))
+                .andExpect(content().string(containsString("id=\"expenseAmountMin\"")))
+                .andExpect(content().string(containsString("id=\"expenseAmountMax\"")))
+                .andExpect(content().string(containsString("id=\"expensesPageSize\"")))
+                .andExpect(content().string(containsString("id=\"expensesTableTotal\"")))
+                .andExpect(content().string(containsString("<section class=\"panel span-3\">")))
+                .andExpect(content().string(containsString("data-page-info-for=\"expensesTableBody\"")));
+
+        mockMvc.perform(get("/incomes"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"profitCategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"profitSubcategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"profitNewCategory\"")))
+                .andExpect(content().string(containsString("id=\"profitFilterCategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"profitFilterSubcategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"profitDateFrom\"")))
+                .andExpect(content().string(containsString("id=\"profitDateTo\"")))
+                .andExpect(content().string(containsString("id=\"profitAmountMin\"")))
+                .andExpect(content().string(containsString("id=\"profitAmountMax\"")))
+                .andExpect(content().string(containsString("id=\"profitsPageSize\"")))
+                .andExpect(content().string(containsString("id=\"profitsTableTotal\"")))
+                .andExpect(content().string(containsString("<section class=\"panel span-3\">")))
+                .andExpect(content().string(containsString("data-page-info-for=\"profitsTableBody\"")));
+
+        mockMvc.perform(get("/categories"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"expenseCategoryForm\"")))
+                .andExpect(content().string(containsString("id=\"incomeCategoryForm\"")))
+                .andExpect(content().string(containsString("id=\"categoriesSearchInput\"")))
+                .andExpect(content().string(containsString("id=\"expenseParentCategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"incomeParentCategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"expenseCategoriesTableBody\"")))
+                .andExpect(content().string(containsString("id=\"incomeCategoriesTableBody\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("??category.parent_en??"))));
+
+        mockMvc.perform(get("/workspace"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
+    }
+
+    @Test
+    void languageSelectionLocalizesLoginAndBranding() throws Exception {
+        mockMvc.perform(get("/login").param("lang", "pt"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Minha Carteira")))
+                .andExpect(content().string(containsString("MC")))
+                .andExpect(content().string(containsString("Criar conta")));
+
+        mockMvc.perform(get("/login").param("lang", "en"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("My Wallet")))
+                .andExpect(content().string(containsString("MW")))
+                .andExpect(content().string(containsString("Create account")));
+    }
+
+    @Test
+    void languageSelectionLocalizesSidebarMarks() throws Exception {
+        mockMvc.perform(get("/dashboard").param("lang", "pt"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">P</span>")))
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">D</span>")))
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">R</span>")))
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">C</span>")))
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">S</span>")));
+
+        mockMvc.perform(get("/dashboard").param("lang", "en"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">D</span>")))
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">E</span>")))
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">I</span>")))
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">C</span>")))
+                .andExpect(content().string(containsString("<span class=\"nav-icon\">L</span>")));
+    }
+
+    @Test
+    void authenticatedUserManagesOnlyTheirOwnCategories() throws Exception {
+        categoryRepository.save(category("Groceries", CategoryType.EXPENSE, currentUser));
+        categoryRepository.save(category("Fuel", CategoryType.EXPENSE, otherUser));
+        categoryRepository.save(category("Salary", CategoryType.INCOME, currentUser));
+
+        mockMvc.perform(get("/api/categories")
+                        .param("type", "EXPENSE")
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].name").value("Groceries"))
+                .andExpect(jsonPath("$[0].type").value("EXPENSE"));
+    }
+
+    @Test
+    void validCategoryCreationReturnsCreatedAndAssignsAuthenticatedUser() throws Exception {
+        mockMvc.perform(post("/api/categories")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Subscriptions",
+                                  "type": "EXPENSE"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").exists())
+                .andExpect(jsonPath("$.name").value("Subscriptions"))
+                .andExpect(jsonPath("$.type").value("EXPENSE"));
+
+        assertThat(categoryRepository.findAll())
+                .singleElement()
+                .satisfies(category -> {
+                    assertThat(category.getUser().getId()).isEqualTo(currentUser.getId());
+                    assertThat(category.getName()).isEqualTo("Subscriptions");
+                    assertThat(category.getType()).isEqualTo(CategoryType.EXPENSE);
+                });
+    }
+
+    @Test
+    void validSubcategoryCreationReturnsParentMetadata() throws Exception {
+        FinanceCategory parentCategory = categoryRepository.save(category("Groceries", CategoryType.EXPENSE, currentUser));
+
+        mockMvc.perform(post("/api/categories")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Fruit",
+                                  "type": "EXPENSE",
+                                  "parentCategoryId": %d
+                                }
+                                """.formatted(parentCategory.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Fruit"))
+                .andExpect(jsonPath("$.type").value("EXPENSE"))
+                .andExpect(jsonPath("$.parentCategoryId").value(parentCategory.getId()))
+                .andExpect(jsonPath("$.parentCategoryName").value("Groceries"))
+                .andExpect(jsonPath("$.categoryPath").value("Groceries / Fruit"));
+    }
+
+    @Test
+    void duplicateCategoryForSameUserAndTypeReturnsConflict() throws Exception {
+        categoryRepository.save(category("Groceries", CategoryType.EXPENSE, currentUser));
+
+        mockMvc.perform(post("/api/categories")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "groceries",
+                                  "type": "EXPENSE"
+                                }
+                                """))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void duplicateSubcategoryUnderSameParentReturnsConflict() throws Exception {
+        FinanceCategory parentCategory = categoryRepository.save(category("Groceries", CategoryType.EXPENSE, currentUser));
+        categoryRepository.save(category("Fruit", CategoryType.EXPENSE, currentUser, parentCategory));
+
+        mockMvc.perform(post("/api/categories")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "fruit",
+                                  "type": "EXPENSE",
+                                  "parentCategoryId": %d
+                                }
+                                """.formatted(parentCategory.getId())))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void categoryUpdateRenamesMatchingRecordsForCurrentUserOnly() throws Exception {
+        FinanceCategory category = categoryRepository.save(category("Old name", CategoryType.EXPENSE, currentUser));
+        expenseRepository.save(expense("Old name", "12.50", LocalDate.of(2026, 7, 10), currentUser));
+        expenseRepository.save(expense("Old name", "22.50", LocalDate.of(2026, 7, 10), otherUser));
+
+        mockMvc.perform(put("/api/categories/{categoryId}", category.getId())
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "New name",
+                                  "type": "EXPENSE"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("New name"));
+
+        assertThat(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(currentUser.getId()))
+                .singleElement()
+                .extracting(Expense::getCategory)
+                .isEqualTo("New name");
+        assertThat(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(otherUser.getId()))
+                .singleElement()
+                .extracting(Expense::getCategory)
+                .isEqualTo("Old name");
+    }
+
+    @Test
+    void categoryDeleteIsRejectedWhenRecordsStillUseIt() throws Exception {
+        FinanceCategory category = categoryRepository.save(category("Groceries", CategoryType.EXPENSE, currentUser));
+        expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), currentUser));
+
+        mockMvc.perform(delete("/api/categories/{categoryId}", category.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isConflict());
+
+        assertThat(categoryRepository.findById(category.getId())).isPresent();
+    }
+
+    @Test
+    void categoryDeleteIsRejectedWhenCategoryHasSubcategories() throws Exception {
+        FinanceCategory parentCategory = categoryRepository.save(category("Groceries", CategoryType.EXPENSE, currentUser));
+        categoryRepository.save(category("Fruit", CategoryType.EXPENSE, currentUser, parentCategory));
+
+        mockMvc.perform(delete("/api/categories/{categoryId}", parentCategory.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isConflict());
+
+        assertThat(categoryRepository.findById(parentCategory.getId())).isPresent();
+    }
+
+    @Test
+    void unusedCategoryCanBeDeleted() throws Exception {
+        FinanceCategory category = categoryRepository.save(category("Unused", CategoryType.INCOME, currentUser));
+
+        mockMvc.perform(delete("/api/categories/{categoryId}", category.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNoContent());
+
+        assertThat(categoryRepository.findById(category.getId())).isEmpty();
+    }
+
+    @Test
+    void unauthenticatedCategoryAccessIsRejected() throws Exception {
+        mockMvc.perform(get("/api/categories"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/categories")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Groceries",
+                                  "type": "EXPENSE"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void userWithNoExpensesReceivesEmptyList() throws Exception {
+        expenseRepository.save(expense("Fuel", "20.00", LocalDate.of(2026, 7, 24), otherUser));
+
+        mockMvc.perform(get("/api/expenses").header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void validExpenseCreationReturnsCreatedAndAssignsAuthenticatedUser() throws Exception {
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 45.90,
+                                  "date": "2026-07-23",
+                                  "category": "Groceries"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").exists())
+                .andExpect(jsonPath("$.amount").value(45.90))
+                .andExpect(jsonPath("$.date").value("2026-07-23"))
+                .andExpect(jsonPath("$.category").value("Groceries"));
+
+        Expense savedExpense = expenseRepository.findAll().getFirst();
+        assertThat(savedExpense.getUser().getId()).isEqualTo(currentUser.getId());
+    }
+
+    @Test
+    void expenseCreationCanUseOwnedSubcategory() throws Exception {
+        FinanceCategory parentCategory = categoryRepository.save(category("Groceries", CategoryType.EXPENSE, currentUser));
+        FinanceCategory subcategory = categoryRepository.save(category("Fruit", CategoryType.EXPENSE, currentUser, parentCategory));
+
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 12.50,
+                                  "date": "2026-07-23",
+                                  "category": "Fruit",
+                                  "categoryId": %d
+                                }
+                                """.formatted(subcategory.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.category").value("Fruit"))
+                .andExpect(jsonPath("$.categoryId").value(subcategory.getId()))
+                .andExpect(jsonPath("$.parentCategoryId").value(parentCategory.getId()))
+                .andExpect(jsonPath("$.parentCategory").value("Groceries"))
+                .andExpect(jsonPath("$.categoryPath").value("Groceries / Fruit"));
+
+        Expense savedExpense = expenseRepository.findAllByUserIdOrderByDateDescIdDesc(currentUser.getId()).getFirst();
+        assertThat(savedExpense.getFinanceCategory().getId()).isEqualTo(subcategory.getId());
+    }
+
+    @Test
+    void expenseRequestCannotSelectAnotherOwner() throws Exception {
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 15.00,
+                                  "date": "2026-07-23",
+                                  "category": "Lunch",
+                                  "userId": %d,
+                                  "ownerId": %d,
+                                  "email": "other@example.com"
+                                }
+                                """.formatted(otherUser.getId(), otherUser.getId())))
+                .andExpect(status().isBadRequest());
+
+        assertThat(expenseRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void expenseRequestCannotSelectAnotherOwnerWithSnakeCaseFields() throws Exception {
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 15.00,
+                                  "date": "2026-07-23",
+                                  "category": "Lunch",
+                                  "user_id": %d,
+                                  "owner_id": %d
+                                }
+                                """.formatted(otherUser.getId(), otherUser.getId())))
+                .andExpect(status().isBadRequest());
+
+        assertThat(expenseRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void invalidExpenseAmountsAreRejected() throws Exception {
+        assertInvalidExpense("""
+                {
+                  "amount": 0,
+                  "date": "2026-07-23",
+                  "category": "Groceries"
+                }
+                """);
+        assertInvalidExpense("""
+                {
+                  "amount": -1,
+                  "date": "2026-07-23",
+                  "category": "Groceries"
+                }
+                """);
+        assertInvalidExpense("""
+                {
+                  "date": "2026-07-23",
+                  "category": "Groceries"
+                }
+                """);
+    }
+
+    @Test
+    void invalidExpenseDateAndCategoryAreRejected() throws Exception {
+        assertInvalidExpense("""
+                {
+                  "amount": 45.90,
+                  "category": "Groceries"
+                }
+                """);
+        assertInvalidExpense("""
+                {
+                  "amount": 45.90,
+                  "date": "2026-07-23",
+                  "category": "   "
+                }
+                """);
+    }
+
+    @Test
+    void userCanRetrieveOwnedExpense() throws Exception {
+        Expense expense = expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), currentUser));
+
+        mockMvc.perform(get("/api/expenses/{expenseId}", expense.getId()).header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(expense.getId()))
+                .andExpect(jsonPath("$.amount").value(45.90))
+                .andExpect(jsonPath("$.date").value("2026-07-23"))
+                .andExpect(jsonPath("$.category").value("Groceries"));
+    }
+
+    @Test
+    void nonexistentExpenseReturnsNotFound() throws Exception {
+        mockMvc.perform(get("/api/expenses/{expenseId}", 999999L).header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anotherUsersExpenseReturnsNotFound() throws Exception {
+        Expense expense = expenseRepository.save(expense("Fuel", "20.00", LocalDate.of(2026, 7, 24), otherUser));
+
+        mockMvc.perform(get("/api/expenses/{expenseId}", expense.getId()).header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unauthenticatedExpenseAccessIsRejected() throws Exception {
+        mockMvc.perform(get("/api/expenses"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/expenses/{expenseId}", 1L))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/expenses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 45.90,
+                                  "date": "2026-07-23",
+                                  "category": "Groceries"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void authenticatedUserRetrievesOnlyTheirOwnProfits() throws Exception {
+        profitRepository.save(profit("Salary", "2500.00", LocalDate.of(2026, 7, 1), currentUser));
+        profitRepository.save(profit("Bonus", "100.00", LocalDate.of(2026, 7, 2), otherUser));
+
+        mockMvc.perform(get("/api/profits").header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].category").value("Salary"));
+    }
+
+    @Test
+    void userWithNoProfitsReceivesEmptyList() throws Exception {
+        profitRepository.save(profit("Bonus", "100.00", LocalDate.of(2026, 7, 2), otherUser));
+
+        mockMvc.perform(get("/api/profits").header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void validProfitCreationReturnsCreatedAndAssignsAuthenticatedUser() throws Exception {
+        mockMvc.perform(post("/api/profits")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 2500.00,
+                                  "date": "2026-07-01",
+                                  "category": "Salary"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").exists())
+                .andExpect(jsonPath("$.amount").value(2500.00))
+                .andExpect(jsonPath("$.date").value("2026-07-01"))
+                .andExpect(jsonPath("$.category").value("Salary"));
+
+        Profit savedProfit = profitRepository.findAll().getFirst();
+        assertThat(savedProfit.getUser().getId()).isEqualTo(currentUser.getId());
+    }
+
+    @Test
+    void profitCreationCanUseOwnedSubcategory() throws Exception {
+        FinanceCategory parentCategory = categoryRepository.save(category("Refunds", CategoryType.INCOME, currentUser));
+        FinanceCategory subcategory = categoryRepository.save(category("Shopping refund", CategoryType.INCOME, currentUser, parentCategory));
+
+        mockMvc.perform(post("/api/profits")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 19.90,
+                                  "date": "2026-07-01",
+                                  "category": "Shopping refund",
+                                  "categoryId": %d
+                                }
+                                """.formatted(subcategory.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.category").value("Shopping refund"))
+                .andExpect(jsonPath("$.categoryId").value(subcategory.getId()))
+                .andExpect(jsonPath("$.parentCategoryId").value(parentCategory.getId()))
+                .andExpect(jsonPath("$.parentCategory").value("Refunds"))
+                .andExpect(jsonPath("$.categoryPath").value("Refunds / Shopping refund"));
+
+        Profit savedProfit = profitRepository.findAllByUserIdOrderByDateDescIdDesc(currentUser.getId()).getFirst();
+        assertThat(savedProfit.getFinanceCategory().getId()).isEqualTo(subcategory.getId());
+    }
+
+    @Test
+    void profitRequestCannotSelectAnotherOwner() throws Exception {
+        mockMvc.perform(post("/api/profits")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 150.00,
+                                  "date": "2026-07-01",
+                                  "category": "Bonus",
+                                  "userId": %d,
+                                  "ownerId": %d,
+                                  "email": "other@example.com"
+                                }
+                                """.formatted(otherUser.getId(), otherUser.getId())))
+                .andExpect(status().isBadRequest());
+
+        assertThat(profitRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void invalidProfitRequestsAreRejected() throws Exception {
+        assertInvalidProfit("""
+                {
+                  "amount": 0,
+                  "date": "2026-07-01",
+                  "category": "Salary"
+                }
+                """);
+        assertInvalidProfit("""
+                {
+                  "amount": -1,
+                  "date": "2026-07-01",
+                  "category": "Salary"
+                }
+                """);
+        assertInvalidProfit("""
+                {
+                  "date": "2026-07-01",
+                  "category": "Salary"
+                }
+                """);
+        assertInvalidProfit("""
+                {
+                  "amount": 2500.00,
+                  "category": "Salary"
+                }
+                """);
+        assertInvalidProfit("""
+                {
+                  "amount": 2500.00,
+                  "date": "2026-07-01",
+                  "category": "   "
+                }
+                """);
+    }
+
+    @Test
+    void userCanRetrieveOwnedProfit() throws Exception {
+        Profit profit = profitRepository.save(profit("Salary", "2500.00", LocalDate.of(2026, 7, 1), currentUser));
+
+        mockMvc.perform(get("/api/profits/{profitId}", profit.getId()).header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(profit.getId()))
+                .andExpect(jsonPath("$.amount").value(2500.00))
+                .andExpect(jsonPath("$.date").value("2026-07-01"))
+                .andExpect(jsonPath("$.category").value("Salary"));
+    }
+
+    @Test
+    void nonexistentProfitReturnsNotFound() throws Exception {
+        mockMvc.perform(get("/api/profits/{profitId}", 999999L).header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anotherUsersProfitReturnsNotFound() throws Exception {
+        Profit profit = profitRepository.save(profit("Bonus", "100.00", LocalDate.of(2026, 7, 2), otherUser));
+
+        mockMvc.perform(get("/api/profits/{profitId}", profit.getId()).header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unauthenticatedProfitAccessIsRejected() throws Exception {
+        mockMvc.perform(get("/api/profits"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/profits/{profitId}", 1L))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/profits")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 2500.00,
+                                  "date": "2026-07-01",
+                                  "category": "Salary"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private void assertInvalidExpense(String requestBody) throws Exception {
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest());
+    }
+
+    private void assertInvalidProfit(String requestBody) throws Exception {
+        mockMvc.perform(post("/api/profits")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest());
+    }
+
+    private String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    private Expense expense(String category, String amount, LocalDate date, User user) {
+        return Expense.builder()
+                .amount(new BigDecimal(amount))
+                .date(date)
+                .category(category)
+                .user(user)
+                .build();
+    }
+
+    private Profit profit(String category, String amount, LocalDate date, User user) {
+        return Profit.builder()
+                .amount(new BigDecimal(amount))
+                .date(date)
+                .category(category)
+                .user(user)
+                .build();
+    }
+
+    private FinanceCategory category(String name, CategoryType type, User user) {
+        return category(name, type, user, null);
+    }
+
+    private FinanceCategory category(String name, CategoryType type, User user, FinanceCategory parentCategory) {
+        return FinanceCategory.builder()
+                .name(name)
+                .type(type)
+                .parentCategory(parentCategory)
+                .user(user)
+                .build();
+    }
+
+}
