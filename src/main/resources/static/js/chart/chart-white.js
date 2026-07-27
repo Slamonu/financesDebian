@@ -1,5 +1,5 @@
-Chart.defaults.color = '#ffffff';         // default font color
-Chart.defaults.plugins.legend.labels.color = '#ffffff';
+Chart.defaults.color = '#334155';
+Chart.defaults.plugins.legend.labels.color = '#334155';
 Chart.defaults.plugins.tooltip.titleColor = '#ffffff';
 Chart.defaults.plugins.tooltip.bodyColor = '#ffffff';
 
@@ -8,18 +8,18 @@ Chart.defaults.plugins.tooltip.bodyColor = '#ffffff';
 Chart.defaults.scales = {
     x: {
         grid: {
-            color: '#ffffff' // X-axis grid lines
+            color: '#e5e7eb'
         },
         ticks: {
-            color: '#ffffff' // X-axis labels
+            color: '#64748b'
         }
     },
     y: {
         grid: {
-            color: '#ffffff' // Y-axis grid lines
+            color: '#e5e7eb'
         },
         ticks: {
-            color: '#ffffff' // Y-axis labels
+            color: '#64748b'
         }
     }
 };

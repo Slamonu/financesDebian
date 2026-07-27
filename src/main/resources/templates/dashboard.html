@@ -1,88 +1,90 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" data-require-auth="true">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="#{app.title}">Finance Dashboard</title>
     <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/finance-records.js}" defer></script>
 </head>
 
 <body>
 
-<!--    <header class="header">
-    <div>Header Left</div>
-    <div>Header Center</div>
-    <div>Header Right</div>
-</header>
--->
 <div class="content">
     <div th:replace="~{fragments/home/sidebar}"></div>
 
     <article class="main">
-        <div class="card span-1">
-            <h3>$1100.00</h3>
-            <h3 th:text="#{card.earnings}">Total Earnings</h3>
-        </div>
-        <div class="card span-1">
-            <h3>$600.00</h3>
-            <h3 th:text="#{card.overallView}">Total1 Expenses</h3>
-        </div>
-        <div class="card span-1">
-            <h3>$500.00</h3>
-            <h3 th:text="#{card.savings}">Total Savings</h3>
-        </div>
-        <div class="card span-2">
+        <header class="page-heading span-3">
+            <div>
+                <p class="eyebrow" th:text="#{dashboard.eyebrow}">Personal finance</p>
+                <h1 th:text="#{menu.dashboard}">Dashboard</h1>
+            </div>
+            <button class="secondary-action" type="button" id="refreshFinanceRecords" th:text="#{dashboard.refresh}">Refresh</button>
+        </header>
+
+        <section class="metric-card span-1">
+            <span th:text="#{card.earnings}">Total Earnings</span>
+            <strong id="totalProfits" class="money-income">EUR 0.00</strong>
+            <small th:text="#{card.income}">Income</small>
+        </section>
+        <section class="metric-card span-1">
+            <span th:text="#{card.overallView}">Total Expenses</span>
+            <strong id="totalExpenses" class="money-expense">EUR 0.00</strong>
+            <small th:text="#{card.spending}">Spending</small>
+        </section>
+        <section class="metric-card span-1">
+            <span th:text="#{card.savings}">Total Savings</span>
+            <strong id="netSavings" class="money-income">EUR 0.00</strong>
+            <small th:text="#{card.balance}">Balance</small>
+        </section>
+        <section class="panel span-2">
             <div th:replace="~{fragments/home/chart}"></div>
-        </div>
-        <div class="card span-1">
-            <div class="side-widgets">
-                <div class="savings">
-                    <h3 th:text="#{side.savings}">Savings</h3>
-                    <h2>$300.00</h2>
-                    <div class="bars">
-                        <div></div>
-                        <div></div>
-                        <div></div>
-                        <div></div>
-                        <div></div>
-                    </div>
+        </section>
+        <section class="side-widgets span-1">
+            <div class="panel side-widget">
+                <h3 th:text="#{side.savings}">Savings</h3>
+                <h2 id="dailySavingsSummary" class="money-income">EUR 0.00</h2>
+                <div id="savingsChart"></div>
+            </div>
+            <div class="panel side-widget">
+                <h3 th:text="#{chart.monthlyIncome}">Income per month</h3>
+                <div id="monthlyIncomeChart"></div>
+            </div>
+            <div class="panel side-widget">
+                <h3 th:text="#{chart.monthlyExpense}">Expenses per month</h3>
+                <div id="monthlyExpenseChart"></div>
+            </div>
+        </section>
+        <section class="panel span-3">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{dashboard.myTransactions}">My transactions</h2>
                 </div>
             </div>
-        </div>
-        <div class="card span-2">
-            <div class="chart-container">
-                <canvas id="savingsChart"></canvas>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{dashboard.date}">Date</th>
+                        <th th:text="#{dashboard.type}">Type</th>
+                        <th th:text="#{dashboard.category}">Category</th>
+                        <th th:text="#{dashboard.amount}">Amount</th>
+                    </tr>
+                    </thead>
+                    <tbody id="transactionsTableBody" data-row-limit="5">
+                    <tr>
+                        <td colspan="4" th:text="#{dashboard.loadingTransactions}">Loading transactions.</td>
+                    </tr>
+                    </tbody>
+                </table>
             </div>
-        </div>
-        <div class="card span-1">
-            <div class="transactions">
-                <h3 th:text="#{side.latestTransactions}">Latest Transactions</h3>
-                <div class="transaction">
-                    <span>Payment to Nick</span>
-                    <span>$300</span>
-                </div>
-                <div class="transaction">
-                    <span>Receive Salary</span>
-                    <span>$2000</span>
-                </div>
-            </div>
-        </div>
+        </section>
+        <p class="status-text span-3" id="financeRecordsStatus"></p>
     </article>
 
-    <!--
-    <aside class="aside-2">
-        <div>Widget 1</div>
-        <div>Widget 2</div>
-        <div>Widget 3</div>
-    </aside>
--->
 </div>
-<!--
-<footer class="footer">
-    <div>Footer Left</div>
-    <div>Footer Center</div>
-    <div>Footer Right</div>
-</footer>
--->
 </body>
 
 </html>

@@ -1,24 +1,29 @@
 const Utils = (function () {
+    const messages = (window.financeI18n && window.financeI18n.messages) || {};
 
-    function drawTwoStackBarChart(containerId, labels, valuesIncome, valuesExpense) {
+    function drawTwoStackBarChart(containerId, labels, valuesIncome, valuesExpense, existingChart) {
+        if (existingChart) {
+            existingChart.destroy();
+        }
+
         const canvas = document.createElement("canvas");
         document.getElementById(containerId).appendChild(canvas);
 
-        new Chart(canvas, {
+        return new Chart(canvas, {
             type: "bar",
             data: {
                 labels: labels,
                 datasets: [{
-                    label: "Ganho",
+                    label: messages.chartIncome || "Income",
                     data: valuesIncome,
-                    borderColor: 'blue',
-                    backgroundColor: 'blue',
+                    borderColor: '#14b8a6',
+                    backgroundColor: '#14b8a6',
                     stack: 'Stack 0',
                 }, {
-                    label: "Gasto",
+                    label: messages.chartExpense || "Expense",
                     data: valuesExpense,
-                    borderColor: 'red',
-                    backgroundColor: 'red',
+                    borderColor: '#dc2626',
+                    backgroundColor: '#dc2626',
                     stack: 'Stack 1',
                 }]
             },
@@ -31,9 +36,25 @@ const Utils = (function () {
                 scales: {
                     x: {
                         stacked: true,
+                        title: {
+                            display: true,
+                            text: messages.chartDayAxis || "Day"
+                        },
                         ticks: {
-                            callback: function (value, index, ticks) {
-                                return labels[value];
+                            callback: function (value) {
+                                return formatDayLabel(labels[value]);
+                            }
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: messages.chartValueAxis || "Value"
+                        },
+                        ticks: {
+                            callback: function (value) {
+                                return formatMoney(value);
                             }
                         }
                     }
@@ -41,8 +62,154 @@ const Utils = (function () {
             }
         });
     }
+
+    function drawSavingsBarChart(containerId, labels, valuesSavings, existingChart) {
+        if (existingChart) {
+            existingChart.destroy();
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("aria-label", messages.chartSavings || "Savings");
+        document.getElementById(containerId).appendChild(canvas);
+
+        return new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: messages.chartSavings || "Savings",
+                    data: valuesSavings,
+                    borderColor: valuesSavings.map(value => value >= 0 ? "#047857" : "#dc2626"),
+                    backgroundColor: valuesSavings.map(value => value >= 0 ? "#10b981" : "#dc2626")
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: messages.chartMonthAxis || "Month"
+                        },
+                        ticks: {
+                            callback: function (value) {
+                                return formatMonthLabel(labels[value]);
+                            }
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: messages.chartValueAxis || "Value"
+                        },
+                        ticks: {
+                            callback: function (value) {
+                                return formatMoney(value);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    function drawMonthlyBarChart(containerId, labels, values, label, color, existingChart) {
+        if (existingChart) {
+            existingChart.destroy();
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("aria-label", label);
+        document.getElementById(containerId).appendChild(canvas);
+
+        return new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: label,
+                    data: values,
+                    borderColor: color,
+                    backgroundColor: color
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: messages.chartMonthAxis || "Month"
+                        },
+                        ticks: {
+                            callback: function (value) {
+                                return formatMonthLabel(labels[value]);
+                            }
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: messages.chartValueAxis || "Value"
+                        },
+                        ticks: {
+                            callback: function (value) {
+                                return formatMoney(value);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    function formatDayLabel(value) {
+        const date = new Date(`${value}T00:00:00`);
+        if (Number.isNaN(date.getTime())) {
+            return value;
+        }
+        return new Intl.DateTimeFormat(document.documentElement.lang || "en", {
+            day: "2-digit",
+            month: "short"
+        }).format(date);
+    }
+
+    function formatMoney(value) {
+        return new Intl.NumberFormat(document.documentElement.lang || "en", {
+            style: "currency",
+            currency: "EUR",
+            maximumFractionDigits: 0
+        }).format(Number(value));
+    }
+
+    function formatMonthLabel(value) {
+        const date = new Date(`${value}-01T00:00:00`);
+        if (Number.isNaN(date.getTime())) {
+            return value;
+        }
+        return new Intl.DateTimeFormat(document.documentElement.lang || "en", {
+            month: "short",
+            year: "numeric"
+        }).format(date);
+    }
+
     return{
-        drawTwoStackBarChart
+        drawTwoStackBarChart,
+        drawSavingsBarChart,
+        drawMonthlyBarChart
     }
 
 })();
