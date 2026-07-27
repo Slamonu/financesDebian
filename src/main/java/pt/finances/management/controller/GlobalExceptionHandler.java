@@ -1,20 +1,120 @@
 package pt.finances.management.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.ui.Model;
+import org.springframework.validation.FieldError;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import pt.finances.management.dto.ErrorResponseDTO;
+import pt.finances.management.exception.ConflictException;
+import pt.finances.management.exception.EmailAlreadyRegisteredException;
+import pt.finances.management.exception.InvalidAuthenticationException;
+import pt.finances.management.exception.InvalidCredentialsException;
+import pt.finances.management.exception.ResourceNotFoundException;
+
+import java.time.Instant;
+import java.util.stream.Collectors;
 
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
     private final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponseDTO> handleValidationException(MethodArgumentNotValidException ex,
+                                                                      HttpServletRequest request) {
+        String message = ex.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(this::formatFieldError)
+                .collect(Collectors.joining("; "));
+        return buildApiError(HttpStatus.BAD_REQUEST, message, request);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponseDTO> handleMalformedRequestBody(HttpMessageNotReadableException ex,
+                                                                       HttpServletRequest request) {
+        return buildApiError(HttpStatus.BAD_REQUEST, "Malformed request body", request);
+    }
+
+    @ExceptionHandler(InvalidAuthenticationException.class)
+    public ResponseEntity<ErrorResponseDTO> handleInvalidAuthentication(InvalidAuthenticationException ex,
+                                                                       HttpServletRequest request) {
+        return buildApiError(HttpStatus.UNAUTHORIZED, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ErrorResponseDTO> handleInvalidCredentials(InvalidCredentialsException ex,
+                                                                    HttpServletRequest request) {
+        return buildApiError(HttpStatus.UNAUTHORIZED, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(EmailAlreadyRegisteredException.class)
+    public ResponseEntity<ErrorResponseDTO> handleEmailAlreadyRegistered(EmailAlreadyRegisteredException ex,
+                                                                        HttpServletRequest request) {
+        return buildApiError(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ErrorResponseDTO> handleConflict(ConflictException ex,
+                                                          HttpServletRequest request) {
+        return buildApiError(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponseDTO> handleDataIntegrityViolation(DataIntegrityViolationException ex,
+                                                                        HttpServletRequest request) {
+        return buildApiError(HttpStatus.CONFLICT, "The request conflicts with an existing record", request);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public Object handleIllegalArgument(IllegalArgumentException ex, Model model, HttpServletRequest request) {
+        if (isApiRequest(request)) {
+            return buildApiError(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
+        }
+        model.addAttribute("errorMessage", ex.getMessage());
+        return "error";
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleResourceNotFound(ResourceNotFoundException ex,
+                                                                  HttpServletRequest request) {
+        return buildApiError(HttpStatus.NOT_FOUND, ex.getMessage(), request);
+    }
+
     @ExceptionHandler(Exception.class)
-    public String handleAllExceptions(Exception ex, Model model) {
+    public Object handleAllExceptions(Exception ex, Model model, HttpServletRequest request) {
         log.error("Unhandled exception in controller", ex);
+        if (isApiRequest(request)) {
+            return buildApiError(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error", request);
+        }
         model.addAttribute("errorMessage", ex.getMessage());
         return "error"; // a Thymeleaf error page
+    }
+
+    private ResponseEntity<ErrorResponseDTO> buildApiError(HttpStatus status, String message, HttpServletRequest request) {
+        return ResponseEntity.status(status)
+                .body(new ErrorResponseDTO(
+                        Instant.now(),
+                        status.value(),
+                        status.getReasonPhrase(),
+                        message,
+                        request.getRequestURI()
+                ));
+    }
+
+    private String formatFieldError(FieldError fieldError) {
+        return fieldError.getField() + ": " + fieldError.getDefaultMessage();
+    }
+
+    private boolean isApiRequest(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/api/");
     }
 }

@@ -1,0 +1,46 @@
+package pt.finances.management.mapper;
+
+import org.springframework.stereotype.Component;
+import pt.finances.management.dto.CreateExpenseRequestDTO;
+import pt.finances.management.dto.ExpenseResponseDTO;
+import pt.finances.management.entity.Expense;
+import pt.finances.management.entity.FinanceCategory;
+import pt.finances.management.entity.User;
+
+import java.util.List;
+
+@Component
+public class ExpenseMapper {
+
+    public Expense toEntity(CreateExpenseRequestDTO request, User user) {
+        return Expense.builder()
+                .amount(request.getAmount())
+                .date(request.getDate())
+                .category(request.getCategory())
+                .user(user)
+                .build();
+    }
+
+    public ExpenseResponseDTO toResponseDTO(Expense expense) {
+        FinanceCategory category = expense.getFinanceCategory();
+        FinanceCategory parentCategory = category == null ? null : category.getParentCategory();
+        String categoryName = category == null ? expense.getCategory() : category.getName();
+        String parentCategoryName = parentCategory == null ? null : parentCategory.getName();
+        return new ExpenseResponseDTO(
+                expense.getId(),
+                expense.getAmount(),
+                expense.getDate(),
+                categoryName,
+                category == null ? null : category.getId(),
+                parentCategory == null ? null : parentCategory.getId(),
+                parentCategoryName,
+                parentCategoryName == null ? categoryName : parentCategoryName + " / " + categoryName
+        );
+    }
+
+    public List<ExpenseResponseDTO> toResponseDTOs(List<Expense> expenses) {
+        return expenses.stream()
+                .map(this::toResponseDTO)
+                .toList();
+    }
+}
