@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" data-require-auth="true">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{incomes.title}">Incomes | My Wallet</title>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/finance-records.js}" defer></script>
+</head>
+<body>
+<div class="content">
+    <div th:replace="~{fragments/home/sidebar}"></div>
+
+    <article class="main">
+        <header class="page-heading span-3">
+            <div>
+                <p class="eyebrow" th:text="#{incomes.eyebrow}">Income</p>
+                <h1 th:text="#{menu.incomes}">Incomes</h1>
+            </div>
+            <button class="secondary-action" type="button" id="refreshFinanceRecords" th:text="#{dashboard.refresh}">Refresh</button>
+        </header>
+
+        <section class="panel span-1">
+            <form id="profitForm">
+                <div class="form-header">
+                    <h2 th:text="#{dashboard.newProfit}">New income</h2>
+                </div>
+                <label for="profitAmount" th:text="#{dashboard.amount}">Amount</label>
+                <input id="profitAmount" name="amount" type="number" min="0.01" step="0.01" required>
+
+                <label for="profitDate" th:text="#{dashboard.date}">Date</label>
+                <input id="profitDate" name="date" type="date" required>
+
+                <label for="profitCategorySelect" th:text="#{category.main}">Main category</label>
+                <select id="profitCategorySelect" name="categorySelect">
+                    <option value="" th:text="#{category.selectPlaceholder}">Select a category</option>
+                </select>
+
+                <label for="profitSubcategorySelect" th:text="#{category.subcategory}">Subcategory</label>
+                <select id="profitSubcategorySelect" name="subcategorySelect">
+                    <option value="" th:text="#{category.selectSubcategoryPlaceholder}">Select a subcategory</option>
+                </select>
+
+                <label for="profitNewCategory" th:text="#{category.new}">New category</label>
+                <input id="profitNewCategory" name="categoryNew" type="text" maxlength="100">
+
+                <button type="submit" th:text="#{dashboard.createProfit}">Create income</button>
+            </form>
+            <p class="status-text" id="financeRecordsStatus"></p>
+        </section>
+
+        <section class="panel span-1">
+            <form id="profitFilterForm">
+                <div class="form-header">
+                    <h2 th:text="#{filters.title}">Search filters</h2>
+                </div>
+                <label for="profitFilterCategorySelect" th:text="#{category.filter}">Category</label>
+                <select id="profitFilterCategorySelect" name="categoryFilter">
+                    <option value="" th:text="#{category.allPlaceholder}">All categories</option>
+                </select>
+
+                <label for="profitFilterSubcategorySelect" th:text="#{category.subcategory}">Subcategory</label>
+                <select id="profitFilterSubcategorySelect" name="subcategoryFilter">
+                    <option value="" th:text="#{category.allSubcategoriesPlaceholder}">All subcategories</option>
+                </select>
+
+                <div class="form-grid">
+                    <div>
+                        <label for="profitDateFrom" th:text="#{filters.dateFrom}">Date from</label>
+                        <input id="profitDateFrom" name="dateFrom" type="date">
+                    </div>
+                    <div>
+                        <label for="profitDateTo" th:text="#{filters.dateTo}">Date to</label>
+                        <input id="profitDateTo" name="dateTo" type="date">
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div>
+                        <label for="profitAmountMin" th:text="#{filters.amountMin}">Amount min</label>
+                        <input id="profitAmountMin" name="amountMin" type="number" min="0" step="0.01">
+                    </div>
+                    <div>
+                        <label for="profitAmountMax" th:text="#{filters.amountMax}">Amount max</label>
+                        <input id="profitAmountMax" name="amountMax" type="number" min="0" step="0.01">
+                    </div>
+                </div>
+
+                <div class="button-row">
+                    <button type="submit" th:text="#{filters.apply}">Apply filters</button>
+                    <button class="secondary-action" type="reset" th:text="#{filters.clear}">Clear</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel span-3">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{dashboard.myProfits}">My incomes</h2>
+                </div>
+                <div class="table-controls">
+                    <label for="profitsPageSize" th:text="#{table.pageSize}">Rows</label>
+                    <select id="profitsPageSize" data-page-size-for="profitsTableBody">
+                        <option value="5">5</option>
+                        <option value="10" selected>10</option>
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                    </select>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{dashboard.date}">Date</th>
+                        <th th:text="#{dashboard.category}">Category</th>
+                        <th th:text="#{dashboard.amount}">Amount</th>
+                    </tr>
+                    </thead>
+                    <tbody id="profitsTableBody">
+                    <tr>
+                        <td colspan="3" th:text="#{dashboard.loadingProfits}">Loading incomes.</td>
+                    </tr>
+                    </tbody>
+                    <tfoot>
+                    <tr class="table-total-row">
+                        <td colspan="2" th:text="#{table.total}">Total</td>
+                        <td id="profitsTableTotal" class="money-income">EUR 0.00</td>
+                    </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <div class="pagination-bar" data-pagination-for="profitsTableBody">
+                <button class="secondary-action" type="button" data-page-prev-for="profitsTableBody" th:text="#{table.previous}">Previous</button>
+                <span data-page-info-for="profitsTableBody">0-0 / 0</span>
+                <button class="secondary-action" type="button" data-page-next-for="profitsTableBody" th:text="#{table.next}">Next</button>
+            </div>
+        </section>
+    </article>
+</div>
+</body>
+</html>

@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
 <head>
     <meta charset="UTF-8">
-    <title th:text="#{registerFinances.title}"></title>
+    <title th:text="#{app.title}">Finance Dashboard</title>
     <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
 </head>
 <body>
 <div class="content">

@@ -1,12 +1,39 @@
 
 <aside class="sidebar-left">
-    <h2 th:text="#{app.logo}">My Wallet</h2>
+    <div class="brand-lockup">
+        <div class="brand-mark" th:text="#{app.logoMark}">MW</div>
+        <div>
+            <h2 th:text="#{app.logo}">My Wallet</h2>
+            <span th:text="#{app.tagline}">Finance OS</span>
+        </div>
+    </div>
+    <form class="language-switcher" method="get" th:attr="aria-label=#{app.language}">
+        <label for="appLanguage" th:text="#{app.language}">Language</label>
+        <select id="appLanguage" name="lang" onchange="this.form.submit()">
+            <option value="en" th:selected="${#locale.language == 'en'}">English</option>
+            <option value="pt" th:selected="${#locale.language == 'pt'}">Portugu&ecirc;s</option>
+        </select>
+    </form>
     <nav class="sidebar-center-group">
         <a th:href="@{/dashboard}" class="sidebar-btn">
-            <div class="btn-label" th:text="#{menu.dashboard}">Dashboard</div>
+            <span class="nav-icon" th:text="#{menu.dashboardMark}">D</span>
+            <span class="btn-label" th:text="#{menu.dashboard}">Dashboard</span>
         </a>
-        <a th:href="@{/registerFinance}" class="sidebar-btn">
-            <div class="btn-label" th:text="#{menu.registerFinance}">Register Finance</div>
+        <a th:href="@{/expenses}" class="sidebar-btn">
+            <span class="nav-icon" th:text="#{menu.expensesMark}">E</span>
+            <span class="btn-label" th:text="#{menu.expenses}">Expenses</span>
+        </a>
+        <a th:href="@{/incomes}" class="sidebar-btn">
+            <span class="nav-icon" th:text="#{menu.incomesMark}">I</span>
+            <span class="btn-label" th:text="#{menu.incomes}">Incomes</span>
+        </a>
+        <a th:href="@{/categories}" class="sidebar-btn">
+            <span class="nav-icon" th:text="#{menu.categoriesMark}">C</span>
+            <span class="btn-label" th:text="#{menu.categories}">Categories</span>
         </a>
     </nav>
+    <button class="sidebar-btn sidebar-logout" type="button" data-auth-logout>
+        <span class="nav-icon" th:text="#{menu.logoutMark}">L</span>
+        <span class="btn-label" th:text="#{menu.logout}">Logout</span>
+    </button>
 </aside>

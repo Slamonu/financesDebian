@@ -1,0 +1,99 @@
+(function () {
+    const messages = (window.financeI18n && window.financeI18n.messages) || {};
+    const loginForm = document.getElementById("loginForm");
+    const registerForm = document.getElementById("registerAccountForm");
+    const statusText = document.getElementById("authStatus");
+    const loginPanel = document.getElementById("loginPanel");
+    const registerPanel = document.getElementById("registerPanel");
+    const showLoginButton = document.getElementById("showLogin");
+    const showRegisterButton = document.getElementById("showRegister");
+
+    function init() {
+        if (window.financeAuth.getToken()) {
+            window.financeAuth.redirectAfterLogin();
+            return;
+        }
+
+        loginForm.addEventListener("submit", login);
+        registerForm.addEventListener("submit", register);
+        showLoginButton.addEventListener("click", function () {
+            setMode("login");
+        });
+        showRegisterButton.addEventListener("click", function () {
+            setMode("register");
+        });
+    }
+
+    function setMode(mode) {
+        const isLogin = mode === "login";
+        loginPanel.hidden = !isLogin;
+        registerPanel.hidden = isLogin;
+        showLoginButton.classList.toggle("is-active", isLogin);
+        showRegisterButton.classList.toggle("is-active", !isLogin);
+        setStatus("");
+    }
+
+    async function login(event) {
+        event.preventDefault();
+        const formData = new FormData(loginForm);
+        await authenticate("/api/auth/login", {
+            email: formData.get("email"),
+            password: formData.get("password")
+        }, t("signingIn", "Signing in..."));
+    }
+
+    async function register(event) {
+        event.preventDefault();
+        const formData = new FormData(registerForm);
+        await authenticate("/api/auth/register", {
+            name: formData.get("name"),
+            email: formData.get("email"),
+            password: formData.get("password")
+        }, t("creatingAccount", "Creating account..."));
+    }
+
+    async function authenticate(path, requestBody, pendingMessage) {
+        setStatus(pendingMessage);
+
+        try {
+            const response = await fetch(path, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(requestBody)
+            });
+
+            const body = await response.json();
+            if (!response.ok) {
+                throw new Error(authenticationErrorMessage(response, body));
+            }
+
+            window.financeAuth.setSession(body);
+            window.financeAuth.redirectAfterLogin();
+        } catch (error) {
+            setStatus(error.message, "error");
+        }
+    }
+
+    function setStatus(message, type) {
+        statusText.textContent = message;
+        statusText.classList.toggle("is-error", type === "error");
+    }
+
+    function t(key, fallback) {
+        return messages[key] || fallback;
+    }
+
+    function authenticationErrorMessage(response, body) {
+        if (response.status === 401) {
+            return t("authenticationFailed", "Authentication failed");
+        }
+        if (response.status === 409) {
+            return t("emailAlreadyRegistered", "An account with this email already exists");
+        }
+        return body && body.message ? body.message : t("authenticationFailed", "Authentication failed");
+    }
+
+    init();
+})();

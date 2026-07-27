@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{auth.title}">Login | My Wallet</title>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/auth-page.js}" defer></script>
+</head>
+<body class="auth-body">
+<main class="auth-shell">
+    <section class="auth-copy">
+        <div class="brand-lockup auth-brand">
+            <div class="brand-mark" th:text="#{app.logoMark}">MW</div>
+            <div>
+                <h2 th:text="#{app.logo}">My Wallet</h2>
+                <span th:text="#{app.tagline}">Finance OS</span>
+            </div>
+        </div>
+        <h1 th:text="#{auth.hero.title}">Track your money with a private dashboard.</h1>
+        <p th:text="#{auth.hero.description}">Sign in to view your dashboard and manage your authenticated expense and profit records.</p>
+    </section>
+
+    <section class="auth-card">
+        <form class="language-switcher language-switcher-auth" method="get" th:attr="aria-label=#{app.language}">
+            <label for="loginLanguage" th:text="#{app.language}">Language</label>
+            <select id="loginLanguage" name="lang" onchange="this.form.submit()">
+                <option value="en" th:selected="${#locale.language == 'en'}">English</option>
+                <option value="pt" th:selected="${#locale.language == 'pt'}">Portugu&ecirc;s</option>
+            </select>
+        </form>
+
+        <div class="auth-tabs" role="tablist" th:attr="aria-label=#{auth.tabs.label}">
+            <button id="showLogin" class="is-active" type="button" th:text="#{auth.signIn}">Sign in</button>
+            <button id="showRegister" type="button" th:text="#{auth.createAccount}">Create account</button>
+        </div>
+
+        <div id="loginPanel">
+            <div class="form-header">
+                <h2 th:text="#{auth.welcomeBack}">Welcome back</h2>
+            </div>
+            <form id="loginForm">
+                <label for="loginEmail" th:text="#{auth.email}">Email</label>
+                <input id="loginEmail" name="email" type="email" autocomplete="email" required>
+
+                <label for="loginPassword" th:text="#{auth.password}">Password</label>
+                <input id="loginPassword" name="password" type="password" autocomplete="current-password" required>
+
+                <button type="submit" th:text="#{auth.signIn}">Sign in</button>
+            </form>
+        </div>
+
+        <div id="registerPanel" hidden>
+            <div class="form-header">
+                <h2 th:text="#{auth.createAccount}">Create your account</h2>
+            </div>
+            <form id="registerAccountForm">
+                <label for="registerName" th:text="#{auth.name}">Name</label>
+                <input id="registerName" name="name" type="text" autocomplete="name" maxlength="100" required>
+
+                <label for="registerEmail" th:text="#{auth.email}">Email</label>
+                <input id="registerEmail" name="email" type="email" autocomplete="email" maxlength="255" required>
+
+                <label for="registerPassword" th:text="#{auth.password}">Password</label>
+                <input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+
+                <button type="submit" th:text="#{auth.createAccount}">Create account</button>
+            </form>
+        </div>
+
+        <p class="status-text auth-status" id="authStatus"></p>
+    </section>
+</main>
+</body>
+</html>

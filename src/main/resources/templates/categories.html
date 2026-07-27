@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" data-require-auth="true">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{categories.title}">Categories | My Wallet</title>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/categories.js}" defer></script>
+</head>
+<body>
+<div class="content">
+    <div th:replace="~{fragments/home/sidebar}"></div>
+
+    <article class="main">
+        <header class="page-heading span-3">
+            <div>
+                <p class="eyebrow" th:text="#{categories.eyebrow}">Classification</p>
+                <h1 th:text="#{menu.categories}">Categories</h1>
+            </div>
+            <button class="secondary-action" type="button" id="refreshCategories" th:text="#{dashboard.refresh}">Refresh</button>
+        </header>
+
+        <section class="panel span-1">
+            <form id="expenseCategoryForm" data-category-type="EXPENSE">
+                <div class="form-header">
+                    <h2 th:text="#{categories.newExpenseCategory}">New expense category</h2>
+                </div>
+                <label for="expenseCategoryName" th:text="#{category.new}">New category</label>
+                <input id="expenseCategoryName" name="name" type="text" maxlength="100" required>
+                <label for="expenseParentCategorySelect" th:text="#{category.parent}">Parent category</label>
+                <select id="expenseParentCategorySelect" name="parentCategoryId">
+                    <option value="" th:text="#{category.noParent}">Main category</option>
+                </select>
+                <button type="submit" th:text="#{categories.create}">Create category</button>
+            </form>
+        </section>
+
+        <section class="panel span-1">
+            <form id="incomeCategoryForm" data-category-type="INCOME">
+                <div class="form-header">
+                    <h2 th:text="#{categories.newIncomeCategory}">New income category</h2>
+                </div>
+                <label for="incomeCategoryName" th:text="#{category.new}">New category</label>
+                <input id="incomeCategoryName" name="name" type="text" maxlength="100" required>
+                <label for="incomeParentCategorySelect" th:text="#{category.parent}">Parent category</label>
+                <select id="incomeParentCategorySelect" name="parentCategoryId">
+                    <option value="" th:text="#{category.noParent}">Main category</option>
+                </select>
+                <button type="submit" th:text="#{categories.create}">Create category</button>
+            </form>
+        </section>
+
+        <section class="panel span-3">
+            <label for="categoriesSearchInput" th:text="#{categories.search}">Search categories</label>
+            <input id="categoriesSearchInput"
+                   type="search"
+                   autocomplete="off"
+                   th:placeholder="#{categories.searchPlaceholder}"
+                   placeholder="Search by category or parent">
+        </section>
+
+        <p class="status-text span-3" id="categoriesStatus"></p>
+
+        <section class="panel span-1">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{categories.expenseCategories}">Expense categories</h2>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{category.parent}">Parent category</th>
+                        <th th:text="#{dashboard.category}">Category</th>
+                        <th th:text="#{categories.actions}">Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody id="expenseCategoriesTableBody">
+                    <tr>
+                        <td colspan="3" th:text="#{categories.loading}">Loading categories.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel span-1">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{categories.incomeCategories}">Income categories</h2>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{category.parent}">Parent category</th>
+                        <th th:text="#{dashboard.category}">Category</th>
+                        <th th:text="#{categories.actions}">Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody id="incomeCategoriesTableBody">
+                    <tr>
+                        <td colspan="3" th:text="#{categories.loading}">Loading categories.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </article>
+</div>
+</body>
+</html>
