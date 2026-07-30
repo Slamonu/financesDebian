@@ -456,6 +456,19 @@ textarea {
     padding: 7px 10px;
 }
 
+.inline-edit-stack {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(130px, 1fr));
+    gap: 8px;
+    min-width: 420px;
+}
+
+.inline-edit-stack input,
+.inline-edit-stack select {
+    min-height: 36px;
+    padding: 7px 10px;
+}
+
 input:focus,
 select:focus,
 textarea:focus {
@@ -696,6 +709,11 @@ tfoot td {
     .form-grid,
     .button-row {
         grid-template-columns: 1fr;
+    }
+
+    .inline-edit-stack {
+        grid-template-columns: 1fr;
+        min-width: 240px;
     }
 
     .auth-shell {

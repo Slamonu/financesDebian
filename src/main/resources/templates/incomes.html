@@ -117,17 +117,19 @@
                         <th th:text="#{dashboard.date}">Date</th>
                         <th th:text="#{dashboard.category}">Category</th>
                         <th th:text="#{dashboard.amount}">Amount</th>
+                        <th th:text="#{table.actions}">Actions</th>
                     </tr>
                     </thead>
-                    <tbody id="profitsTableBody">
+                    <tbody id="profitsTableBody" data-record-type="INCOME" data-actions="true">
                     <tr>
-                        <td colspan="3" th:text="#{dashboard.loadingProfits}">Loading incomes.</td>
+                        <td colspan="4" th:text="#{dashboard.loadingProfits}">Loading incomes.</td>
                     </tr>
                     </tbody>
                     <tfoot>
                     <tr class="table-total-row">
                         <td colspan="2" th:text="#{table.total}">Total</td>
                         <td id="profitsTableTotal" class="money-income">EUR 0.00</td>
+                        <td></td>
                     </tr>
                     </tfoot>
                 </table>

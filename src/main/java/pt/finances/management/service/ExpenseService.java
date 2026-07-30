@@ -60,4 +60,32 @@ public class ExpenseService {
                 .map(expenseMapper::toResponseDTO)
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
     }
+
+    @Transactional
+    public ExpenseResponseDTO updateExpenseForCurrentUser(Long expenseId, CreateExpenseRequestDTO request) {
+        User user = currentUserService.getCurrentUser();
+        Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+        FinanceCategory category = categoryService.resolveCategoryForTransaction(
+                user,
+                CategoryType.EXPENSE,
+                request.getCategoryId(),
+                request.getCategory()
+        );
+
+        expense.setAmount(request.getAmount());
+        expense.setDate(request.getDate());
+        expense.setCategory(category.getName());
+        expense.setFinanceCategory(category);
+
+        return expenseMapper.toResponseDTO(expense);
+    }
+
+    @Transactional
+    public void deleteExpenseForCurrentUser(Long expenseId) {
+        User user = currentUserService.getCurrentUser();
+        Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+        expenseRepository.delete(expense);
+    }
 }

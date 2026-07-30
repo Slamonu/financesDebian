@@ -60,4 +60,32 @@ public class ProfitService {
                 .map(profitMapper::toResponseDTO)
                 .orElseThrow(() -> new ResourceNotFoundException("Profit not found"));
     }
+
+    @Transactional
+    public ProfitResponseDTO updateProfitForCurrentUser(Long profitId, CreateProfitRequestDTO request) {
+        User user = currentUserService.getCurrentUser();
+        Profit profit = profitRepository.findByIdAndUserId(profitId, user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Profit not found"));
+        FinanceCategory category = categoryService.resolveCategoryForTransaction(
+                user,
+                CategoryType.INCOME,
+                request.getCategoryId(),
+                request.getCategory()
+        );
+
+        profit.setAmount(request.getAmount());
+        profit.setDate(request.getDate());
+        profit.setCategory(category.getName());
+        profit.setFinanceCategory(category);
+
+        return profitMapper.toResponseDTO(profit);
+    }
+
+    @Transactional
+    public void deleteProfitForCurrentUser(Long profitId) {
+        User user = currentUserService.getCurrentUser();
+        Profit profit = profitRepository.findByIdAndUserId(profitId, user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Profit not found"));
+        profitRepository.delete(profit);
+    }
 }

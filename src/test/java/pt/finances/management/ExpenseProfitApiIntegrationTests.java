@@ -119,6 +119,8 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(content().string(containsString("id=\"expenseAmountMax\"")))
                 .andExpect(content().string(containsString("id=\"expensesPageSize\"")))
                 .andExpect(content().string(containsString("id=\"expensesTableTotal\"")))
+                .andExpect(content().string(containsString("data-record-type=\"EXPENSE\" data-actions=\"true\"")))
+                .andExpect(content().string(containsString("Actions")))
                 .andExpect(content().string(containsString("<section class=\"panel span-3\">")))
                 .andExpect(content().string(containsString("data-page-info-for=\"expensesTableBody\"")));
 
@@ -135,6 +137,8 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(content().string(containsString("id=\"profitAmountMax\"")))
                 .andExpect(content().string(containsString("id=\"profitsPageSize\"")))
                 .andExpect(content().string(containsString("id=\"profitsTableTotal\"")))
+                .andExpect(content().string(containsString("data-record-type=\"INCOME\" data-actions=\"true\"")))
+                .andExpect(content().string(containsString("Actions")))
                 .andExpect(content().string(containsString("<section class=\"panel span-3\">")))
                 .andExpect(content().string(containsString("data-page-info-for=\"profitsTableBody\"")));
 
@@ -422,6 +426,105 @@ class ExpenseProfitApiIntegrationTests {
     }
 
     @Test
+    void userCanUpdateOwnedExpense() throws Exception {
+        FinanceCategory category = categoryRepository.save(category("Transport", CategoryType.EXPENSE, currentUser));
+        Expense expense = expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), currentUser));
+
+        mockMvc.perform(put("/api/expenses/{expenseId}", expense.getId())
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 12.30,
+                                  "date": "2026-07-24",
+                                  "category": "Transport",
+                                  "categoryId": %d
+                                }
+                                """.formatted(category.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(expense.getId()))
+                .andExpect(jsonPath("$.amount").value(12.30))
+                .andExpect(jsonPath("$.date").value("2026-07-24"))
+                .andExpect(jsonPath("$.category").value("Transport"))
+                .andExpect(jsonPath("$.categoryId").value(category.getId()));
+
+        Expense updatedExpense = expenseRepository.findByIdAndUserId(expense.getId(), currentUser.getId()).orElseThrow();
+        assertThat(updatedExpense.getAmount()).isEqualByComparingTo("12.30");
+        assertThat(updatedExpense.getDate()).isEqualTo(LocalDate.of(2026, 7, 24));
+        assertThat(updatedExpense.getCategory()).isEqualTo("Transport");
+        assertThat(updatedExpense.getFinanceCategory().getId()).isEqualTo(category.getId());
+    }
+
+    @Test
+    void updatingAnotherUsersExpenseReturnsNotFoundAndDoesNotModifyIt() throws Exception {
+        Expense expense = expenseRepository.save(expense("Fuel", "20.00", LocalDate.of(2026, 7, 24), otherUser));
+
+        mockMvc.perform(put("/api/expenses/{expenseId}", expense.getId())
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 12.30,
+                                  "date": "2026-07-25",
+                                  "category": "Transport"
+                                }
+                                """))
+                .andExpect(status().isNotFound());
+
+        assertThat(expenseRepository.findByIdAndUserId(expense.getId(), otherUser.getId()))
+                .hasValueSatisfying(savedExpense -> {
+                    assertThat(savedExpense.getAmount()).isEqualByComparingTo("20.00");
+                    assertThat(savedExpense.getDate()).isEqualTo(LocalDate.of(2026, 7, 24));
+                    assertThat(savedExpense.getCategory()).isEqualTo("Fuel");
+                });
+    }
+
+    @Test
+    void updateExpenseRequestCannotSelectAnotherOwner() throws Exception {
+        Expense expense = expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), currentUser));
+
+        mockMvc.perform(put("/api/expenses/{expenseId}", expense.getId())
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 15.00,
+                                  "date": "2026-07-23",
+                                  "category": "Lunch",
+                                  "userId": %d,
+                                  "ownerId": %d,
+                                  "email": "other@example.com"
+                                }
+                                """.formatted(otherUser.getId(), otherUser.getId())))
+                .andExpect(status().isBadRequest());
+
+        assertThat(expenseRepository.findByIdAndUserId(expense.getId(), currentUser.getId()))
+                .hasValueSatisfying(savedExpense -> assertThat(savedExpense.getCategory()).isEqualTo("Groceries"));
+    }
+
+    @Test
+    void userCanDeleteOwnedExpense() throws Exception {
+        Expense expense = expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), currentUser));
+
+        mockMvc.perform(delete("/api/expenses/{expenseId}", expense.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNoContent());
+
+        assertThat(expenseRepository.findById(expense.getId())).isEmpty();
+    }
+
+    @Test
+    void deletingAnotherUsersExpenseReturnsNotFoundAndDoesNotDeleteIt() throws Exception {
+        Expense expense = expenseRepository.save(expense("Fuel", "20.00", LocalDate.of(2026, 7, 24), otherUser));
+
+        mockMvc.perform(delete("/api/expenses/{expenseId}", expense.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNotFound());
+
+        assertThat(expenseRepository.findById(expense.getId())).isPresent();
+    }
+
+    @Test
     void expenseRequestCannotSelectAnotherOwner() throws Exception {
         mockMvc.perform(post("/api/expenses")
                         .header("Authorization", bearer(currentUserToken))
@@ -545,6 +648,20 @@ class ExpenseProfitApiIntegrationTests {
                                 }
                                 """))
                 .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(put("/api/expenses/{expenseId}", 1L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 45.90,
+                                  "date": "2026-07-23",
+                                  "category": "Groceries"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(delete("/api/expenses/{expenseId}", 1L))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -614,6 +731,105 @@ class ExpenseProfitApiIntegrationTests {
 
         Profit savedProfit = profitRepository.findAllByUserIdOrderByDateDescIdDesc(currentUser.getId()).getFirst();
         assertThat(savedProfit.getFinanceCategory().getId()).isEqualTo(subcategory.getId());
+    }
+
+    @Test
+    void userCanUpdateOwnedProfit() throws Exception {
+        FinanceCategory category = categoryRepository.save(category("Bonus", CategoryType.INCOME, currentUser));
+        Profit profit = profitRepository.save(profit("Salary", "2500.00", LocalDate.of(2026, 7, 1), currentUser));
+
+        mockMvc.perform(put("/api/profits/{profitId}", profit.getId())
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 300.00,
+                                  "date": "2026-07-02",
+                                  "category": "Bonus",
+                                  "categoryId": %d
+                                }
+                                """.formatted(category.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(profit.getId()))
+                .andExpect(jsonPath("$.amount").value(300.00))
+                .andExpect(jsonPath("$.date").value("2026-07-02"))
+                .andExpect(jsonPath("$.category").value("Bonus"))
+                .andExpect(jsonPath("$.categoryId").value(category.getId()));
+
+        Profit updatedProfit = profitRepository.findByIdAndUserId(profit.getId(), currentUser.getId()).orElseThrow();
+        assertThat(updatedProfit.getAmount()).isEqualByComparingTo("300.00");
+        assertThat(updatedProfit.getDate()).isEqualTo(LocalDate.of(2026, 7, 2));
+        assertThat(updatedProfit.getCategory()).isEqualTo("Bonus");
+        assertThat(updatedProfit.getFinanceCategory().getId()).isEqualTo(category.getId());
+    }
+
+    @Test
+    void updatingAnotherUsersProfitReturnsNotFoundAndDoesNotModifyIt() throws Exception {
+        Profit profit = profitRepository.save(profit("Bonus", "100.00", LocalDate.of(2026, 7, 2), otherUser));
+
+        mockMvc.perform(put("/api/profits/{profitId}", profit.getId())
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 300.00,
+                                  "date": "2026-07-03",
+                                  "category": "Salary"
+                                }
+                                """))
+                .andExpect(status().isNotFound());
+
+        assertThat(profitRepository.findByIdAndUserId(profit.getId(), otherUser.getId()))
+                .hasValueSatisfying(savedProfit -> {
+                    assertThat(savedProfit.getAmount()).isEqualByComparingTo("100.00");
+                    assertThat(savedProfit.getDate()).isEqualTo(LocalDate.of(2026, 7, 2));
+                    assertThat(savedProfit.getCategory()).isEqualTo("Bonus");
+                });
+    }
+
+    @Test
+    void updateProfitRequestCannotSelectAnotherOwner() throws Exception {
+        Profit profit = profitRepository.save(profit("Salary", "2500.00", LocalDate.of(2026, 7, 1), currentUser));
+
+        mockMvc.perform(put("/api/profits/{profitId}", profit.getId())
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 150.00,
+                                  "date": "2026-07-01",
+                                  "category": "Bonus",
+                                  "userId": %d,
+                                  "ownerId": %d,
+                                  "email": "other@example.com"
+                                }
+                                """.formatted(otherUser.getId(), otherUser.getId())))
+                .andExpect(status().isBadRequest());
+
+        assertThat(profitRepository.findByIdAndUserId(profit.getId(), currentUser.getId()))
+                .hasValueSatisfying(savedProfit -> assertThat(savedProfit.getCategory()).isEqualTo("Salary"));
+    }
+
+    @Test
+    void userCanDeleteOwnedProfit() throws Exception {
+        Profit profit = profitRepository.save(profit("Salary", "2500.00", LocalDate.of(2026, 7, 1), currentUser));
+
+        mockMvc.perform(delete("/api/profits/{profitId}", profit.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNoContent());
+
+        assertThat(profitRepository.findById(profit.getId())).isEmpty();
+    }
+
+    @Test
+    void deletingAnotherUsersProfitReturnsNotFoundAndDoesNotDeleteIt() throws Exception {
+        Profit profit = profitRepository.save(profit("Bonus", "100.00", LocalDate.of(2026, 7, 2), otherUser));
+
+        mockMvc.perform(delete("/api/profits/{profitId}", profit.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNotFound());
+
+        assertThat(profitRepository.findById(profit.getId())).isPresent();
     }
 
     @Test
@@ -716,6 +932,20 @@ class ExpenseProfitApiIntegrationTests {
                                   "category": "Salary"
                                 }
                                 """))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(put("/api/profits/{profitId}", 1L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 2500.00,
+                                  "date": "2026-07-01",
+                                  "category": "Salary"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(delete("/api/profits/{profitId}", 1L))
                 .andExpect(status().isUnauthorized());
     }
 

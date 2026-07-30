@@ -2,6 +2,7 @@ package pt.finances.management.service;
 
 import org.junit.jupiter.api.Test;
 import pt.finances.management.dto.CreateExpenseRequestDTO;
+import pt.finances.management.dto.ExpenseResponseDTO;
 import pt.finances.management.entity.Expense;
 import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.User;
@@ -94,6 +95,62 @@ class ExpenseServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @Test
+    void updateExpenseUsesOwnedLookupAndUpdatesFields() {
+        User user = user();
+        Expense expense = expense(user);
+        FinanceCategory category = category(user, "Transport", CategoryType.EXPENSE);
+        category.setId(3L);
+        CreateExpenseRequestDTO request = request("12.30", LocalDate.of(2026, 7, 24), "Transport", category.getId());
+
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, category.getId(), "Transport"))
+                .thenReturn(category);
+
+        ExpenseResponseDTO response = expenseService.updateExpenseForCurrentUser(10L, request);
+
+        assertThat(response.amount()).isEqualByComparingTo("12.30");
+        assertThat(response.date()).isEqualTo(LocalDate.of(2026, 7, 24));
+        assertThat(response.category()).isEqualTo("Transport");
+        assertThat(response.categoryId()).isEqualTo(category.getId());
+        assertThat(expense.getFinanceCategory()).isEqualTo(category);
+        verify(expenseRepository).findByIdAndUserId(10L, user.getId());
+    }
+
+    @Test
+    void updateExpenseThrowsNotFoundWhenOwnedLookupMisses() {
+        User user = user();
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> expenseService.updateExpenseForCurrentUser(10L, request()))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void deleteExpenseUsesOwnedLookup() {
+        User user = user();
+        Expense expense = expense(user);
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
+
+        expenseService.deleteExpenseForCurrentUser(10L);
+
+        verify(expenseRepository).findByIdAndUserId(10L, user.getId());
+        verify(expenseRepository).delete(expense);
+    }
+
+    @Test
+    void deleteExpenseThrowsNotFoundWhenOwnedLookupMisses() {
+        User user = user();
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> expenseService.deleteExpenseForCurrentUser(10L))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
     private User user() {
         return User.builder()
                 .id(1L)
@@ -121,10 +178,15 @@ class ExpenseServiceTest {
     }
 
     private CreateExpenseRequestDTO request() {
+        return request("45.90", LocalDate.of(2026, 7, 23), "Groceries", null);
+    }
+
+    private CreateExpenseRequestDTO request(String amount, LocalDate date, String category, Long categoryId) {
         CreateExpenseRequestDTO request = new CreateExpenseRequestDTO();
-        request.setAmount(new BigDecimal("45.90"));
-        request.setDate(LocalDate.of(2026, 7, 23));
-        request.setCategory("Groceries");
+        request.setAmount(new BigDecimal(amount));
+        request.setDate(date);
+        request.setCategory(category);
+        request.setCategoryId(categoryId);
         return request;
     }
 }

@@ -89,6 +89,7 @@
                 changePage(button.dataset.pageNextFor, 1);
             });
         });
+        document.addEventListener("click", handleRecordAction);
         loadAll();
     }
 
@@ -196,6 +197,148 @@
         }
     }
 
+    function handleRecordAction(event) {
+        const editButton = event.target.closest("[data-record-edit]");
+        if (editButton) {
+            beginEditRecord(editButton);
+            return;
+        }
+
+        const saveButton = event.target.closest("[data-record-save]");
+        if (saveButton) {
+            saveEditedRecord(saveButton);
+            return;
+        }
+
+        const cancelButton = event.target.closest("[data-record-cancel]");
+        if (cancelButton) {
+            renderFilteredTables();
+            return;
+        }
+
+        const deleteButton = event.target.closest("[data-record-delete]");
+        if (deleteButton) {
+            deleteRecord(deleteButton);
+        }
+    }
+
+    function beginEditRecord(button) {
+        const row = button.closest("tr");
+        if (!row) {
+            return;
+        }
+
+        const type = row.dataset.recordType;
+        const record = findLoadedRecord(type, row.dataset.recordId);
+        if (!record) {
+            return;
+        }
+
+        const categories = categoriesForType(type);
+        const mainCategoryId = record.parentCategoryId || record.categoryId || "";
+        const subcategoryId = record.parentCategoryId ? record.categoryId : "";
+        const legacyCategoryName = record.categoryId ? "" : record.category;
+        const amountClass = type === "INCOME" ? "money-income" : "money-expense";
+
+        row.classList.add("is-editing");
+        row.innerHTML = `
+            <td>
+                <input class="inline-input" type="date" name="date" value="${escapeHtml(record.date)}" data-edit-date required>
+            </td>
+            <td>
+                <div class="inline-edit-stack">
+                    <select name="categorySelect" data-edit-category-select></select>
+                    <select name="subcategorySelect" data-edit-subcategory-select></select>
+                    <input class="inline-input" type="text" name="categoryNew" maxlength="100"
+                           value="${escapeHtml(legacyCategoryName || "")}"
+                           placeholder="${escapeHtml(t("categoryNewPlaceholder", "New category"))}"
+                           data-edit-new-category>
+                </div>
+            </td>
+            <td>
+                <input class="inline-input ${amountClass}" type="number" name="amount" min="0.01" step="0.01"
+                       value="${escapeHtml(formatAmountInput(record.amount))}" data-edit-amount required>
+            </td>
+            <td>
+                <div class="table-action-row">
+                    <button class="secondary-action" type="button" data-record-save>${escapeHtml(t("recordSave", "Save"))}</button>
+                    <button class="secondary-action" type="button" data-record-cancel>${escapeHtml(t("recordCancel", "Cancel"))}</button>
+                    <button class="danger-action" type="button" data-record-delete>${escapeHtml(t("recordDelete", "Delete"))}</button>
+                </div>
+            </td>
+        `;
+
+        const categorySelect = row.querySelector("[data-edit-category-select]");
+        const subcategorySelect = row.querySelector("[data-edit-subcategory-select]");
+        populateMainCategorySelect(categorySelect, categories);
+        categorySelect.value = String(mainCategoryId || "");
+        populateSubcategorySelect(subcategorySelect, categories, categorySelect.value, false);
+        subcategorySelect.value = String(subcategoryId || "");
+        categorySelect.addEventListener("change", () => {
+            populateSubcategorySelect(subcategorySelect, categories, categorySelect.value, false);
+        });
+    }
+
+    async function saveEditedRecord(button) {
+        const row = button.closest("tr");
+        if (!row) {
+            return;
+        }
+
+        const category = selectedCategory(row);
+        if (!category.name) {
+            setStatus(t("categoryRequired", "Choose or create a category."), "error");
+            return;
+        }
+
+        const type = row.dataset.recordType;
+        const requestBody = {
+            amount: Number(row.querySelector("[data-edit-amount]").value),
+            date: row.querySelector("[data-edit-date]").value,
+            category: category.name,
+            categoryId: category.id
+        };
+
+        try {
+            await apiFetch(recordPath(type, row.dataset.recordId), {
+                method: "PUT",
+                body: JSON.stringify(requestBody)
+            });
+            setStatus(
+                type === "INCOME" ? t("profitUpdated", "Income updated.") : t("expenseUpdated", "Expense updated."),
+                "success"
+            );
+            await loadAll();
+        } catch (error) {
+            setStatus(error.message, "error");
+        }
+    }
+
+    async function deleteRecord(button) {
+        const row = button.closest("tr");
+        if (!row) {
+            return;
+        }
+
+        if (!window.confirm(t("recordDeleteConfirm", "Delete this transaction?"))) {
+            return;
+        }
+
+        const type = row.dataset.recordType;
+        try {
+            await apiFetch(recordPath(type, row.dataset.recordId), {
+                method: "DELETE"
+            });
+            setStatus(
+                type === "INCOME" ? t("profitDeleted", "Income deleted.") : t("expenseDeleted", "Expense deleted."),
+                "success"
+            );
+            await loadAll();
+        } catch (error) {
+            setStatus(error.message, "error");
+        }
+    }
+
     function applyFilters(event) {
         event.preventDefault();
         resetTablePages();
@@ -284,21 +427,40 @@
         }
 
         const visibleRecords = visibleTableRecords(tableBody, records);
+        const hasActions = tableBody.dataset.actions === "true";
+        const recordType = tableBody.dataset.recordType || "";
+        const emptyColspan = hasActions ? 4 : 3;
         renderTableTotal(tableBody, records, amountClass);
         renderPagination(tableBody, records.length);
 
         if (!visibleRecords.length) {
-            tableBody.innerHTML = `<tr><td colspan="3">${escapeHtml(t("noRecords", "No records."))}</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="${emptyColspan}">${escapeHtml(t("noRecords", "No records."))}</td></tr>`;
             return;
         }
 
         tableBody.innerHTML = visibleRecords.map(record => `
-            <tr>
+            <tr data-record-id="${escapeHtml(record.id)}" data-record-type="${escapeHtml(recordType)}">
                 <td>${escapeHtml(record.date)}</td>
                 <td>${escapeHtml(categoryLabel(record))}</td>
                 <td class="${amountClass}">${formatMoney(record.amount)}</td>
+                ${hasActions ? renderRecordActions(record, recordType) : ""}
             </tr>
         `).join("");
+    }
+
+    function renderRecordActions(record, recordType) {
+        return `
+            <td>
+                <div class="table-action-row">
+                    <button class="secondary-action" type="button" data-record-edit
+                            data-record-id="${escapeHtml(record.id)}"
+                            data-record-type="${escapeHtml(recordType)}">${escapeHtml(t("recordEdit", "Edit"))}</button>
+                    <button class="danger-action" type="button" data-record-delete
+                            data-record-id="${escapeHtml(record.id)}"
+                            data-record-type="${escapeHtml(recordType)}">${escapeHtml(t("recordDelete", "Delete"))}</button>
+                </div>
+            </td>
+        `;
     }
 
     function renderTransactionRows(tableBody, expenses, profits) {
@@ -495,17 +657,17 @@
         }
     }
 
-    function selectedCategory(form) {
-        const formData = new FormData(form);
-        const newCategory = String(formData.get("categoryNew") || "").trim();
+    function selectedCategory(container) {
+        const newCategoryInput = container.querySelector("[name='categoryNew']");
+        const newCategory = String(newCategoryInput ? newCategoryInput.value : "").trim();
         if (newCategory) {
             return {id: null, name: newCategory};
         }
-        const subcategory = selectedOption(form.querySelector("[name='subcategorySelect']"));
+        const subcategory = selectedOption(container.querySelector("[name='subcategorySelect']"));
         if (subcategory.id !== null) {
             return subcategory;
         }
-        return selectedOption(form.querySelector("[name='categorySelect']"));
+        return selectedOption(container.querySelector("[name='categorySelect']"));
     }
 
     function selectedOption(select) {
@@ -536,6 +698,30 @@
 
     function categoryLabel(record) {
         return record.categoryPath || record.category || "";
+    }
+
+    function findLoadedRecord(type, recordId) {
+        return recordsForType(type).find(record => String(record.id) === String(recordId));
+    }
+
+    function recordsForType(type) {
+        return type === "INCOME" ? loadedProfits : loadedExpenses;
+    }
+
+    function categoriesForType(type) {
+        return type === "INCOME" ? loadedIncomeCategories : loadedExpenseCategories;
+    }
+
+    function recordPath(type, recordId) {
+        return type === "INCOME" ? `/api/profits/${recordId}` : `/api/expenses/${recordId}`;
+    }
+
+    function formatAmountInput(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) {
+            return "";
+        }
+        return number.toFixed(2);
     }
 
     function renderTotals(expenses, profits) {

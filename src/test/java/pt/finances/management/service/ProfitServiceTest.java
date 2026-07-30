@@ -2,6 +2,7 @@ package pt.finances.management.service;
 
 import org.junit.jupiter.api.Test;
 import pt.finances.management.dto.CreateProfitRequestDTO;
+import pt.finances.management.dto.ProfitResponseDTO;
 import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.Profit;
 import pt.finances.management.entity.User;
@@ -107,6 +108,62 @@ class ProfitServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @Test
+    void updateProfitUsesOwnedLookupAndUpdatesFields() {
+        User user = user();
+        Profit profit = profit(user);
+        FinanceCategory category = category(user, "Bonus", CategoryType.INCOME);
+        category.setId(4L);
+        CreateProfitRequestDTO request = request("300.00", LocalDate.of(2026, 7, 2), "Bonus", category.getId());
+
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(profitRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(profit));
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, category.getId(), "Bonus"))
+                .thenReturn(category);
+
+        ProfitResponseDTO response = profitService.updateProfitForCurrentUser(10L, request);
+
+        assertThat(response.amount()).isEqualByComparingTo("300.00");
+        assertThat(response.date()).isEqualTo(LocalDate.of(2026, 7, 2));
+        assertThat(response.category()).isEqualTo("Bonus");
+        assertThat(response.categoryId()).isEqualTo(category.getId());
+        assertThat(profit.getFinanceCategory()).isEqualTo(category);
+        verify(profitRepository).findByIdAndUserId(10L, user.getId());
+    }
+
+    @Test
+    void updateProfitThrowsNotFoundWhenOwnedLookupMisses() {
+        User user = user();
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(profitRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> profitService.updateProfitForCurrentUser(10L, request()))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void deleteProfitUsesOwnedLookup() {
+        User user = user();
+        Profit profit = profit(user);
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(profitRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(profit));
+
+        profitService.deleteProfitForCurrentUser(10L);
+
+        verify(profitRepository).findByIdAndUserId(10L, user.getId());
+        verify(profitRepository).delete(profit);
+    }
+
+    @Test
+    void deleteProfitThrowsNotFoundWhenOwnedLookupMisses() {
+        User user = user();
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(profitRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> profitService.deleteProfitForCurrentUser(10L))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
     private User user() {
         return User.builder()
                 .id(1L)
@@ -131,5 +188,18 @@ class ProfitServiceTest {
                 .category("Salary")
                 .user(user)
                 .build();
+    }
+
+    private CreateProfitRequestDTO request() {
+        return request("2500.00", LocalDate.of(2026, 7, 1), "Salary", null);
+    }
+
+    private CreateProfitRequestDTO request(String amount, LocalDate date, String category, Long categoryId) {
+        CreateProfitRequestDTO request = new CreateProfitRequestDTO();
+        request.setAmount(new BigDecimal(amount));
+        request.setDate(date);
+        request.setCategory(category);
+        request.setCategoryId(categoryId);
+        return request;
     }
 }
