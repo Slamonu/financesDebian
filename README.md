@@ -1,0 +1,227 @@
+# My Wallet
+
+My Wallet is a personal finance web application for tracking expenses, income, categories, and savings from a private dashboard. It combines a Spring Boot backend with server-rendered Thymeleaf pages, JWT-protected REST endpoints, chart views, Portuguese/English localization, and PWA support for installable/offline-friendly usage.
+
+## Features
+
+- User registration and login with JWT authentication.
+- Authenticated expense and income CRUD APIs.
+- Per-user data isolation for financial records and categories.
+- Expense and income categories with one level of subcategories.
+- Dashboard totals for income, spending, and savings.
+- Chart views for income, expenses, savings, and date-based grouping.
+- Search and filter controls for transaction history.
+- Portuguese and English UI localization.
+- PWA manifest, service worker, app icons, and offline fallback page.
+- H2-backed local development profile and PostgreSQL/Flyway production profile.
+- Integration and service tests covering authentication, validation, ownership checks, CRUD, categories, localization, and migrations.
+
+## Screenshots
+
+Screenshots are not committed yet. Suggested files:
+
+- `docs/screenshots/login.png`
+- `docs/screenshots/dashboard.png`
+- `docs/screenshots/expenses.png`
+- `docs/screenshots/categories.png`
+
+## Tech Stack
+
+- Java 21
+- Spring Boot 4
+- Spring Web MVC
+- Spring Security
+- Spring Data JPA
+- Thymeleaf
+- H2 for local development
+- PostgreSQL for production
+- Flyway database migrations
+- Maven Wrapper
+- JUnit, Spring MockMvc, Spring Security Test, and Testcontainers
+- Vanilla JavaScript, CSS, and PWA APIs
+
+## Project Structure
+
+```text
+src/main/java/pt/finances/management
+  config/       Spring configuration
+  controller/   MVC and REST controllers
+  dto/          API request and response objects
+  entity/       JPA entities
+  exception/    Domain and API exceptions
+  mapper/       Entity/DTO mapping
+  repository/   Spring Data repositories
+  security/     JWT and authentication support
+  service/      Business logic
+
+src/main/resources
+  db/migration/ Flyway migrations for PostgreSQL
+  static/       CSS, JavaScript, PWA files, and icons
+  templates/    Thymeleaf pages and fragments
+```
+
+## Local Development
+
+Prerequisites:
+
+- Java 21
+- Maven is optional because the project includes the Maven Wrapper
+
+Run the application with the default H2 setup:
+
+```bash
+./mvnw spring-boot:run
+```
+
+On Windows:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Then open:
+
+```text
+http://localhost:8080
+```
+
+The local profile uses an in-memory H2 database and loads seed data from `schema.sql` and `data.sql`.
+
+Demo login:
+
+```text
+Email: test@example.com
+Password: TestPassword123!
+```
+
+## Running Tests
+
+```bash
+./mvnw test
+```
+
+On Windows:
+
+```powershell
+.\mvnw.cmd test
+```
+
+Current local result during review:
+
+```text
+77 tests, 0 failures, 1 skipped
+```
+
+The skipped test is the PostgreSQL/Flyway Testcontainers test when Docker is not available.
+
+## Production Profile
+
+The production profile is configured in `src/main/resources/application-prod.properties`.
+
+Required environment variables:
+
+```text
+SPRING_DATASOURCE_URL
+SPRING_DATASOURCE_USERNAME
+SPRING_DATASOURCE_PASSWORD
+JWT_SECRET
+```
+
+Optional environment variables:
+
+```text
+SERVER_PORT=8080
+SERVER_ADDRESS=127.0.0.1
+JWT_EXPIRATION_SECONDS=3600
+```
+
+Run with:
+
+```bash
+SPRING_PROFILES_ACTIVE=prod ./mvnw spring-boot:run
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE="prod"
+.\mvnw.cmd spring-boot:run
+```
+
+Production uses PostgreSQL, validates the JPA schema, disables SQL initialization, and runs Flyway migrations from `classpath:db/migration`.
+
+## API Overview
+
+Authentication:
+
+```text
+POST /api/auth/register
+POST /api/auth/login
+GET  /api/auth/me
+```
+
+Expenses:
+
+```text
+GET    /api/expenses
+POST   /api/expenses
+GET    /api/expenses/{expenseId}
+PUT    /api/expenses/{expenseId}
+DELETE /api/expenses/{expenseId}
+```
+
+Income:
+
+```text
+GET    /api/profits
+POST   /api/profits
+GET    /api/profits/{profitId}
+PUT    /api/profits/{profitId}
+DELETE /api/profits/{profitId}
+```
+
+Categories:
+
+```text
+GET    /api/categories
+POST   /api/categories
+PUT    /api/categories/{categoryId}
+DELETE /api/categories/{categoryId}
+```
+
+Example login request:
+
+```bash
+curl -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@example.com","password":"TestPassword123!"}'
+```
+
+Example authenticated expense request:
+
+```bash
+curl -X POST http://localhost:8080/api/expenses \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
+  -d '{"amount":45.90,"date":"2026-07-23","category":"Groceries"}'
+```
+
+## What This Demonstrates
+
+- Full-stack Spring Boot application development.
+- REST API design with DTO validation and centralized error handling.
+- Authentication and authorization using Spring Security and JWT.
+- Multi-user data isolation at service and repository boundaries.
+- Relational modelling with users, categories, expenses, and income.
+- Database migration management with Flyway.
+- Integration testing with MockMvc and Testcontainers.
+- Server-rendered UI with progressive JavaScript enhancement.
+- Internationalization and PWA fundamentals.
+
+## Notes Before Public Portfolio Use
+
+- Add screenshots under `docs/screenshots/` and reference them from this README.
+- Add a GitHub Actions workflow for `./mvnw test`.
+- Add a license file.
+- Consider replacing the hand-written JWT implementation with a standard JWT library.
+- Consider adding `docker-compose.yml` for a one-command PostgreSQL setup.
