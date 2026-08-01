@@ -4,8 +4,10 @@
 
 html,
 body {
+    width: 100%;
     min-height: 100%;
     margin: 0;
+    overflow-x: hidden;
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -28,14 +30,18 @@ textarea {
 }
 
 .content {
+    width: 100%;
+    max-width: 100%;
     min-height: 100vh;
     display: flex;
+    overflow-x: hidden;
 }
 
 .sidebar-left {
     position: sticky;
     top: 0;
     width: 248px;
+    max-width: 100%;
     height: 100vh;
     display: flex;
     flex-direction: column;
@@ -185,6 +191,8 @@ textarea {
 }
 
 .main {
+    min-width: 0;
+    max-width: 100%;
     flex: 1;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -207,6 +215,7 @@ textarea {
 }
 
 .page-heading {
+    min-width: 0;
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
@@ -292,6 +301,7 @@ form button:disabled {
 
 .panel,
 .metric-card {
+    min-width: 0;
     border: 1px solid #d9e0ea;
     border-radius: 8px;
     background: #ffffff;
@@ -321,10 +331,12 @@ form button:disabled {
 }
 
 .metric-card strong {
+    max-width: 100%;
     color: #111827;
     font-size: 32px;
     line-height: 1;
     letter-spacing: 0;
+    overflow-wrap: anywhere;
 }
 
 .metric-card strong.money-income,
@@ -346,6 +358,7 @@ form button:disabled {
 .section-title,
 .table-header,
 .form-header {
+    min-width: 0;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -389,10 +402,12 @@ form button:disabled {
 }
 
 .chart {
+    max-width: 100%;
     min-height: 320px;
 }
 
 #financeChart {
+    max-width: 100%;
     min-height: 260px;
 }
 
@@ -420,6 +435,7 @@ form button:disabled {
 }
 
 .side-widgets {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 20px;
@@ -436,6 +452,7 @@ form button:disabled {
 }
 
 form {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -534,12 +551,16 @@ textarea:focus {
 }
 
 .table-scroll {
+    min-width: 0;
+    max-width: 100%;
     width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 table {
     width: 100%;
+    max-width: 100%;
     border-collapse: collapse;
 }
 
@@ -569,6 +590,7 @@ td {
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
 }
 
@@ -699,18 +721,26 @@ tfoot td {
         position: static;
         width: 100%;
         height: auto;
+        overflow-x: hidden;
     }
 
     .sidebar-center-group {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
         flex-direction: row;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     .sidebar-btn {
-        flex: 0 0 auto;
+        width: auto;
+        max-width: 100%;
+        flex: 0 0 max-content;
     }
 
     .main {
+        width: 100%;
         grid-template-columns: 1fr;
         padding: 18px;
     }
@@ -729,6 +759,7 @@ tfoot td {
 
     .page-heading {
         flex-direction: column;
+        align-items: stretch;
     }
 
     .token-row {
@@ -742,7 +773,7 @@ tfoot td {
 
     .inline-edit-stack {
         grid-template-columns: 1fr;
-        min-width: 240px;
+        min-width: 0;
     }
 
     .auth-shell {
@@ -753,5 +784,68 @@ tfoot td {
 
     .auth-copy h1 {
         font-size: 38px;
+    }
+}
+
+@media (max-width: 480px) {
+    .sidebar-left {
+        gap: 16px;
+        padding: 16px 12px;
+    }
+
+    .sidebar-btn {
+        min-height: 40px;
+        padding: 8px 10px;
+    }
+
+    .main {
+        gap: 14px;
+        padding: 14px 10px;
+    }
+
+    .panel {
+        padding: 14px;
+    }
+
+    .metric-card {
+        min-height: 118px;
+        padding: 14px;
+    }
+
+    .metric-card strong {
+        font-size: 26px;
+    }
+
+    .page-heading h1 {
+        font-size: 28px;
+    }
+
+    .section-title,
+    .table-header,
+    .form-header {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .table-controls,
+    .pagination-bar {
+        justify-content: space-between;
+    }
+
+    .chart {
+        min-height: 260px;
+    }
+
+    #financeChart {
+        min-height: 220px;
+    }
+
+    .side-widget h2 {
+        font-size: 24px;
+    }
+
+    th,
+    td {
+        padding: 10px 8px;
     }
 }
