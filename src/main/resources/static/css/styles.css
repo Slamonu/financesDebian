@@ -139,6 +139,10 @@ textarea {
     color: #ecfeff;
 }
 
+[data-pwa-install][hidden] {
+    display: none !important;
+}
+
 .pwa-install-button:hover {
     background: #115e59;
 }
