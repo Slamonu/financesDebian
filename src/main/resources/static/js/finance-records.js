@@ -244,7 +244,6 @@
         const categories = categoriesForType(type);
         const mainCategoryId = record.parentCategoryId || record.categoryId || "";
         const subcategoryId = record.parentCategoryId ? record.categoryId : "";
-        const legacyCategoryName = record.categoryId ? "" : record.category;
         const amountClass = type === "INCOME" ? "money-income" : "money-expense";
 
         row.classList.add("is-editing");
@@ -256,10 +255,6 @@
                 <div class="inline-edit-stack">
                     <select name="categorySelect" data-edit-category-select></select>
                     <select name="subcategorySelect" data-edit-subcategory-select></select>
-                    <input class="inline-input" type="text" name="categoryNew" maxlength="100"
-                           value="${escapeHtml(legacyCategoryName || "")}"
-                           placeholder="${escapeHtml(t("categoryNewPlaceholder", "New category"))}"
-                           data-edit-new-category>
                 </div>
             </td>
             <td>
@@ -668,11 +663,6 @@
     }
 
     function selectedCategory(container) {
-        const newCategoryInput = container.querySelector("[name='categoryNew']");
-        const newCategory = String(newCategoryInput ? newCategoryInput.value : "").trim();
-        if (newCategory) {
-            return {id: null, name: newCategory};
-        }
         const subcategory = selectedOption(container.querySelector("[name='subcategorySelect']"));
         if (subcategory.id !== null) {
             return subcategory;
