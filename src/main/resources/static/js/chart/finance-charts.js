@@ -69,6 +69,12 @@
         }
 
         chartFiltersInitialized = true;
+        const groupBySelect = document.getElementById("financeChartGroupBy");
+        if (groupBySelect) {
+            groupBySelect.addEventListener("change", () => {
+                renderFinanceChart(applyFinanceChartFilters(financeData));
+            });
+        }
         allDataCheckbox.addEventListener("change", () => {
             if (allDataCheckbox.checked) {
                 clearYearMonthFields();
@@ -121,7 +127,9 @@
         }
 
         container.innerHTML = "";
-        const aggregated = aggregate(financeData);
+        const groupBy = selectedChartGroupBy();
+        const range = selectedChartDateRange();
+        const aggregated = aggregateByPeriod(financeData, groupBy);
         const recordLabels = Object.keys(aggregated).sort();
 
         if (!recordLabels.length) {
@@ -130,10 +138,10 @@
             return;
         }
 
-        const labels = chartLabels(recordLabels, selectedChartDateRange());
-        const valuesIncome = labels.map(date => aggregated[date] ? aggregated[date].income : 0);
-        const valuesExpense = labels.map(date => aggregated[date] ? aggregated[date].expense : 0);
-        chart = Utils.drawTwoStackBarChart("financeChart", labels, valuesIncome, valuesExpense, chart);
+        const labels = chartPeriodLabels(recordLabels, range, groupBy);
+        const valuesIncome = labels.map(label => aggregated[label] ? aggregated[label].income : 0);
+        const valuesExpense = labels.map(label => aggregated[label] ? aggregated[label].expense : 0);
+        chart = Utils.drawTwoStackBarChart("financeChart", labels, valuesIncome, valuesExpense, chart, {xAxis: groupBy});
     }
 
     function applyFinanceChartFilters(data) {
@@ -201,10 +209,26 @@
         return {from, to};
     }
 
-    function chartLabels(recordLabels, range) {
-        const daySpan = daysBetween(range.from, range.to);
-        if (daySpan !== null && daySpan <= 370) {
-            return dateLabelsBetween(range.from, range.to);
+    function chartPeriodLabels(recordLabels, range, groupBy) {
+        if (groupBy === "day") {
+            const daySpan = daysBetween(range.from, range.to);
+            if (daySpan !== null && daySpan <= 370) {
+                return dateLabelsBetween(range.from, range.to);
+            }
+            return recordLabels;
+        }
+
+        if (groupBy === "month") {
+            const monthSpan = monthsBetween(range.from, range.to);
+            if (monthSpan !== null && monthSpan <= 60) {
+                return monthLabelsBetween(range.from, range.to);
+            }
+            return recordLabels;
+        }
+
+        const yearSpan = yearsBetween(range.from, range.to);
+        if (yearSpan !== null && yearSpan <= 30) {
+            return yearLabelsBetween(range.from, range.to);
         }
         return recordLabels;
     }
@@ -224,6 +248,35 @@
         return labels;
     }
 
+    function monthLabelsBetween(from, to) {
+        const labels = [];
+        const cursor = firstDayOfMonth(from);
+        const end = firstDayOfMonth(to);
+        if (!cursor || !end) {
+            return labels;
+        }
+
+        while (cursor <= end) {
+            labels.push(formatDate(cursor).slice(0, 7));
+            cursor.setMonth(cursor.getMonth() + 1);
+        }
+        return labels;
+    }
+
+    function yearLabelsBetween(from, to) {
+        const start = parseDate(from);
+        const end = parseDate(to);
+        if (!start || !end) {
+            return [];
+        }
+
+        const labels = [];
+        for (let year = start.getFullYear(); year <= end.getFullYear(); year += 1) {
+            labels.push(String(year));
+        }
+        return labels;
+    }
+
     function daysBetween(from, to) {
         const start = parseDate(from);
         const end = parseDate(to);
@@ -231,6 +284,32 @@
             return null;
         }
         return Math.floor((end - start) / 86400000) + 1;
+    }
+
+    function monthsBetween(from, to) {
+        const start = parseDate(from);
+        const end = parseDate(to);
+        if (!start || !end) {
+            return null;
+        }
+        return ((end.getFullYear() - start.getFullYear()) * 12) + end.getMonth() - start.getMonth() + 1;
+    }
+
+    function yearsBetween(from, to) {
+        const start = parseDate(from);
+        const end = parseDate(to);
+        if (!start || !end) {
+            return null;
+        }
+        return end.getFullYear() - start.getFullYear() + 1;
+    }
+
+    function firstDayOfMonth(value) {
+        const date = parseDate(value);
+        if (!date) {
+            return null;
+        }
+        return new Date(date.getFullYear(), date.getMonth(), 1);
     }
 
     function syncChartFilterState() {
@@ -364,6 +443,16 @@
         return aggregated;
     }
 
+    function aggregateByPeriod(data, groupBy) {
+        if (groupBy === "year") {
+            return aggregateByYear(data);
+        }
+        if (groupBy === "month") {
+            return aggregateByMonth(data);
+        }
+        return aggregate(data);
+    }
+
     function aggregateByMonth(data) {
         const aggregated = {};
         data.forEach(finance => {
@@ -376,6 +465,23 @@
             }
             if (finance.financeType === "EXPENSE") {
                 aggregated[month].expense += Number(finance.amount);
+            }
+        });
+        return aggregated;
+    }
+
+    function aggregateByYear(data) {
+        const aggregated = {};
+        data.forEach(finance => {
+            const year = String(finance.date).slice(0, 4);
+            if (!aggregated[year]) {
+                aggregated[year] = {income: 0, expense: 0};
+            }
+            if (finance.financeType === "INCOME") {
+                aggregated[year].income += Number(finance.amount);
+            }
+            if (finance.financeType === "EXPENSE") {
+                aggregated[year].expense += Number(finance.amount);
             }
         });
         return aggregated;
@@ -403,6 +509,11 @@
 
     function t(key, fallback) {
         return messages[key] || fallback;
+    }
+
+    function selectedChartGroupBy() {
+        const groupBy = valueOf("financeChartGroupBy");
+        return ["year", "month", "day"].includes(groupBy) ? groupBy : "month";
     }
 
     function valueOf(elementId) {

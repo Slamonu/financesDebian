@@ -11,6 +11,14 @@
     </div>
     <div id="financeChart"></div>
     <form class="chart-filters" id="financeChartFilters">
+        <div class="chart-view-control">
+            <label for="financeChartGroupBy" th:text="#{chart.seeAs}">See as</label>
+            <select id="financeChartGroupBy" name="groupBy">
+                <option value="year" th:text="#{chart.seeAsYear}">Year</option>
+                <option value="month" selected th:text="#{chart.seeAsMonth}">Month</option>
+                <option value="day" th:text="#{chart.seeAsDay}">Day</option>
+            </select>
+        </div>
         <label class="chart-check-control" for="financeChartAllData">
             <input id="financeChartAllData" name="allData" type="checkbox" checked>
             <span th:text="#{chart.allData}">All data</span>

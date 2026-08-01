@@ -1,7 +1,7 @@
 const Utils = (function () {
     const messages = (window.financeI18n && window.financeI18n.messages) || {};
 
-    function drawTwoStackBarChart(containerId, labels, valuesIncome, valuesExpense, existingChart) {
+    function drawTwoStackBarChart(containerId, labels, valuesIncome, valuesExpense, existingChart, options = {}) {
         if (existingChart) {
             existingChart.destroy();
         }
@@ -38,11 +38,11 @@ const Utils = (function () {
                         stacked: true,
                         title: {
                             display: true,
-                            text: messages.chartDayAxis || "Day"
+                            text: axisTitle(options.xAxis)
                         },
                         ticks: {
                             callback: function (value) {
-                                return formatDayLabel(labels[value]);
+                                return formatAxisLabel(labels[value], options.xAxis);
                             }
                         }
                     },
@@ -185,6 +185,26 @@ const Utils = (function () {
             day: "2-digit",
             month: "short"
         }).format(date);
+    }
+
+    function formatAxisLabel(value, xAxis) {
+        if (xAxis === "year") {
+            return value;
+        }
+        if (xAxis === "month") {
+            return formatMonthLabel(value);
+        }
+        return formatDayLabel(value);
+    }
+
+    function axisTitle(xAxis) {
+        if (xAxis === "year") {
+            return messages.chartYearAxis || "Year";
+        }
+        if (xAxis === "month") {
+            return messages.chartMonthAxis || "Month";
+        }
+        return messages.chartDayAxis || "Day";
     }
 
     function formatMoney(value) {

@@ -419,6 +419,11 @@ form button:disabled {
     margin-top: 18px;
 }
 
+.chart-view-control {
+    grid-column: 1 / -1;
+    width: min(220px, 100%);
+}
+
 .chart-check-control {
     min-height: 42px;
     display: inline-flex;
