@@ -5,6 +5,8 @@
     let savingsChart;
     let monthlyIncomeChart;
     let monthlyExpenseChart;
+    let financeData = [];
+    let chartFiltersInitialized = false;
 
     async function load() {
         const financeContainer = document.getElementById("financeChart");
@@ -17,6 +19,7 @@
             return;
         }
 
+        initChartFilters();
         const [expensesResponse, profitsResponse] = await Promise.all([
             fetch("/api/expenses", {
                 headers: {
@@ -44,14 +47,71 @@
 
         const expenses = await expensesResponse.json();
         const profits = await profitsResponse.json();
-        const financeData = [
+        financeData = [
             ...expenses.map(expense => ({...expense, financeType: "EXPENSE"})),
             ...profits.map(profit => ({...profit, financeType: "INCOME"}))
         ];
 
-        renderFinanceChart(financeData);
+        renderFinanceChart(applyFinanceChartFilters(financeData));
         renderSavingsChart(financeData);
         renderMonthlyTotals(financeData);
+    }
+
+    function initChartFilters() {
+        if (chartFiltersInitialized) {
+            return;
+        }
+
+        const filterForm = document.getElementById("financeChartFilters");
+        const allDataCheckbox = document.getElementById("financeChartAllData");
+        if (!filterForm || !allDataCheckbox) {
+            return;
+        }
+
+        chartFiltersInitialized = true;
+        allDataCheckbox.addEventListener("change", () => {
+            if (allDataCheckbox.checked) {
+                clearYearMonthFields();
+                clearDateFields();
+            }
+            syncChartFilterState();
+            renderFinanceChart(applyFinanceChartFilters(financeData));
+        });
+        ["financeChartYear", "financeChartMonth"].forEach(elementId => {
+            const element = document.getElementById(elementId);
+            if (element) {
+                element.addEventListener("input", () => {
+                    if (hasYearMonthFilter()) {
+                        allDataCheckbox.checked = false;
+                        clearDateFields();
+                    }
+                    syncChartFilterState();
+                });
+            }
+        });
+        ["financeChartDateFrom", "financeChartDateTo"].forEach(elementId => {
+            const element = document.getElementById(elementId);
+            if (element) {
+                element.addEventListener("input", () => {
+                    if (hasDateFilter()) {
+                        allDataCheckbox.checked = false;
+                        clearYearMonthFields();
+                    }
+                    syncChartFilterState();
+                });
+            }
+        });
+        filterForm.addEventListener("submit", event => {
+            event.preventDefault();
+            renderFinanceChart(applyFinanceChartFilters(financeData));
+        });
+        filterForm.addEventListener("reset", () => {
+            setTimeout(() => {
+                syncChartFilterState();
+                renderFinanceChart(applyFinanceChartFilters(financeData));
+            });
+        });
+        syncChartFilterState();
     }
 
     function renderFinanceChart(financeData) {
@@ -62,16 +122,160 @@
 
         container.innerHTML = "";
         const aggregated = aggregate(financeData);
-        const labels = Object.keys(aggregated).sort();
+        const recordLabels = Object.keys(aggregated).sort();
 
-        if (!labels.length) {
+        if (!recordLabels.length) {
+            destroyFinanceChart();
             container.innerHTML = `<p class="empty-state">${escapeHtml(t("noRecordsYet", "No records yet."))}</p>`;
             return;
         }
 
-        const valuesIncome = labels.map(date => aggregated[date].income);
-        const valuesExpense = labels.map(date => aggregated[date].expense);
+        const labels = chartLabels(recordLabels, selectedChartDateRange());
+        const valuesIncome = labels.map(date => aggregated[date] ? aggregated[date].income : 0);
+        const valuesExpense = labels.map(date => aggregated[date] ? aggregated[date].expense : 0);
         chart = Utils.drawTwoStackBarChart("financeChart", labels, valuesIncome, valuesExpense, chart);
+    }
+
+    function applyFinanceChartFilters(data) {
+        const range = selectedChartDateRange();
+        if (!range.from && !range.to) {
+            return data;
+        }
+
+        return data.filter(record => {
+            const date = String(record.date || "");
+            return (!range.from || date >= range.from) && (!range.to || date <= range.to);
+        });
+    }
+
+    function selectedChartDateRange() {
+        const allDataCheckbox = document.getElementById("financeChartAllData");
+        if (!allDataCheckbox || allDataCheckbox.checked) {
+            return {from: "", to: ""};
+        }
+
+        return combineRanges(
+            yearMonthRange(valueOf("financeChartYear"), valueOf("financeChartMonth")),
+            normalizeRange(valueOf("financeChartDateFrom"), valueOf("financeChartDateTo"))
+        );
+    }
+
+    function yearMonthRange(yearValue, monthValue) {
+        const year = numberOrNull(yearValue);
+        const month = numberOrNull(monthValue);
+        if (!year) {
+            return {from: "", to: ""};
+        }
+
+        if (!month) {
+            return {
+                from: `${year}-01-01`,
+                to: `${year}-12-31`
+            };
+        }
+
+        if (month < 1 || month > 12) {
+            return {from: "", to: ""};
+        }
+
+        const paddedMonth = String(month).padStart(2, "0");
+        return {
+            from: `${year}-${paddedMonth}-01`,
+            to: formatDate(new Date(year, month, 0))
+        };
+    }
+
+    function combineRanges(...ranges) {
+        const fromDates = ranges.map(range => range.from).filter(Boolean);
+        const toDates = ranges.map(range => range.to).filter(Boolean);
+        return {
+            from: fromDates.sort().pop() || "",
+            to: toDates.sort()[0] || ""
+        };
+    }
+
+    function normalizeRange(from, to) {
+        if (from && to && from > to) {
+            return {from: to, to: from};
+        }
+        return {from, to};
+    }
+
+    function chartLabels(recordLabels, range) {
+        const daySpan = daysBetween(range.from, range.to);
+        if (daySpan !== null && daySpan <= 370) {
+            return dateLabelsBetween(range.from, range.to);
+        }
+        return recordLabels;
+    }
+
+    function dateLabelsBetween(from, to) {
+        const labels = [];
+        const cursor = parseDate(from);
+        const end = parseDate(to);
+        if (!cursor || !end) {
+            return labels;
+        }
+
+        while (cursor <= end) {
+            labels.push(formatDate(cursor));
+            cursor.setDate(cursor.getDate() + 1);
+        }
+        return labels;
+    }
+
+    function daysBetween(from, to) {
+        const start = parseDate(from);
+        const end = parseDate(to);
+        if (!start || !end) {
+            return null;
+        }
+        return Math.floor((end - start) / 86400000) + 1;
+    }
+
+    function syncChartFilterState() {
+        const allDataCheckbox = document.getElementById("financeChartAllData");
+        const allDataControl = allDataCheckbox ? allDataCheckbox.closest(".chart-check-control") : null;
+        const allDataMode = Boolean(allDataCheckbox && allDataCheckbox.checked);
+        const yearMonthMode = !allDataMode && hasYearMonthFilter();
+        const dateMode = !allDataMode && hasDateFilter();
+
+        setDisabled("financeChartYear", allDataMode || dateMode);
+        setDisabled("financeChartMonth", allDataMode || dateMode);
+        setDisabled("financeChartDateFrom", allDataMode || yearMonthMode);
+        setDisabled("financeChartDateTo", allDataMode || yearMonthMode);
+
+        if (allDataCheckbox) {
+            allDataCheckbox.disabled = yearMonthMode || dateMode;
+        }
+        if (allDataControl) {
+            allDataControl.classList.toggle("is-disabled", Boolean(allDataCheckbox && allDataCheckbox.disabled));
+        }
+    }
+
+    function clearYearMonthFields() {
+        setValue("financeChartYear", "");
+        setValue("financeChartMonth", "");
+    }
+
+    function clearDateFields() {
+        setValue("financeChartDateFrom", "");
+        setValue("financeChartDateTo", "");
+    }
+
+    function hasYearMonthFilter() {
+        return Boolean(valueOf("financeChartYear") || valueOf("financeChartMonth"));
+    }
+
+    function hasDateFilter() {
+        return Boolean(valueOf("financeChartDateFrom") || valueOf("financeChartDateTo"));
+    }
+
+    function setDisabled(elementId, disabled) {
+        const element = document.getElementById(elementId);
+        if (element) {
+            element.disabled = disabled;
+        }
     }
 
     function renderSavingsChart(financeData) {
@@ -183,6 +387,13 @@
         }
     }
 
+    function destroyFinanceChart() {
+        if (chart) {
+            chart.destroy();
+            chart = null;
+        }
+    }
+
     function formatMoney(value) {
         return new Intl.NumberFormat(i18n.locale || "en", {
             style: "currency",
@@ -192,6 +403,38 @@
 
     function t(key, fallback) {
         return messages[key] || fallback;
+    }
+
+    function valueOf(elementId) {
+        const element = document.getElementById(elementId);
+        return element ? String(element.value || "").trim() : "";
+    }
+
+    function setValue(elementId, value) {
+        const element = document.getElementById(elementId);
+        if (element) {
+            element.value = value;
+        }
+    }
+
+    function numberOrNull(value) {
+        const number = Number(value);
+        if (!Number.isInteger(number) || number <= 0) {
+            return null;
+        }
+        return number;
+    }
+
+    function parseDate(value) {
+        const date = new Date(`${value}T00:00:00`);
+        return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    function formatDate(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
     }
 
     function escapeHtml(value) {

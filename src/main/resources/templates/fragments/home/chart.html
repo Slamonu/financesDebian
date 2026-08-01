@@ -10,4 +10,31 @@
         <span th:text="#{chart.subtitle}">Income vs expenses</span>
     </div>
     <div id="financeChart"></div>
+    <form class="chart-filters" id="financeChartFilters">
+        <label class="chart-check-control" for="financeChartAllData">
+            <input id="financeChartAllData" name="allData" type="checkbox" checked>
+            <span th:text="#{chart.allData}">All data</span>
+        </label>
+        <div>
+            <label for="financeChartYear" th:text="#{chart.year}">Year</label>
+            <input id="financeChartYear" name="year" type="number" min="1900" max="9999" step="1">
+        </div>
+        <div>
+            <label for="financeChartMonth" th:text="#{chart.month}">Month</label>
+            <input id="financeChartMonth" name="month" type="number" min="1" max="12" step="1"
+                   th:placeholder="#{chart.monthPlaceholder}" placeholder="Optional">
+        </div>
+        <div>
+            <label for="financeChartDateFrom" th:text="#{chart.dateFrom}">Beginning date</label>
+            <input id="financeChartDateFrom" name="dateFrom" type="date">
+        </div>
+        <div>
+            <label for="financeChartDateTo" th:text="#{chart.dateTo}">End date</label>
+            <input id="financeChartDateTo" name="dateTo" type="date">
+        </div>
+        <div class="chart-filter-actions">
+            <button class="secondary-action" type="submit" th:text="#{filters.apply}">Apply filters</button>
+            <button class="secondary-action" type="reset" th:text="#{filters.clear}">Clear</button>
+        </div>
+    </form>
 </div>

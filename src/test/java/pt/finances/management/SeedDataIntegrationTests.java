@@ -57,8 +57,8 @@ class SeedDataIntegrationTests {
         assertThat(testUser.getRole()).isEqualTo("ROLE_USER");
         assertThat(testUser.getPassword()).isNotEqualTo(TEST_USER_PASSWORD);
         assertThat(passwordEncoder.matches(TEST_USER_PASSWORD, testUser.getPassword())).isTrue();
-        assertThat(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(testUser.getId())).hasSize(5);
-        assertThat(profitRepository.findAllByUserIdOrderByDateDescIdDesc(testUser.getId())).hasSize(5);
+        assertThat(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(testUser.getId())).hasSize(20);
+        assertThat(profitRepository.findAllByUserIdOrderByDateDescIdDesc(testUser.getId())).hasSize(20);
 
         String loginResponse = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -81,14 +81,14 @@ class SeedDataIntegrationTests {
         mockMvc.perform(get("/api/expenses")
                         .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(5)))
+                .andExpect(jsonPath("$", hasSize(20)))
                 .andExpect(jsonPath("$[0].category").value("Fatura de serviços"))
                 .andExpect(jsonPath("$[0].categoryPath").value("Serviços / Fatura de serviços"));
 
         mockMvc.perform(get("/api/profits")
                         .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(5)))
+                .andExpect(jsonPath("$", hasSize(20)))
                 .andExpect(jsonPath("$[0].category").value("Reembolso de serviços"))
                 .andExpect(jsonPath("$[0].categoryPath").value("Reembolsos / Reembolso de serviços"));
     }
