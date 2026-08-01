@@ -1,0 +1,12 @@
+<th:block th:fragment="metadata">
+    <meta name="theme-color" content="#111827">
+    <meta name="application-name" content="My Wallet">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="My Wallet">
+    <link rel="manifest" th:href="@{/manifest.json}">
+    <link rel="icon" type="image/png" sizes="192x192" th:href="@{/icons/icon-192.png}">
+    <link rel="apple-touch-icon" sizes="192x192" th:href="@{/icons/icon-192.png}">
+    <script th:src="@{/js/pwa.js}" defer></script>
+</th:block>

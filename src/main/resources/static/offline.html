@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111827">
+    <title>Offline | My Wallet</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <style>
+        .offline-shell {
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 24px;
+        }
+
+        .offline-panel {
+            width: min(420px, 100%);
+            padding: 24px;
+            border: 1px solid #d9e0ea;
+            border-radius: 8px;
+            background: #ffffff;
+            box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+        }
+
+        .offline-panel h1 {
+            margin: 18px 0 8px;
+            color: #111827;
+            font-size: 28px;
+            letter-spacing: 0;
+        }
+
+        .offline-panel p {
+            margin: 0;
+            color: #64748b;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+<main class="offline-shell">
+    <section class="offline-panel">
+        <div class="brand-lockup">
+            <div class="brand-mark">MW</div>
+            <div>
+                <h2>My Wallet</h2>
+                <span>Finance OS</span>
+            </div>
+        </div>
+        <h1>You are offline</h1>
+        <p>Pages and records you opened before may still be available. Reconnect to refresh data or make changes.</p>
+    </section>
+</main>
+</body>
+</html>

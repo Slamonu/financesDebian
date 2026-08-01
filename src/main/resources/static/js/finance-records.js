@@ -22,6 +22,7 @@
     const totalExpenses = document.getElementById("totalExpenses");
     const netSavings = document.getElementById("netSavings");
     const tablePageState = {};
+    let loadedFromOfflineCache = false;
     let loadedExpenses = [];
     let loadedProfits = [];
     let loadedExpenseCategories = [];
@@ -95,6 +96,7 @@
 
     async function loadAll() {
         try {
+            loadedFromOfflineCache = false;
             const hasCharts = document.getElementById("financeChart")
                 || document.getElementById("savingsChart")
                 || document.getElementById("monthlyIncomeChart")
@@ -131,7 +133,12 @@
             if (window.financeCharts) {
                 window.financeCharts.load();
             }
-            setStatus(t("recordsLoaded", "Records loaded."), "success");
+            setStatus(
+                loadedFromOfflineCache
+                    ? t("offlineCachedRecords", "Offline. Showing cached records.")
+                    : t("recordsLoaded", "Records loaded."),
+                "success"
+            );
         } catch (error) {
             setStatus(error.message, "error");
         }
@@ -368,6 +375,9 @@
 
         const contentType = response.headers.get("content-type") || "";
         const body = contentType.includes("application/json") ? await response.json() : null;
+        if (response.headers.get("X-My-Wallet-Offline") === "true") {
+            loadedFromOfflineCache = true;
+        }
 
         if (response.status === 401) {
             window.financeAuth.handleUnauthorized();

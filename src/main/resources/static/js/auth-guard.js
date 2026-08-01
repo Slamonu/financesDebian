@@ -14,6 +14,15 @@
     function clearSession() {
         localStorage.removeItem(tokenKey);
         localStorage.removeItem(userKey);
+        clearCachedApiData();
+    }
+
+    function clearCachedApiData() {
+        if (!("serviceWorker" in navigator) || !navigator.serviceWorker.controller) {
+            return;
+        }
+
+        navigator.serviceWorker.controller.postMessage({type: "CLEAR_API_CACHE"});
     }
 
     function redirectToLogin() {
@@ -47,13 +56,22 @@
                 }
             });
 
-            if (!response.ok) {
+            if (response.status === 401 || response.status === 403) {
                 handleUnauthorized();
+                return;
+            }
+
+            if (!response.ok) {
+                window.dispatchEvent(new CustomEvent("finance:offline-session"));
                 return;
             }
 
             localStorage.setItem(userKey, JSON.stringify(await response.json()));
         } catch (error) {
+            if (getToken()) {
+                window.dispatchEvent(new CustomEvent("finance:offline-session"));
+                return;
+            }
             handleUnauthorized();
         }
     }

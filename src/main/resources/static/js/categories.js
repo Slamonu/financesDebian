@@ -10,6 +10,7 @@
     const incomeParentCategorySelect = document.getElementById("incomeParentCategorySelect");
     const expenseCategoriesTableBody = document.getElementById("expenseCategoriesTableBody");
     const incomeCategoriesTableBody = document.getElementById("incomeCategoriesTableBody");
+    let loadedFromOfflineCache = false;
     let loadedCategories = [];
 
     function init() {
@@ -35,6 +36,7 @@
 
     async function loadCategories() {
         try {
+            loadedFromOfflineCache = false;
             const categories = await apiFetch("/api/categories");
             loadedCategories = categories;
             populateParentCategorySelect(
@@ -46,7 +48,12 @@
                 categories.filter(category => category.type === "INCOME")
             );
             renderCategories();
-            setStatus(t("categoriesLoaded", "Categories loaded."), "success");
+            setStatus(
+                loadedFromOfflineCache
+                    ? t("offlineCachedRecords", "Offline. Showing cached records.")
+                    : t("categoriesLoaded", "Categories loaded."),
+                "success"
+            );
         } catch (error) {
             setStatus(error.message, "error");
         }
@@ -234,6 +241,9 @@
 
         const contentType = response.headers.get("content-type") || "";
         const body = contentType.includes("application/json") ? await response.json() : null;
+        if (response.headers.get("X-My-Wallet-Offline") === "true") {
+            loadedFromOfflineCache = true;
+        }
 
         if (response.status === 401) {
             window.financeAuth.handleUnauthorized();

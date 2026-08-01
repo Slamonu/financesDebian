@@ -39,7 +39,17 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers("/api/expenses/**", "/api/profits/**", "/api/categories/**").authenticated()
                         .requestMatchers("/", "/login", "/dashboard", "/expenses", "/incomes", "/categories", "/workspace").permitAll()
-                        .requestMatchers("/css/**", "/js/**", "/actuator/health", "/error").permitAll()
+                        .requestMatchers(
+                                "/css/**",
+                                "/js/**",
+                                "/icons/**",
+                                "/manifest.json",
+                                "/sw.js",
+                                "/offline.html",
+                                "/favicon.ico",
+                                "/actuator/health",
+                                "/error"
+                        ).permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
