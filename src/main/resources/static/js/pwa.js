@@ -6,8 +6,16 @@
             || window.navigator.standalone === true;
     }
 
+    function isAndroid() {
+        return /Android/i.test(window.navigator.userAgent || "");
+    }
+
     function installButtons() {
         return Array.from(document.querySelectorAll("[data-pwa-install]"));
+    }
+
+    function shouldShowInstallButton() {
+        return !isRunningInstalled() && (Boolean(deferredInstallPrompt) || isAndroid());
     }
 
     function setInstallButtonsVisible(isVisible) {
@@ -17,9 +25,22 @@
         });
     }
 
+    function manualInstallMessage() {
+        const button = installButtons().find(function (installButton) {
+            return installButton.dataset.pwaInstallInstructions;
+        });
+        return button
+            ? button.dataset.pwaInstallInstructions
+            : "To install, open Chrome's menu and choose Install app or Add to Home screen.";
+    }
+
+    function showManualInstallInstructions() {
+        window.alert(manualInstallMessage());
+    }
+
     async function installApp() {
         if (!deferredInstallPrompt) {
-            setInstallButtonsVisible(false);
+            showManualInstallInstructions();
             return;
         }
 
@@ -39,7 +60,7 @@
         installButtons().forEach(function (button) {
             button.addEventListener("click", installApp);
         });
-        setInstallButtonsVisible(Boolean(deferredInstallPrompt) && !isRunningInstalled());
+        setInstallButtonsVisible(shouldShowInstallButton());
     }
 
     if (!("serviceWorker" in navigator)) {
@@ -50,7 +71,7 @@
     window.addEventListener("beforeinstallprompt", function (event) {
         event.preventDefault();
         deferredInstallPrompt = event;
-        setInstallButtonsVisible(!isRunningInstalled());
+        setInstallButtonsVisible(shouldShowInstallButton());
     });
 
     window.addEventListener("appinstalled", function () {
