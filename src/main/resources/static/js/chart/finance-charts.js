@@ -52,6 +52,8 @@
             ...profits.map(profit => ({...profit, financeType: "INCOME"}))
         ];
 
+        populateYearOptions();
+        populateMonthOptions();
         renderFinanceChart(applyFinanceChartFilters(financeData));
         renderSavingsChart(financeData);
         renderMonthlyTotals(financeData);
@@ -75,6 +77,8 @@
                 renderFinanceChart(applyFinanceChartFilters(financeData));
             });
         }
+        initChartCombobox("financeChartYear");
+        initChartCombobox("financeChartMonth");
         allDataCheckbox.addEventListener("change", () => {
             if (allDataCheckbox.checked) {
                 clearYearMonthFields();
@@ -146,13 +150,18 @@
 
     function applyFinanceChartFilters(data) {
         const range = selectedChartDateRange();
+        const monthOnly = selectedMonthOnly();
         if (!range.from && !range.to) {
-            return data;
+            return monthOnly === null
+                ? data
+                : data.filter(record => monthOfDate(record.date) === monthOnly);
         }
 
         return data.filter(record => {
             const date = String(record.date || "");
-            return (!range.from || date >= range.from) && (!range.to || date <= range.to);
+            return (!range.from || date >= range.from)
+                && (!range.to || date <= range.to)
+                && (monthOnly === null || monthOfDate(record.date) === monthOnly);
         });
     }
 
@@ -170,7 +179,7 @@
 
     function yearMonthRange(yearValue, monthValue) {
         const year = numberOrNull(yearValue);
-        const month = numberOrNull(monthValue);
+        const month = monthOrNull(monthValue);
         if (!year) {
             return {from: "", to: ""};
         }
@@ -191,6 +200,14 @@
             from: `${year}-${paddedMonth}-01`,
             to: formatDate(new Date(year, month, 0))
         };
+    }
+
+    function selectedMonthOnly() {
+        const year = numberOrNull(valueOf("financeChartYear"));
+        if (year) {
+            return null;
+        }
+        return monthOrNull(valueOf("financeChartMonth"));
     }
 
     function combineRanges(...ranges) {
@@ -354,6 +371,14 @@
         const element = document.getElementById(elementId);
         if (element) {
             element.disabled = disabled;
+            const combobox = element.closest("[data-chart-combobox]");
+            const toggle = combobox ? combobox.querySelector(".chart-combobox-toggle") : null;
+            if (toggle) {
+                toggle.disabled = disabled;
+            }
+            if (disabled) {
+                closeCombobox(elementId);
+            }
         }
     }
 
@@ -425,6 +450,196 @@
                 );
             }
         }
+    }
+
+    function populateYearOptions() {
+        const years = [...new Set(financeData
+            .map(record => String(record.date || "").slice(0, 4))
+            .filter(year => /^\d{4}$/.test(year))
+        )].sort((first, second) => Number(second) - Number(first));
+        setComboboxOptions("financeChartYear", years.map(year => ({value: year, label: year, search: year})));
+    }
+
+    function populateMonthOptions() {
+        setComboboxOptions("financeChartMonth", monthNames().map(month => ({
+            value: month.longName,
+            label: month.longName,
+            search: [month.longName, month.shortName, String(month.number), String(month.number).padStart(2, "0")].join(" ")
+        })));
+    }
+
+    function initChartCombobox(inputId) {
+        const input = document.getElementById(inputId);
+        const menu = comboboxMenu(inputId);
+        if (!input || !menu) {
+            return;
+        }
+
+        const combobox = input.closest("[data-chart-combobox]");
+        const toggle = combobox ? combobox.querySelector(".chart-combobox-toggle") : null;
+        input.addEventListener("focus", () => {
+            openCombobox(inputId);
+        });
+        input.addEventListener("input", () => {
+            openCombobox(inputId);
+        });
+        input.addEventListener("keydown", event => {
+            handleComboboxKeydown(event, inputId);
+        });
+        if (toggle) {
+            toggle.addEventListener("click", () => {
+                if (input.disabled) {
+                    return;
+                }
+                if (menu.hidden) {
+                    input.focus();
+                    openCombobox(inputId, "");
+                } else {
+                    closeCombobox(inputId);
+                }
+            });
+        }
+        document.addEventListener("click", event => {
+            if (!combobox || !combobox.contains(event.target)) {
+                closeCombobox(inputId);
+            }
+        });
+    }
+
+    function setComboboxOptions(inputId, options) {
+        const menu = comboboxMenu(inputId);
+        if (!menu) {
+            return;
+        }
+
+        menu.innerHTML = "";
+        options.forEach(option => {
+            const item = document.createElement("li");
+            item.textContent = option.label;
+            item.dataset.value = option.value;
+            item.dataset.search = normalizeText(`${option.label} ${option.search || ""}`);
+            item.setAttribute("role", "option");
+            item.addEventListener("mousedown", event => {
+                event.preventDefault();
+            });
+            item.addEventListener("click", () => {
+                selectComboboxOption(inputId, item);
+            });
+            menu.appendChild(item);
+        });
+        filterComboboxOptions(inputId);
+    }
+
+    function handleComboboxKeydown(event, inputId) {
+        const menu = comboboxMenu(inputId);
+        if (!menu) {
+            return;
+        }
+
+        if (event.key === "Escape") {
+            closeCombobox(inputId);
+            return;
+        }
+        if (event.key === "ArrowDown") {
+            event.preventDefault();
+            if (menu.hidden) {
+                openCombobox(inputId);
+            }
+            moveComboboxSelection(inputId, 1);
+            return;
+        }
+        if (event.key === "ArrowUp") {
+            event.preventDefault();
+            moveComboboxSelection(inputId, -1);
+            return;
+        }
+        if (event.key === "Enter" && !menu.hidden) {
+            const activeItem = menu.querySelector(".is-active");
+            if (activeItem) {
+                event.preventDefault();
+                selectComboboxOption(inputId, activeItem);
+            }
+        }
+    }
+
+    function openCombobox(inputId, filterText = valueOf(inputId)) {
+        const input = document.getElementById(inputId);
+        const menu = comboboxMenu(inputId);
+        if (!input || !menu || input.disabled) {
+            return;
+        }
+
+        filterComboboxOptions(inputId, filterText);
+        menu.hidden = !visibleComboboxItems(menu).length;
+        input.setAttribute("aria-expanded", String(!menu.hidden));
+    }
+
+    function closeCombobox(inputId) {
+        const input = document.getElementById(inputId);
+        const menu = comboboxMenu(inputId);
+        if (!input || !menu) {
+            return;
+        }
+
+        menu.hidden = true;
+        input.setAttribute("aria-expanded", "false");
+    }
+
+    function filterComboboxOptions(inputId, filterText = valueOf(inputId)) {
+        const menu = comboboxMenu(inputId);
+        if (!menu) {
+            return;
+        }
+
+        const normalizedFilter = normalizeText(filterText);
+        menu.querySelectorAll("li").forEach(item => {
+            item.hidden = Boolean(normalizedFilter) && !item.dataset.search.includes(normalizedFilter);
+            item.classList.remove("is-active");
+        });
+        const firstVisible = visibleComboboxItems(menu)[0];
+        if (firstVisible) {
+            firstVisible.classList.add("is-active");
+        }
+    }
+
+    function moveComboboxSelection(inputId, direction) {
+        const menu = comboboxMenu(inputId);
+        if (!menu) {
+            return;
+        }
+
+        const items = visibleComboboxItems(menu);
+        if (!items.length) {
+            return;
+        }
+
+        const currentIndex = items.findIndex(item => item.classList.contains("is-active"));
+        const nextIndex = currentIndex === -1
+            ? 0
+            : (currentIndex + direction + items.length) % items.length;
+        items.forEach(item => item.classList.remove("is-active"));
+        items[nextIndex].classList.add("is-active");
+        items[nextIndex].scrollIntoView({block: "nearest"});
+    }
+
+    function selectComboboxOption(inputId, item) {
+        setValue(inputId, item.dataset.value || item.textContent);
+        const input = document.getElementById(inputId);
+        if (input) {
+            input.dispatchEvent(new Event("input", {bubbles: true}));
+        }
+        closeCombobox(inputId);
+    }
+
+    function visibleComboboxItems(menu) {
+        return Array.from(menu.querySelectorAll("li")).filter(item => !item.hidden);
+    }
+
+    function comboboxMenu(inputId) {
+        const input = document.getElementById(inputId);
+        return input && input.getAttribute("aria-controls")
+            ? document.getElementById(input.getAttribute("aria-controls"))
+            : null;
     }
 
     function aggregate(data) {
@@ -536,6 +751,29 @@
         return number;
     }
 
+    function monthOrNull(value) {
+        const normalizedValue = normalizeText(value);
+        if (!normalizedValue) {
+            return null;
+        }
+
+        const numericMonth = Number(normalizedValue);
+        if (Number.isInteger(numericMonth) && numericMonth >= 1 && numericMonth <= 12) {
+            return numericMonth;
+        }
+
+        const month = monthNames().find(option => {
+            return normalizeText(option.longName) === normalizedValue
+                || normalizeText(option.shortName) === normalizedValue;
+        });
+        return month ? month.number : null;
+    }
+
+    function monthOfDate(value) {
+        const date = parseDate(String(value || ""));
+        return date ? date.getMonth() + 1 : null;
+    }
+
     function parseDate(value) {
         const date = new Date(`${value}T00:00:00`);
         return Number.isNaN(date.getTime()) ? null : date;
@@ -546,6 +784,26 @@
         const month = String(date.getMonth() + 1).padStart(2, "0");
         const day = String(date.getDate()).padStart(2, "0");
         return `${year}-${month}-${day}`;
+    }
+
+    function monthNames() {
+        const locale = i18n.locale || document.documentElement.lang || "en";
+        return Array.from({length: 12}, (_, index) => {
+            const date = new Date(2020, index, 1);
+            return {
+                number: index + 1,
+                longName: new Intl.DateTimeFormat(locale, {month: "long"}).format(date),
+                shortName: new Intl.DateTimeFormat(locale, {month: "short"}).format(date)
+            };
+        });
+    }
+
+    function normalizeText(value) {
+        return String(value || "")
+            .trim()
+            .toLocaleLowerCase(i18n.locale || document.documentElement.lang || "en")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
     }
 
     function escapeHtml(value) {

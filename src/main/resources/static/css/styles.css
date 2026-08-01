@@ -454,6 +454,89 @@ form button:disabled {
     cursor: not-allowed;
 }
 
+.chart-combobox {
+    position: relative;
+}
+
+.chart-combobox-field {
+    position: relative;
+}
+
+.chart-combobox-field input {
+    padding-right: 38px;
+}
+
+.chart-combobox-toggle {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 38px;
+    min-height: 40px;
+    border: 0;
+    border-radius: 0 7px 7px 0;
+    padding: 0;
+    background: transparent;
+    color: #334155;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.chart-combobox-toggle:hover {
+    background: transparent;
+    transform: none;
+}
+
+.chart-combobox-toggle::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translate(-50%, -65%) rotate(45deg);
+}
+
+.chart-combobox-toggle:disabled {
+    color: #94a3b8;
+    cursor: not-allowed;
+}
+
+.chart-combobox-options {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: 220px;
+    margin: 0;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+    list-style: none;
+}
+
+.chart-combobox-options[hidden] {
+    display: none;
+}
+
+.chart-combobox-options li {
+    padding: 8px 10px;
+    border-radius: 6px;
+    color: #111827;
+    cursor: pointer;
+}
+
+.chart-combobox-options li:hover,
+.chart-combobox-options li.is-active {
+    background: #eef2ff;
+    color: #1d4ed8;
+}
+
 .chart-filter-actions {
     grid-column: 1 / -1;
     display: flex;
