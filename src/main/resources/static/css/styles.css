@@ -134,6 +134,31 @@ textarea {
     color: #ffffff;
 }
 
+.pwa-install-button {
+    background: #0f766e;
+    color: #ecfeff;
+}
+
+.pwa-install-button:hover {
+    background: #115e59;
+}
+
+.pwa-install-card-button {
+    width: 100%;
+    min-height: 42px;
+    margin-bottom: 18px;
+    border: 0;
+    border-radius: 8px;
+    background: #111827;
+    color: #ffffff;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.pwa-install-card-button:hover {
+    background: #1f2937;
+}
+
 .sidebar-logout {
     margin-top: auto;
 }

@@ -14,6 +14,10 @@
             <option value="pt" th:selected="${#locale.language == 'pt'}">Portugu&ecirc;s</option>
         </select>
     </form>
+    <button class="sidebar-btn pwa-install-button" type="button" data-pwa-install hidden>
+        <span class="nav-icon" aria-hidden="true">+</span>
+        <span class="btn-label" th:text="#{pwa.install}">Install app</span>
+    </button>
     <nav class="sidebar-center-group">
         <a th:href="@{/dashboard}" class="sidebar-btn">
             <span class="nav-icon" th:text="#{menu.dashboardMark}">D</span>

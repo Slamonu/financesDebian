@@ -32,6 +32,7 @@
                 <option value="pt" th:selected="${#locale.language == 'pt'}">Portugu&ecirc;s</option>
             </select>
         </form>
+        <button class="pwa-install-card-button" type="button" data-pwa-install hidden th:text="#{pwa.install}">Install app</button>
 
         <div class="auth-tabs" role="tablist" th:attr="aria-label=#{auth.tabs.label}">
             <button id="showLogin" class="is-active" type="button" th:text="#{auth.signIn}">Sign in</button>
