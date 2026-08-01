@@ -47,6 +47,7 @@ class ProfitServiceTest {
                 .satisfies(response -> {
                     assertThat(response.amount()).isEqualByComparingTo("2500.00");
                     assertThat(response.category()).isEqualTo("Salary");
+                    assertThat(response.description()).isEqualTo("Monthly salary");
                 });
 
         verify(profitRepository).findAllByUserIdOrderByDateDescIdDesc(user.getId());
@@ -59,6 +60,7 @@ class ProfitServiceTest {
         request.setAmount(new BigDecimal("2500.00"));
         request.setDate(LocalDate.of(2026, 7, 1));
         request.setCategory("Salary");
+        request.setDescription("Monthly salary");
 
         when(currentUserService.getCurrentUser()).thenReturn(user);
         when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, null, "Salary"))
@@ -75,6 +77,7 @@ class ProfitServiceTest {
                     assertThat(response.id()).isEqualTo(10L);
                     assertThat(response.amount()).isEqualByComparingTo("2500.00");
                     assertThat(response.category()).isEqualTo("Salary");
+                    assertThat(response.description()).isEqualTo("Monthly salary");
                 });
 
         verify(profitRepository).save(org.mockito.ArgumentMatchers.argThat(profit ->
@@ -82,6 +85,7 @@ class ProfitServiceTest {
                         && profit.getAmount().compareTo(new BigDecimal("2500.00")) == 0
                         && profit.getDate().equals(LocalDate.of(2026, 7, 1))
                         && profit.getCategory().equals("Salary")
+                        && profit.getDescription().equals("Monthly salary")
                         && profit.getFinanceCategory().getName().equals("Salary")
         ));
         verifyNoMoreInteractions(profitRepository);
@@ -126,7 +130,9 @@ class ProfitServiceTest {
         assertThat(response.amount()).isEqualByComparingTo("300.00");
         assertThat(response.date()).isEqualTo(LocalDate.of(2026, 7, 2));
         assertThat(response.category()).isEqualTo("Bonus");
+        assertThat(response.description()).isEqualTo("Referral bonus");
         assertThat(response.categoryId()).isEqualTo(category.getId());
+        assertThat(profit.getDescription()).isEqualTo("Referral bonus");
         assertThat(profit.getFinanceCategory()).isEqualTo(category);
         verify(profitRepository).findByIdAndUserId(10L, user.getId());
     }
@@ -186,6 +192,7 @@ class ProfitServiceTest {
                 .amount(new BigDecimal("2500.00"))
                 .date(LocalDate.of(2026, 7, 1))
                 .category("Salary")
+                .description("Monthly salary")
                 .user(user)
                 .build();
     }
@@ -199,6 +206,7 @@ class ProfitServiceTest {
         request.setAmount(new BigDecimal(amount));
         request.setDate(date);
         request.setCategory(category);
+        request.setDescription(category.equals("Bonus") ? " Referral bonus " : "Monthly salary");
         request.setCategoryId(categoryId);
         return request;
     }

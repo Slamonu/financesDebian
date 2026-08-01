@@ -17,6 +17,7 @@ public class ProfitMapper {
                 .amount(request.getAmount())
                 .date(request.getDate())
                 .category(request.getCategory())
+                .description(request.getDescription())
                 .user(user)
                 .build();
     }
@@ -31,6 +32,7 @@ public class ProfitMapper {
                 profit.getAmount(),
                 profit.getDate(),
                 categoryName,
+                profit.getDescription(),
                 category == null ? null : category.getId(),
                 parentCategory == null ? null : parentCategory.getId(),
                 parentCategoryName,

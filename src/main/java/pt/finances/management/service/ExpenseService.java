@@ -48,6 +48,7 @@ public class ExpenseService {
                 request.getCategory()
         );
         request.setCategory(category.getName());
+        request.setDescription(normalizeDescription(request.getDescription()));
         Expense expense = expenseMapper.toEntity(request, user);
         expense.setFinanceCategory(category);
         return expenseMapper.toResponseDTO(expenseRepository.save(expense));
@@ -76,6 +77,7 @@ public class ExpenseService {
         expense.setAmount(request.getAmount());
         expense.setDate(request.getDate());
         expense.setCategory(category.getName());
+        expense.setDescription(normalizeDescription(request.getDescription()));
         expense.setFinanceCategory(category);
 
         return expenseMapper.toResponseDTO(expense);
@@ -87,5 +89,13 @@ public class ExpenseService {
         Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
         expenseRepository.delete(expense);
+    }
+
+    private String normalizeDescription(String description) {
+        if (description == null) {
+            return null;
+        }
+        String normalizedDescription = description.trim();
+        return normalizedDescription.isBlank() ? null : normalizedDescription;
     }
 }

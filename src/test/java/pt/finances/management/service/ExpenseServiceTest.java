@@ -47,6 +47,7 @@ class ExpenseServiceTest {
                 .satisfies(response -> {
                     assertThat(response.amount()).isEqualByComparingTo("45.90");
                     assertThat(response.category()).isEqualTo("Groceries");
+                    assertThat(response.description()).isEqualTo("Weekly shop");
                 });
 
         verify(expenseRepository).findAllByUserIdOrderByDateDescIdDesc(user.getId());
@@ -70,6 +71,7 @@ class ExpenseServiceTest {
                 expense.getUser().getId().equals(user.getId())
                         && expense.getAmount().compareTo(new BigDecimal("45.90")) == 0
                         && expense.getCategory().equals("Groceries")
+                        && expense.getDescription().equals("Weekly shop")
                         && expense.getFinanceCategory().getName().equals("Groceries")
         ));
     }
@@ -113,7 +115,9 @@ class ExpenseServiceTest {
         assertThat(response.amount()).isEqualByComparingTo("12.30");
         assertThat(response.date()).isEqualTo(LocalDate.of(2026, 7, 24));
         assertThat(response.category()).isEqualTo("Transport");
+        assertThat(response.description()).isEqualTo("Bus ticket");
         assertThat(response.categoryId()).isEqualTo(category.getId());
+        assertThat(expense.getDescription()).isEqualTo("Bus ticket");
         assertThat(expense.getFinanceCategory()).isEqualTo(category);
         verify(expenseRepository).findByIdAndUserId(10L, user.getId());
     }
@@ -165,6 +169,7 @@ class ExpenseServiceTest {
                 .amount(new BigDecimal("45.90"))
                 .date(LocalDate.of(2026, 7, 23))
                 .category("Groceries")
+                .description("Weekly shop")
                 .user(user)
                 .build();
     }
@@ -186,6 +191,7 @@ class ExpenseServiceTest {
         request.setAmount(new BigDecimal(amount));
         request.setDate(date);
         request.setCategory(category);
+        request.setDescription(category.equals("Transport") ? " Bus ticket " : "Weekly shop");
         request.setCategoryId(categoryId);
         return request;
     }

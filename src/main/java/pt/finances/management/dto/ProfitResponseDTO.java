@@ -8,6 +8,7 @@ public record ProfitResponseDTO(
         BigDecimal amount,
         LocalDate date,
         String category,
+        String description,
         Long categoryId,
         Long parentCategoryId,
         String parentCategory,

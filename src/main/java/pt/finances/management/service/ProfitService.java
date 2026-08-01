@@ -48,6 +48,7 @@ public class ProfitService {
                 request.getCategory()
         );
         request.setCategory(category.getName());
+        request.setDescription(normalizeDescription(request.getDescription()));
         Profit profit = profitMapper.toEntity(request, user);
         profit.setFinanceCategory(category);
         return profitMapper.toResponseDTO(profitRepository.save(profit));
@@ -76,6 +77,7 @@ public class ProfitService {
         profit.setAmount(request.getAmount());
         profit.setDate(request.getDate());
         profit.setCategory(category.getName());
+        profit.setDescription(normalizeDescription(request.getDescription()));
         profit.setFinanceCategory(category);
 
         return profitMapper.toResponseDTO(profit);
@@ -87,5 +89,13 @@ public class ProfitService {
         Profit profit = profitRepository.findByIdAndUserId(profitId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Profit not found"));
         profitRepository.delete(profit);
+    }
+
+    private String normalizeDescription(String description) {
+        if (description == null) {
+            return null;
+        }
+        String normalizedDescription = description.trim();
+        return normalizedDescription.isBlank() ? null : normalizedDescription;
     }
 }

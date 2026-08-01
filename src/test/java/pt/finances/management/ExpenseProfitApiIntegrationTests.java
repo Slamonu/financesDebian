@@ -110,7 +110,8 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"expenseCategorySelect\"")))
                 .andExpect(content().string(containsString("id=\"expenseSubcategorySelect\"")))
-                .andExpect(content().string(containsString("id=\"expenseNewCategory\"")))
+                .andExpect(content().string(containsString("id=\"expenseDescription\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("id=\"expenseNewCategory\""))))
                 .andExpect(content().string(containsString("id=\"expenseFilterCategorySelect\"")))
                 .andExpect(content().string(containsString("id=\"expenseFilterSubcategorySelect\"")))
                 .andExpect(content().string(containsString("id=\"expenseDateFrom\"")))
@@ -128,7 +129,8 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"profitCategorySelect\"")))
                 .andExpect(content().string(containsString("id=\"profitSubcategorySelect\"")))
-                .andExpect(content().string(containsString("id=\"profitNewCategory\"")))
+                .andExpect(content().string(containsString("id=\"profitDescription\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("id=\"profitNewCategory\""))))
                 .andExpect(content().string(containsString("id=\"profitFilterCategorySelect\"")))
                 .andExpect(content().string(containsString("id=\"profitFilterSubcategorySelect\"")))
                 .andExpect(content().string(containsString("id=\"profitDateFrom\"")))
@@ -385,17 +387,20 @@ class ExpenseProfitApiIntegrationTests {
                                 {
                                   "amount": 45.90,
                                   "date": "2026-07-23",
-                                  "category": "Groceries"
+                                  "category": "Groceries",
+                                  "description": "TV"
                                 }
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").exists())
                 .andExpect(jsonPath("$.amount").value(45.90))
                 .andExpect(jsonPath("$.date").value("2026-07-23"))
-                .andExpect(jsonPath("$.category").value("Groceries"));
+                .andExpect(jsonPath("$.category").value("Groceries"))
+                .andExpect(jsonPath("$.description").value("TV"));
 
         Expense savedExpense = expenseRepository.findAll().getFirst();
         assertThat(savedExpense.getUser().getId()).isEqualTo(currentUser.getId());
+        assertThat(savedExpense.getDescription()).isEqualTo("TV");
     }
 
     @Test
@@ -438,6 +443,7 @@ class ExpenseProfitApiIntegrationTests {
                                   "amount": 12.30,
                                   "date": "2026-07-24",
                                   "category": "Transport",
+                                  "description": "Train",
                                   "categoryId": %d
                                 }
                                 """.formatted(category.getId())))
@@ -446,12 +452,14 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(jsonPath("$.amount").value(12.30))
                 .andExpect(jsonPath("$.date").value("2026-07-24"))
                 .andExpect(jsonPath("$.category").value("Transport"))
+                .andExpect(jsonPath("$.description").value("Train"))
                 .andExpect(jsonPath("$.categoryId").value(category.getId()));
 
         Expense updatedExpense = expenseRepository.findByIdAndUserId(expense.getId(), currentUser.getId()).orElseThrow();
         assertThat(updatedExpense.getAmount()).isEqualByComparingTo("12.30");
         assertThat(updatedExpense.getDate()).isEqualTo(LocalDate.of(2026, 7, 24));
         assertThat(updatedExpense.getCategory()).isEqualTo("Transport");
+        assertThat(updatedExpense.getDescription()).isEqualTo("Train");
         assertThat(updatedExpense.getFinanceCategory().getId()).isEqualTo(category.getId());
     }
 
@@ -693,17 +701,20 @@ class ExpenseProfitApiIntegrationTests {
                                 {
                                   "amount": 2500.00,
                                   "date": "2026-07-01",
-                                  "category": "Salary"
+                                  "category": "Salary",
+                                  "description": "July salary"
                                 }
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").exists())
                 .andExpect(jsonPath("$.amount").value(2500.00))
                 .andExpect(jsonPath("$.date").value("2026-07-01"))
-                .andExpect(jsonPath("$.category").value("Salary"));
+                .andExpect(jsonPath("$.category").value("Salary"))
+                .andExpect(jsonPath("$.description").value("July salary"));
 
         Profit savedProfit = profitRepository.findAll().getFirst();
         assertThat(savedProfit.getUser().getId()).isEqualTo(currentUser.getId());
+        assertThat(savedProfit.getDescription()).isEqualTo("July salary");
     }
 
     @Test
@@ -746,6 +757,7 @@ class ExpenseProfitApiIntegrationTests {
                                   "amount": 300.00,
                                   "date": "2026-07-02",
                                   "category": "Bonus",
+                                  "description": "Referral",
                                   "categoryId": %d
                                 }
                                 """.formatted(category.getId())))
@@ -754,12 +766,14 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(jsonPath("$.amount").value(300.00))
                 .andExpect(jsonPath("$.date").value("2026-07-02"))
                 .andExpect(jsonPath("$.category").value("Bonus"))
+                .andExpect(jsonPath("$.description").value("Referral"))
                 .andExpect(jsonPath("$.categoryId").value(category.getId()));
 
         Profit updatedProfit = profitRepository.findByIdAndUserId(profit.getId(), currentUser.getId()).orElseThrow();
         assertThat(updatedProfit.getAmount()).isEqualByComparingTo("300.00");
         assertThat(updatedProfit.getDate()).isEqualTo(LocalDate.of(2026, 7, 2));
         assertThat(updatedProfit.getCategory()).isEqualTo("Bonus");
+        assertThat(updatedProfit.getDescription()).isEqualTo("Referral");
         assertThat(updatedProfit.getFinanceCategory().getId()).isEqualTo(category.getId());
     }
 

@@ -8,6 +8,7 @@ public record ExpenseResponseDTO(
         BigDecimal amount,
         LocalDate date,
         String category,
+        String description,
         Long categoryId,
         Long parentCategoryId,
         String parentCategory,

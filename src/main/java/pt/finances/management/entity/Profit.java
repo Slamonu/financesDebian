@@ -38,6 +38,9 @@ public class Profit {
     @Column(nullable = false, length = 100)
     private String category;
 
+    @Column(length = 255)
+    private String description;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "CATEGORY_ID")
     private FinanceCategory financeCategory;

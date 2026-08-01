@@ -153,6 +153,7 @@
             amount: Number(formData.get("amount")),
             date: formData.get("date"),
             category: category.name,
+            description: descriptionValue(formData.get("description")),
             categoryId: category.id
         };
 
@@ -183,6 +184,7 @@
             amount: Number(formData.get("amount")),
             date: formData.get("date"),
             category: category.name,
+            description: descriptionValue(formData.get("description")),
             categoryId: category.id
         };
 
@@ -258,6 +260,10 @@
                 </div>
             </td>
             <td>
+                <input class="inline-input" type="text" name="description" maxlength="255"
+                       value="${escapeHtml(record.description || "")}" data-edit-description>
+            </td>
+            <td>
                 <input class="inline-input ${amountClass}" type="number" name="amount" min="0.01" step="0.01"
                        value="${escapeHtml(formatAmountInput(record.amount))}" data-edit-amount required>
             </td>
@@ -298,6 +304,7 @@
             amount: Number(row.querySelector("[data-edit-amount]").value),
             date: row.querySelector("[data-edit-date]").value,
             category: category.name,
+            description: descriptionValue(row.querySelector("[data-edit-description]").value),
             categoryId: category.id
         };
 
@@ -434,7 +441,7 @@
         const visibleRecords = visibleTableRecords(tableBody, records);
         const hasActions = tableBody.dataset.actions === "true";
         const recordType = tableBody.dataset.recordType || "";
-        const emptyColspan = hasActions ? 4 : 3;
+        const emptyColspan = hasActions ? 5 : 4;
         renderTableTotal(tableBody, records, amountClass);
         renderPagination(tableBody, records.length);
 
@@ -447,6 +454,7 @@
             <tr data-record-id="${escapeHtml(record.id)}" data-record-type="${escapeHtml(recordType)}">
                 <td>${escapeHtml(record.date)}</td>
                 <td>${escapeHtml(categoryLabel(record))}</td>
+                <td>${escapeHtml(record.description || "")}</td>
                 <td class="${amountClass}">${formatMoney(record.amount)}</td>
                 ${hasActions ? renderRecordActions(record, recordType) : ""}
             </tr>
@@ -455,7 +463,7 @@
 
     function renderRecordActions(record, recordType) {
         return `
-            <td>
+            <td class="actions-column">
                 <div class="table-action-row">
                     <button class="secondary-action" type="button" data-record-edit
                             data-record-id="${escapeHtml(record.id)}"
@@ -486,7 +494,7 @@
 
         const visibleRecords = visibleTableRecords(tableBody, transactions);
         if (!visibleRecords.length) {
-            tableBody.innerHTML = `<tr><td colspan="4">${escapeHtml(t("noRecords", "No records."))}</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="5">${escapeHtml(t("noRecords", "No records."))}</td></tr>`;
             return;
         }
 
@@ -500,6 +508,7 @@
                     <td>${escapeHtml(record.date)}</td>
                     <td>${escapeHtml(typeLabel)}</td>
                     <td>${escapeHtml(categoryLabel(record))}</td>
+                    <td>${escapeHtml(record.description || "")}</td>
                     <td class="${amountClass}">${formatMoney(record.amount)}</td>
                 </tr>
             `;
@@ -694,6 +703,11 @@
 
     function valueOf(element) {
         return element ? element.value : "";
+    }
+
+    function descriptionValue(value) {
+        const description = String(value || "").trim();
+        return description || null;
     }
 
     function categoryLabel(record) {

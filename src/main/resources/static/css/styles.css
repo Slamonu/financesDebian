@@ -586,6 +586,10 @@ td {
     font-size: 14px;
 }
 
+.actions-column {
+    text-align: right;
+}
+
 .table-action-row {
     display: flex;
     align-items: center;

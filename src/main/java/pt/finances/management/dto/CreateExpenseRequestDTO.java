@@ -38,6 +38,9 @@ public class CreateExpenseRequestDTO {
     @Size(max = 100)
     private String category;
 
+    @Size(max = 255)
+    private String description;
+
     private Long categoryId;
 
     @JsonAnySetter
