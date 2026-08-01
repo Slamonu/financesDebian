@@ -33,13 +33,15 @@ textarea {
     width: 100%;
     max-width: 100%;
     min-height: 100vh;
+    height: 100vh;
     display: flex;
-    overflow-x: hidden;
+    overflow: hidden;
 }
 
 .sidebar-left {
     position: sticky;
     top: 0;
+    flex: 0 0 248px;
     width: 248px;
     max-width: 100%;
     height: 100vh;
@@ -47,6 +49,7 @@ textarea {
     flex-direction: column;
     gap: 28px;
     padding: 24px 18px;
+    overflow-y: auto;
     background: #111827;
     color: #f8fafc;
 }
@@ -199,6 +202,7 @@ textarea {
     align-content: start;
     gap: 20px;
     padding: 28px;
+    height: 100vh;
     overflow-y: auto;
 }
 
@@ -858,12 +862,17 @@ tfoot td {
 @media (max-width: 980px) {
     .content {
         flex-direction: column;
+        height: auto;
+        overflow-x: hidden;
+        overflow-y: visible;
     }
 
     .sidebar-left {
         position: static;
+        flex-basis: auto;
         width: 100%;
         height: auto;
+        overflow-y: visible;
         overflow-x: hidden;
     }
 
@@ -886,6 +895,8 @@ tfoot td {
         width: 100%;
         grid-template-columns: 1fr;
         padding: 18px;
+        height: auto;
+        overflow-y: visible;
     }
 
     .span-1,
