@@ -54,6 +54,25 @@ textarea {
     color: #f8fafc;
 }
 
+.brand-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.brand-version {
+    align-self: flex-start;
+    padding: 4px 8px;
+    border: 1px solid rgba(45, 212, 191, 0.28);
+    border-radius: 6px;
+    background: rgba(20, 184, 166, 0.12);
+    color: #99f6e4;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+}
+
 .brand-lockup {
     display: flex;
     align-items: center;
