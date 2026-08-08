@@ -779,6 +779,17 @@ tfoot td {
     padding: 0 12px;
 }
 
+.compact-action {
+    min-height: 34px;
+    padding: 0 12px;
+}
+
+.clipboard-fallback {
+    position: fixed;
+    left: -9999px;
+    top: 0;
+}
+
 .detail-result {
     margin-top: 16px;
     padding: 14px;
@@ -786,6 +797,341 @@ tfoot td {
     background: #f8fafc;
     color: #1f2937;
     min-height: 74px;
+}
+
+.json-output {
+    min-height: 360px;
+    max-height: 70vh;
+    margin: 0;
+    padding: 14px;
+    overflow: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #e0f2fe;
+    font-family: "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+}
+
+.invoice-preview {
+    margin-top: 16px;
+    overflow: hidden;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.invoice-preview iframe,
+.invoice-preview img {
+    display: block;
+    width: 100%;
+    min-height: 360px;
+    max-height: 520px;
+    border: 0;
+    object-fit: contain;
+}
+
+.review-fields {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.confidence-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.confidence-item {
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.confidence-item span,
+.confidence-item strong,
+.confidence-item small {
+    display: block;
+}
+
+.confidence-item span {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.confidence-item strong {
+    margin-top: 4px;
+    color: #111827;
+    font-size: 18px;
+}
+
+.confidence-item small {
+    min-height: 30px;
+    margin-top: 8px;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.confidence-meter {
+    height: 6px;
+    margin-top: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e5e7eb;
+}
+
+.confidence-meter span {
+    height: 100%;
+    border-radius: inherit;
+    background: #0f766e;
+}
+
+.reconciliation-box {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+    padding: 12px;
+    border: 1px solid #dbe4ef;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 13px;
+}
+
+.reconciliation-box span {
+    white-space: nowrap;
+}
+
+.reconciliation-box strong {
+    color: #111827;
+}
+
+.reconciliation-box .is-balanced strong {
+    color: #047857;
+}
+
+.reconciliation-box .is-unbalanced strong {
+    color: #b91c1c;
+}
+
+.reconciliation-box .is-incomplete strong {
+    color: #b45309;
+}
+
+.reconciliation-box small {
+    color: #64748b;
+}
+
+.validation-section {
+    margin-top: 18px;
+}
+
+.section-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.section-heading h3 {
+    margin: 0;
+    color: #111827;
+    font-size: 15px;
+}
+
+.section-heading p {
+    margin: 0;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e5e7eb;
+    color: #334155;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.status-passed,
+.status-valid {
+    background: #dcfce7;
+    color: #047857;
+}
+
+.status-failed {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.status-not-enough-data,
+.status-partial {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.key-value-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.key-value-item {
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.key-value-item span,
+.key-value-item strong {
+    display: block;
+}
+
+.key-value-item span {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.key-value-item strong {
+    margin-top: 4px;
+    color: #111827;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.warning-list,
+.row-review-list {
+    display: grid;
+    gap: 10px;
+}
+
+.warning-item,
+.row-review-item {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.warning-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+}
+
+.warning-item strong {
+    color: #111827;
+    overflow-wrap: anywhere;
+}
+
+.warning-item span {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.warning-item p,
+.warning-item small,
+.row-review-item p {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #334155;
+}
+
+.warning-item small {
+    color: #64748b;
+}
+
+.warning-item.severity-severe {
+    border-color: #fecaca;
+    background: #fff1f2;
+}
+
+.warning-item.severity-error {
+    border-color: #fecaca;
+    background: #fff1f2;
+}
+
+.warning-item.severity-warning {
+    border-color: #fde68a;
+    background: #fffbeb;
+}
+
+.warning-item.severity-info {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+}
+
+.split-review-grid,
+.financial-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.table-scroll small {
+    color: #64748b;
+    overflow-wrap: anywhere;
+}
+
+.row-review-item {
+    display: grid;
+    gap: 10px;
+}
+
+.row-review-item.is-corrected {
+    opacity: 0.7;
+}
+
+.debug-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+}
+
+.debug-grid h3 {
+    margin: 0 0 8px;
+    color: #111827;
+    font-size: 14px;
+}
+
+.debug-output {
+    min-height: 180px;
+    max-height: 320px;
+    margin: 0;
+    padding: 12px;
+    overflow: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #1f2937;
+    font-family: "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
 }
 
 .auth-shell {
@@ -948,6 +1294,15 @@ tfoot td {
     .inline-edit-stack {
         grid-template-columns: 1fr;
         min-width: 0;
+    }
+
+    .review-fields,
+    .confidence-list,
+    .split-review-grid,
+    .financial-grid,
+    .key-value-grid,
+    .debug-grid {
+        grid-template-columns: 1fr;
     }
 
     .auth-shell {

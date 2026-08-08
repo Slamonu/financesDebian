@@ -36,6 +36,11 @@ public class PageController {
         return "categories";
     }
 
+    @GetMapping("/invoice-products")
+    public String invoiceProducts() {
+        return "invoice-products";
+    }
+
     @GetMapping("/workspace")
     public String workspace() {
         return "redirect:/dashboard";
