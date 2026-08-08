@@ -1,0 +1,19 @@
+{
+  "required": {
+    "/document/issueDate": "2026-08-05",
+    "/amounts/grossTotal": "49.04",
+    "/amounts/taxTotal": "9.17"
+  },
+  "minimumLineItemCount": 1,
+  "maximumLineItemCount": 1,
+  "forbiddenItemTerms": [
+    "cartão",
+    "certificado",
+    "ATCUD",
+    "IVA",
+    "Subtotal",
+    "Total"
+  ],
+  "expectedWarnings": [],
+  "expectedReviewRequired": false
+}

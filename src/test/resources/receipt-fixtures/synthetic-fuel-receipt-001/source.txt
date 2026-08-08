@@ -1,0 +1,13 @@
+GALP ENERGIA SA
+NIF 500000000
+Fatura Simplificada FS A/12345
+Data de emissão 05/08/2026
+Descricao Qtd Preco Valor
+Gasóleo Simples 31,22 litros 1,570 49,04
+Subtotal 39,87
+IVA 23% Base tributável 39,87 Valor do IVA 9,17
+Total Euros 49,04
+Cartão Bancário VISA **** 1234 49,04
+ATCUD: ABCD1234-12345
+Processado por programa certificado n.º 9999/AT
+Energia fóssil e renovável em Euro/Litro
