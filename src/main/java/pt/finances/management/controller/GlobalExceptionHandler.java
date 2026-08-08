@@ -12,6 +12,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.multipart.MultipartException;
 import pt.finances.management.dto.ErrorResponseDTO;
 import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.EmailAlreadyRegisteredException;
@@ -42,6 +43,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponseDTO> handleMalformedRequestBody(HttpMessageNotReadableException ex,
                                                                        HttpServletRequest request) {
         return buildApiError(HttpStatus.BAD_REQUEST, "Malformed request body", request);
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ErrorResponseDTO> handleMultipartException(MultipartException ex,
+                                                                     HttpServletRequest request) {
+        String message = ex.getMessage() == null ? "" : ex.getMessage().toLowerCase();
+        if (message.contains("size") || message.contains("large") || message.contains("exceed")) {
+            return buildApiError(HttpStatus.PAYLOAD_TOO_LARGE, "Uploaded file is too large", request);
+        }
+        return buildApiError(HttpStatus.BAD_REQUEST, "Could not process multipart upload", request);
     }
 
     @ExceptionHandler(InvalidAuthenticationException.class)
