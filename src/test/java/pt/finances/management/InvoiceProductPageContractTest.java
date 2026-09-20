@@ -1,0 +1,61 @@
+package pt.finances.management;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class InvoiceProductPageContractTest {
+
+    private static final Path JAVASCRIPT = Path.of("src/main/resources/static/js/invoice-products.js");
+    private static final Path I18N_FRAGMENT = Path.of("src/main/resources/templates/fragments/i18n/messages.html");
+    private static final Path STYLES = Path.of("src/main/resources/static/css/styles.css");
+
+    @Test
+    void invoiceProductUnitFieldUsesConfiguredUnitDropdown() throws IOException {
+        String javascript = Files.readString(JAVASCRIPT, StandardCharsets.UTF_8);
+        String i18nFragment = Files.readString(I18N_FRAGMENT, StandardCharsets.UTF_8);
+
+        assertThat(javascript).contains(
+                "fetch(\"/api/units\"",
+                "<select data-product-field=\"unit\" required>",
+                "function unitOptionsHtml",
+                "invoiceProductsSelectUnit",
+                "invoiceProductsUnitRequired",
+                "invoiceProductsUnitsRequired"
+        );
+        assertThat(javascript).doesNotContain("<input data-product-field=\"unit\" type=\"text\"");
+        assertThat(i18nFragment).contains(
+                "invoiceProductsSelectUnit",
+                "invoiceProductsUnitRequired",
+                "invoiceProductsUnitsRequired",
+                "invoiceProductsUnitsLoadFailed"
+        );
+    }
+
+    @Test
+    void invoiceProductTotalPriceIsDerivedFromRequiredQuantityAndUnitPrice() throws IOException {
+        String javascript = Files.readString(JAVASCRIPT, StandardCharsets.UTF_8);
+        String i18nFragment = Files.readString(I18N_FRAGMENT, StandardCharsets.UTF_8);
+        String styles = Files.readString(STYLES, StandardCharsets.UTF_8);
+
+        assertThat(javascript).contains(
+                "data-product-field=\"quantity\" type=\"number\" min=\"0.0001\" step=\"0.0001\" required",
+                "data-product-field=\"unitPrice\" type=\"number\" min=\"0.0001\" step=\"0.0001\" required",
+                "class=\"derived-input\" data-product-field=\"totalPrice\" type=\"number\" min=\"0.01\" step=\"0.01\" readonly",
+                "function updateRowTotal",
+                "function calculatedRowTotal",
+                "Math.round((quantity * unitPrice + Number.EPSILON) * 100) / 100",
+                "invoiceProductsQuantityUnitPriceRequired"
+        );
+        assertThat(i18nFragment).contains(
+                "invoiceProductsQuantityUnitPriceRequired",
+                "invoiceProductsTotalMismatch"
+        );
+        assertThat(styles).contains(".invoice-product-grid .derived-input");
+    }
+}

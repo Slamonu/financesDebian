@@ -5,6 +5,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.http.MediaType;
 import pt.finances.management.invoice.model.InvoiceExtractionResult;
 import pt.finances.management.invoice.model.WarningCode;
+import pt.finances.management.invoice.ocr.RegionPurpose;
 import pt.finances.management.invoice.process.ExternalProcessResult;
 import pt.finances.management.invoice.process.ExternalProcessRunner;
 import tools.jackson.databind.ObjectMapper;
@@ -234,6 +235,125 @@ class InvoiceProductListingServiceTest {
                 .allSatisfy(token -> assertThat(token.id()).contains("ocr-p01-0002"));
     }
 
+    @Test
+    void semanticRegionOcrFeedsTargetedItemEvidenceIntoExistingReconstruction() throws Exception {
+        FakeProcessRunner processRunner = new FakeProcessRunner("""
+                List of available languages (2):
+                por
+                osd
+                """,
+                new OcrPayload(
+                        """
+                                ARTIRO U G. WA/EX. Foun. UAL OF
+                                GASOLINRG - 3 14.41 4 2019 49,40 @
+                                DESCONTO THEBIATO 4,9
+                                TOTAL EUROS 39,01
+                                CARTAO BANCARIO 39,01
+                                """,
+                        """
+                                level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext
+                                1\t1\t0\t0\t0\t0\t0\t0\t500\t700\t-1\t
+                                5\t1\t1\t1\t1\t1\t30\t100\t60\t12\t74\tARTIGO
+                                5\t1\t1\t1\t1\t2\t150\t100\t25\t12\t70\tUN
+                                5\t1\t1\t1\t1\t3\t220\t100\t35\t12\t72\tQTD
+                                5\t1\t1\t1\t1\t4\t320\t100\t55\t12\t68\tP.UNIT
+                                5\t1\t1\t1\t1\t5\t430\t100\t45\t12\t70\tVALOR
+                                5\t1\t1\t1\t2\t1\t30\t130\t90\t12\t55\tGASOLINRG
+                                5\t1\t1\t1\t2\t2\t190\t130\t12\t12\t35\t3
+                                5\t1\t1\t1\t2\t3\t220\t130\t45\t12\t45\t14.41
+                                5\t1\t1\t1\t2\t4\t290\t130\t12\t12\t36\t4
+                                5\t1\t1\t1\t2\t5\t320\t130\t45\t12\t54\t2019
+                                5\t1\t1\t1\t2\t6\t430\t130\t45\t12\t48\t49,40
+                                5\t1\t1\t1\t3\t1\t30\t160\t80\t12\t75\tDESCONTO
+                                5\t1\t1\t1\t3\t2\t150\t160\t80\t12\t58\tTHEBIATO
+                                5\t1\t1\t1\t3\t3\t430\t160\t35\t12\t45\t4,9
+                                5\t1\t1\t1\t4\t1\t30\t260\t50\t12\t94\tTOTAL
+                                5\t1\t1\t1\t4\t2\t90\t260\t50\t12\t94\tEUROS
+                                5\t1\t1\t1\t4\t3\t430\t260\t45\t12\t94\t39,01
+                                5\t1\t1\t1\t5\t1\t30\t285\t70\t12\t94\tCARTAO
+                                5\t1\t1\t1\t5\t2\t110\t285\t85\t12\t94\tBANCARIO
+                                5\t1\t1\t1\t5\t3\t430\t285\t45\t12\t94\t39,01
+                                """
+                ),
+                new OcrPayload(
+                        """
+                                ARTIGO UN QTD P.UNIT VALOR
+                                GASOLINA 19,81 L 2,019 40,00
+                                DESCONTO IMEDIATO 0,99
+                                """,
+                        """
+                                level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext
+                                1\t1\t0\t0\t0\t0\t0\t0\t500\t220\t-1\t
+                                5\t1\t1\t1\t1\t1\t30\t30\t60\t16\t96\tARTIGO
+                                5\t1\t1\t1\t1\t2\t150\t30\t25\t16\t96\tUN
+                                5\t1\t1\t1\t1\t3\t220\t30\t35\t16\t96\tQTD
+                                5\t1\t1\t1\t1\t4\t320\t30\t55\t16\t96\tP.UNIT
+                                5\t1\t1\t1\t1\t5\t430\t30\t45\t16\t96\tVALOR
+                                5\t1\t1\t1\t2\t1\t30\t70\t85\t16\t96\tGASOLINA
+                                5\t1\t1\t1\t2\t2\t220\t70\t55\t16\t96\t19,81
+                                5\t1\t1\t1\t2\t3\t285\t70\t15\t16\t96\tL
+                                5\t1\t1\t1\t2\t4\t320\t70\t55\t16\t96\t2,019
+                                5\t1\t1\t1\t2\t5\t430\t70\t50\t16\t96\t40,00
+                                5\t1\t1\t1\t3\t1\t30\t110\t80\t16\t96\tDESCONTO
+                                5\t1\t1\t1\t3\t2\t130\t110\t80\t16\t96\tIMEDIATO
+                                5\t1\t1\t1\t3\t3\t430\t110\t45\t16\t96\t0,99
+                                """
+                )
+        );
+        InvoiceProductListingService ocrService = new InvoiceProductListingService(
+                "tesseract",
+                "por",
+                "pdftotext",
+                "pdftoppm",
+                3,
+                300,
+                "4",
+                "ORIGINAL",
+                "",
+                1,
+                0.0,
+                10,
+                true,
+                60,
+                "pt-PT",
+                processRunner
+        );
+
+        InvoiceExtractionResult result = ocrService.extractProductListing(new MockMultipartFile(
+                "image",
+                "receipt.jpg",
+                MediaType.IMAGE_JPEG_VALUE,
+                receiptImageBytes()
+        ));
+
+        assertThat(result.lineItems()).hasSize(1);
+        assertThat(result.lineItems().getFirst().quantity()).isEqualByComparingTo("19.81");
+        assertThat(result.lineItems().getFirst().unit()).isEqualTo("L");
+        assertThat(result.lineItems().getFirst().unitPrice()).isEqualByComparingTo("2.019");
+        assertThat(result.lineItems().getFirst().preDiscountAmount()).isEqualByComparingTo("40.00");
+        assertThat(result.lineItems().getFirst().discountAmount()).isEqualByComparingTo("0.99");
+        assertThat(result.lineItems().getFirst().finalAmount()).isEqualByComparingTo("39.01");
+        assertThat(result.adjustments().getFirst().amount()).isEqualByComparingTo("0.99");
+        assertThat(result.extraction().ocr().attempts())
+                .anySatisfy(attempt -> {
+                    assertThat(attempt.regionPurpose()).isEqualTo(RegionPurpose.ITEM_BLOCK);
+                    assertThat(attempt.numericOnly()).isFalse();
+                    assertThat(attempt.regionEvidenceIds()).contains("row-0002");
+                })
+                .anySatisfy(attempt -> {
+                    assertThat(attempt.regionPurpose()).isEqualTo(RegionPurpose.ITEM_QUANTITY);
+                    assertThat(attempt.numericOnly()).isTrue();
+                })
+                .anySatisfy(attempt -> {
+                    assertThat(attempt.regionPurpose()).isEqualTo(RegionPurpose.ITEM_DESCRIPTION);
+                    assertThat(attempt.numericOnly()).isFalse();
+                });
+        assertThat(processRunner.commandsContaining("tessedit_char_whitelist"))
+                .hasSize((int) result.extraction().ocr().attempts().stream()
+                        .filter(attempt -> attempt.regionPurpose() != null && attempt.numericOnly())
+                        .count());
+    }
+
     private static class FakeProcessRunner extends ExternalProcessRunner {
 
         private final String listLanguagesOutput;
@@ -298,6 +418,12 @@ class InvoiceProductListingServiceTest {
             return commands.stream()
                     .filter(command -> command.contains("-l"))
                     .map(command -> command.get(command.indexOf("-l") + 1))
+                    .toList();
+        }
+
+        private List<List<String>> commandsContaining(String value) {
+            return commands.stream()
+                    .filter(command -> command.stream().anyMatch(part -> part.contains(value)))
                     .toList();
         }
     }

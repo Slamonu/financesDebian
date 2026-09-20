@@ -1,31 +1,40 @@
 package pt.finances.management;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.finances.management.entity.Expense;
 import pt.finances.management.entity.FinanceCategory;
+import pt.finances.management.entity.FinanceUnit;
 import pt.finances.management.entity.Profit;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
 import pt.finances.management.repository.ExpenseRepository;
+import pt.finances.management.repository.ExpenseInvoiceAttachmentRepository;
 import pt.finances.management.repository.FinanceCategoryRepository;
+import pt.finances.management.repository.FinanceUnitRepository;
 import pt.finances.management.repository.ProfitRepository;
 import pt.finances.management.repository.UserRepository;
 import pt.finances.management.security.JwtService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -47,13 +56,22 @@ class ExpenseProfitApiIntegrationTests {
     private ExpenseRepository expenseRepository;
 
     @Autowired
+    private ExpenseInvoiceAttachmentRepository attachmentRepository;
+
+    @Autowired
     private ProfitRepository profitRepository;
 
     @Autowired
     private FinanceCategoryRepository categoryRepository;
 
     @Autowired
+    private FinanceUnitRepository unitRepository;
+
+    @Autowired
     private JwtService jwtService;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
 
     private User currentUser;
     private User otherUser;
@@ -62,8 +80,10 @@ class ExpenseProfitApiIntegrationTests {
     @BeforeEach
     void setUp() {
         profitRepository.deleteAll();
+        attachmentRepository.deleteAll();
         expenseRepository.deleteAll();
         categoryRepository.deleteAllInBatch();
+        unitRepository.deleteAllInBatch();
         userRepository.deleteAll();
 
         currentUser = userRepository.save(User.builder()
@@ -151,9 +171,19 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(content().string(containsString("id=\"categoriesSearchInput\"")))
                 .andExpect(content().string(containsString("id=\"expenseParentCategorySelect\"")))
                 .andExpect(content().string(containsString("id=\"incomeParentCategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"unitForm\"")))
+                .andExpect(content().string(containsString("id=\"unitsTableBody\"")))
                 .andExpect(content().string(containsString("id=\"expenseCategoriesTableBody\"")))
                 .andExpect(content().string(containsString("id=\"incomeCategoriesTableBody\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("??category.parent_en??"))));
+
+        mockMvc.perform(get("/products"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"productForm\"")))
+                .andExpect(content().string(containsString("id=\"productCategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"productUnitSelect\"")))
+                .andExpect(content().string(containsString("id=\"productsTableBody\"")))
+                .andExpect(content().string(containsString("/js/products.js")));
 
         mockMvc.perform(get("/workspace"))
                 .andExpect(status().is3xxRedirection())
@@ -167,6 +197,22 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(content().string(containsString("Minha Carteira")))
                 .andExpect(content().string(containsString("MC")))
                 .andExpect(content().string(containsString("Criar conta")));
+
+        mockMvc.perform(get("/invoice-products").param("lang", "pt"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Produtos da fatura")))
+                .andExpect(content().string(containsString("Adicionar produto")))
+                .andExpect(content().string(containsString("Guardar produtos da fatura")));
+
+        mockMvc.perform(get("/categories").param("lang", "pt"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Unidades")))
+                .andExpect(content().string(containsString("Criar unidade")));
+
+        mockMvc.perform(get("/products").param("lang", "pt"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Produtos")))
+                .andExpect(content().string(containsString("Criar produto")));
 
         mockMvc.perform(get("/login").param("lang", "en"))
                 .andExpect(status().isOk())
@@ -370,6 +416,103 @@ class ExpenseProfitApiIntegrationTests {
     }
 
     @Test
+    void authenticatedUserManagesOnlyTheirOwnUnits() throws Exception {
+        unitRepository.save(unit("l", currentUser));
+        unitRepository.save(unit("box", otherUser));
+
+        mockMvc.perform(get("/api/units").header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(4)))
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.containsInAnyOrder("g", "kg", "l", "un.")));
+    }
+
+    @Test
+    void unitListingSeedsDefaultUnitsForCurrentUser() throws Exception {
+        mockMvc.perform(get("/api/units").header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.containsInAnyOrder("g", "kg", "un.")));
+
+        assertThat(unitRepository.findAllByUserIdOrderByNameAsc(currentUser.getId()))
+                .extracting(FinanceUnit::getName)
+                .containsExactly("g", "kg", "un.");
+        assertThat(unitRepository.findAllByUserIdOrderByNameAsc(otherUser.getId())).isEmpty();
+    }
+
+    @Test
+    void validUnitCreationUpdateAndDeleteUseAuthenticatedUser() throws Exception {
+        String response = mockMvc.perform(post("/api/units")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "box"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").exists())
+                .andExpect(jsonPath("$.name").value("box"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long unitId = objectMapper.readTree(response).get("id").asLong();
+
+        assertThat(unitRepository.findAll())
+                .singleElement()
+                .satisfies(unit -> {
+                    assertThat(unit.getUser().getId()).isEqualTo(currentUser.getId());
+                    assertThat(unit.getName()).isEqualTo("box");
+                });
+
+        mockMvc.perform(put("/api/units/{unitId}", unitId)
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "kg"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("kg"));
+
+        mockMvc.perform(delete("/api/units/{unitId}", unitId)
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNoContent());
+
+        assertThat(unitRepository.findById(unitId)).isEmpty();
+    }
+
+    @Test
+    void duplicateUnitForSameUserReturnsConflict() throws Exception {
+        unitRepository.save(unit("un", currentUser));
+
+        mockMvc.perform(post("/api/units")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "UN"
+                                }
+                                """))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void unauthenticatedUnitAccessIsRejected() throws Exception {
+        mockMvc.perform(get("/api/units"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/units")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "un"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void userWithNoExpensesReceivesEmptyList() throws Exception {
         expenseRepository.save(expense("Fuel", "20.00", LocalDate.of(2026, 7, 24), otherUser));
 
@@ -401,6 +544,172 @@ class ExpenseProfitApiIntegrationTests {
         Expense savedExpense = expenseRepository.findAll().getFirst();
         assertThat(savedExpense.getUser().getId()).isEqualTo(currentUser.getId());
         assertThat(savedExpense.getDescription()).isEqualTo("TV");
+    }
+
+    @Test
+    void reviewedInvoiceMetadataSurvivesExpenseCreateAndReload() throws Exception {
+        String reviewMetadata = objectMapper.writeValueAsString(Map.of(
+                "version", 3,
+                "documentReviewState", "CONFIRMED",
+                "lineItemsReviewState", "CONFIRMED",
+                "reviewedInvoice", Map.of(
+                        "merchant", "Continente",
+                        "date", "2026-09-06",
+                        "totals", Map.of(
+                                "invoiceTotal", "86.42",
+                                "reviewedItemsTotal", "6.27",
+                                "difference", "80.15"
+                        ),
+                        "reviewedLineItems", List.of(
+                                mapWithNulls(
+                                        "id", "review-item-1",
+                                        "description", "Leite Mimosa",
+                                        "quantity", "2",
+                                        "unitPrice", "1.89",
+                                        "finalAmount", "3.78",
+                                        "source", "MANUALLY_ENTERED",
+                                        "extractedLineItemId", null,
+                                        "confidence", null
+                                ),
+                                mapWithNulls(
+                                        "id", "review-item-2",
+                                        "description", "Arroz",
+                                        "quantity", "1",
+                                        "unitPrice", "2.49",
+                                        "finalAmount", "2.49",
+                                        "source", "MANUALLY_ENTERED",
+                                        "extractedLineItemId", null,
+                                        "confidence", null
+                                )
+                        )
+                ),
+                "extractionRun", Map.of(
+                        "immutable", true,
+                        "extractedLineItems", List.of()
+                )
+        ));
+        String request = objectMapper.writeValueAsString(Map.of(
+                "amount", "86.42",
+                "date", "2026-09-06",
+                "category", "Groceries",
+                "description", "Continente",
+                "invoiceReviewMetadata", reviewMetadata
+        ));
+
+        String response = mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.invoiceReviewMetadata").value(containsString("\"reviewedLineItems\"")))
+                .andExpect(jsonPath("$.invoiceReviewMetadata").value(containsString("\"MANUALLY_ENTERED\"")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        long expenseId = objectMapper.readTree(response).get("id").asLong();
+
+        mockMvc.perform(get("/api/expenses/{expenseId}", expenseId).header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invoiceReviewMetadata").value(containsString("\"extractedLineItems\":[]")))
+                .andExpect(jsonPath("$.invoiceReviewMetadata").value(containsString("\"extractedLineItemId\":null")))
+                .andExpect(jsonPath("$.invoiceReviewMetadata").value(containsString("\"confidence\":null")));
+    }
+
+    @Test
+    void reviewedInvoiceExpenseCanStoreAndRetrieveOriginalInvoiceAttachment() throws Exception {
+        String reviewMetadata = objectMapper.writeValueAsString(Map.of(
+                "version", 3,
+                "documentReviewState", "CONFIRMED",
+                "lineItemsReviewState", "CONFIRMED",
+                "reviewedInvoice", Map.of(
+                        "reviewedLineItems", List.of(mapWithNulls(
+                                "id", "review-item-1",
+                                "description", "Leite Mimosa",
+                                "source", "MANUALLY_ENTERED",
+                                "extractedLineItemId", null,
+                                "confidence", null
+                        ))
+                ),
+                "extractionRun", Map.of(
+                        "immutable", true,
+                        "extractedLineItems", List.of()
+                )
+        ));
+        String request = objectMapper.writeValueAsString(Map.of(
+                "amount", "3.78",
+                "date", "2026-09-06",
+                "category", "Groceries",
+                "description", "Continente",
+                "invoiceReviewMetadata", reviewMetadata
+        ));
+        String response = mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long expenseId = objectMapper.readTree(response).get("id").asLong();
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "receipt.png",
+                "image/png",
+                "invoice-image".getBytes()
+        );
+
+        mockMvc.perform(multipart("/api/expenses/{expenseId}/invoice-attachment", expenseId)
+                        .file(file)
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasInvoiceAttachment").value(true))
+                .andExpect(jsonPath("$.invoiceAttachmentFilename").value("receipt.png"))
+                .andExpect(jsonPath("$.invoiceAttachmentContentType").value("image/png"));
+
+        mockMvc.perform(get("/api/expenses/{expenseId}", expenseId).header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasInvoiceAttachment").value(true));
+
+        mockMvc.perform(get("/api/expenses/{expenseId}/invoice-attachment", expenseId)
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes("invoice-image".getBytes()));
+    }
+
+    @Test
+    void reviewedInvoiceMetadataAllowsSaveWithoutProducts() throws Exception {
+        String reviewMetadata = objectMapper.writeValueAsString(Map.of(
+                "version", 3,
+                "documentReviewState", "CONFIRMED",
+                "lineItemsReviewState", "UNREVIEWED",
+                "reviewedInvoice", Map.of(
+                        "merchant", "Continente",
+                        "date", "2026-09-06",
+                        "reviewedLineItems", List.of()
+                ),
+                "extractionRun", Map.of(
+                        "immutable", true,
+                        "extractedLineItems", List.of()
+                )
+        ));
+        String request = objectMapper.writeValueAsString(Map.of(
+                "amount", "86.42",
+                "date", "2026-09-06",
+                "category", "Groceries",
+                "description", "Continente",
+                "invoiceReviewMetadata", reviewMetadata
+        ));
+
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.invoiceReviewMetadata").value(containsString("\"lineItemsReviewState\":\"UNREVIEWED\"")))
+                .andExpect(jsonPath("$.invoiceReviewMetadata").value(containsString("\"reviewedLineItems\":[]")));
     }
 
     @Test
@@ -1012,6 +1321,21 @@ class ExpenseProfitApiIntegrationTests {
                 .parentCategory(parentCategory)
                 .user(user)
                 .build();
+    }
+
+    private FinanceUnit unit(String name, User user) {
+        return FinanceUnit.builder()
+                .name(name)
+                .user(user)
+                .build();
+    }
+
+    private Map<String, Object> mapWithNulls(Object... keyValues) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int index = 0; index < keyValues.length; index += 2) {
+            map.put((String) keyValues[index], keyValues[index + 1]);
+        }
+        return map;
     }
 
 }

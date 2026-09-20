@@ -194,7 +194,7 @@ Example login request:
 ```bash
 curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"TestPassword123!"}'
+  -d '{"email":"test@example.com","password":"TestPassword123!"}
 ```
 
 Example authenticated expense request:
@@ -203,7 +203,7 @@ Example authenticated expense request:
 curl -X POST http://localhost:8080/api/expenses \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
-  -d '{"amount":45.90,"date":"2026-07-23","category":"Groceries"}'
+  -d w'{"amount":45.90,"date":"2026-07-23","category":"Groceries"}'
 ```
 
 ## What This Demonstrates

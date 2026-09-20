@@ -6,6 +6,7 @@ import pt.finances.management.invoice.model.EvidenceSource;
 import pt.finances.management.invoice.model.ExtractionMetadata;
 import pt.finances.management.invoice.model.InvoiceExtractionResult;
 import pt.finances.management.invoice.ocr.OcrAttemptEvidence;
+import pt.finances.management.invoice.ocr.RegionPurpose;
 
 import java.util.List;
 import java.util.Map;
@@ -117,6 +118,32 @@ class CrossOcrFieldFusionTest {
         assertThat(bestCandidate(result, "/amounts/grossTotal", "39.01").reasons())
                 .contains("OCR_EVIDENCE_CONFLICT")
                 .doesNotContain("SOURCE_CONFLICT");
+    }
+
+    @Test
+    void targetedRegionConflictPreservesBothCandidatesAndProvenance() {
+        String selectedText = """
+                FATURA RECIBO
+                Data de emissao 26/07/2026
+                TOTAL EUROS 39,01
+                CARTAO BANCARIO 39,01
+                """;
+        String targetedText = "TOTAL EUROS 38,01";
+
+        InvoiceExtractionResult result = parser.parse(input(
+                selectedText,
+                selectedAttempt("ocr-p01-0001", selectedText, 4, "ORIGINAL"),
+                targetedAttempt("roi-p01-0001", targetedText, RegionPurpose.TOTAL_ROW, List.of("row-0003"))
+        ));
+
+        CandidateValue selected = bestCandidate(result, "/amounts/grossTotal", "39.01");
+        CandidateValue targeted = bestCandidate(result, "/amounts/grossTotal", "38.01");
+
+        assertThat(result.amounts().grossTotal()).isEqualByComparingTo("39.01");
+        assertThat(selected.reasons()).contains("OCR_EVIDENCE_CONFLICT");
+        assertThat(targeted.sourceAttemptId()).isEqualTo("roi-p01-0001");
+        assertThat(targeted.evidenceFamilyKey()).contains("region=roi-row-0003-total");
+        assertThat(targeted.conflictingEvidenceFamilyCount()).isEqualTo(1);
     }
 
     @Test
@@ -278,6 +305,36 @@ class CrossOcrFieldFusionTest {
 
     private OcrAttemptEvidence selectedAttempt(String id, String text, int psm, String preprocessing) {
         return attempt(id, text, psm, preprocessing, true);
+    }
+
+    private OcrAttemptEvidence targetedAttempt(String id,
+                                               String text,
+                                               RegionPurpose purpose,
+                                               List<String> regionEvidenceIds) {
+        return new OcrAttemptEvidence(
+                id,
+                1,
+                text,
+                List.of(),
+                List.of(),
+                List.of(),
+                0.88,
+                0.84,
+                false,
+                7,
+                List.of("por"),
+                "HIGH_CONTRAST",
+                true,
+                10,
+                20,
+                120,
+                30,
+                "roi-%s-total".formatted(regionEvidenceIds.getFirst()),
+                purpose,
+                "total",
+                regionEvidenceIds,
+                false
+        );
     }
 
     private OcrAttemptEvidence attempt(String id, String text, int psm, String preprocessing, boolean selected) {

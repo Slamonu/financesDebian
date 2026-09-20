@@ -3,10 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Invoice Products | My Wallet</title>
+    <title th:text="#{invoiceProducts.title}">Invoice Products | My Wallet</title>
     <th:block th:replace="~{fragments/pwa/head :: metadata}"></th:block>
     <link rel="stylesheet" th:href="@{/css/styles.css}">
     <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
     <script th:src="@{/js/invoice-products.js}" defer></script>
 </head>
 <body>
@@ -16,275 +17,91 @@
     <article class="main">
         <header class="page-heading span-3">
             <div>
-                <p class="eyebrow">Invoice testing</p>
-                <h1>Product listings</h1>
+                <p class="eyebrow" th:text="#{invoiceProducts.eyebrow}">Purchases</p>
+                <h1 th:text="#{invoiceProducts.heading}">Invoice products</h1>
             </div>
         </header>
 
         <section class="panel span-1">
-            <form id="invoiceProductForm">
+            <form id="invoiceProductsForm">
                 <div class="form-header">
-                    <h2>Choose invoice file</h2>
+                    <h2 th:text="#{invoiceProducts.documentSection}">Document</h2>
                 </div>
 
-                <label for="invoiceImage">PDF or image</label>
-                <input id="invoiceImage" name="image" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" required>
+                <label for="invoiceProductFile" th:text="#{invoiceProducts.fileLabel}">PDF or image</label>
+                <input id="invoiceProductFile" name="file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" required>
 
-                <button type="submit">Extract document</button>
+                <div class="invoice-preview" id="invoiceProductPreview" hidden></div>
             </form>
-            <p class="status-text" id="invoiceProductStatus"></p>
-            <div class="invoice-preview" id="invoicePreview" hidden></div>
-        </section>
-
-        <section class="panel span-2 invoice-review" id="invoiceReviewPanel" hidden>
-            <div class="form-header">
-                <div>
-                    <h2>Review</h2>
-                    <p id="reviewState">No extraction loaded</p>
-                </div>
-            </div>
-
-            <div class="review-fields">
-                <label>Merchant
-                    <input class="review-input" id="reviewMerchant" type="text">
-                </label>
-                <label>Document type
-                    <input class="review-input" id="reviewDocumentType" type="text">
-                </label>
-                <label>Document number
-                    <input class="review-input" id="reviewDocumentNumber" type="text">
-                </label>
-                <label>Issue date
-                    <input class="review-input" id="reviewIssueDate" type="date">
-                </label>
-                <label>Currency
-                    <input class="review-input" id="reviewCurrency" type="text">
-                </label>
-                <label>Gross total
-                    <input class="review-input money-review-input" id="reviewGrossTotal" type="number" step="0.01">
-                </label>
-                <label>Amount paid
-                    <input class="review-input money-review-input" id="reviewAmountPaid" type="number" step="0.01">
-                </label>
-                <label>Tax total
-                    <input class="review-input money-review-input" id="reviewTaxTotal" type="number" step="0.01">
-                </label>
-                <label>Net total
-                    <input class="review-input money-review-input" id="reviewNetTotal" type="number" step="0.01">
-                </label>
-                <label>Discount total
-                    <input class="review-input money-review-input" id="reviewDiscountTotal" type="number" step="0.01">
-                </label>
-                <label>Fee total
-                    <input class="review-input money-review-input" id="reviewFeeTotal" type="number" step="0.01">
-                </label>
-                <label>Balance due
-                    <input class="review-input money-review-input" id="reviewBalanceDue" type="number" step="0.01">
-                </label>
-            </div>
-
-            <div class="confidence-list" id="confidenceSummary"></div>
-            <div class="reconciliation-box" id="reconciliationSummary"></div>
-            <div class="validation-section" id="validationPanel" hidden>
-                <div class="section-heading">
-                    <h3>Validation</h3>
-                    <p id="validationStatus"></p>
-                </div>
-                <div class="table-scroll">
-                    <table>
-                        <thead>
-                        <tr>
-                            <th>Check</th>
-                            <th>Status</th>
-                            <th>Expected</th>
-                            <th>Actual</th>
-                            <th>Difference</th>
-                            <th>Reasons</th>
-                        </tr>
-                        </thead>
-                        <tbody id="validationChecksBody"></tbody>
-                    </table>
-                </div>
-            </div>
         </section>
 
         <section class="panel span-2">
-            <div class="form-header">
-                <h2>JSON result</h2>
-                <button class="secondary-action compact-action" id="copyInvoiceJson" type="button" disabled>Copy</button>
-            </div>
-            <pre class="json-output" id="invoiceProductOutput">{}</pre>
+            <form id="invoiceProductRowsForm">
+                <div class="form-header">
+                    <div>
+                        <h2 th:text="#{invoiceProducts.productsSection}">Products</h2>
+                        <p th:text="#{invoiceProducts.productsDescription}">Add the products you want associated with this document.</p>
+                    </div>
+                    <button class="secondary-action compact-action" id="addInvoiceProductRow" type="button" th:text="#{invoiceProducts.addProduct}">Add product</button>
+                </div>
+
+                <div class="invoice-product-row-list" id="invoiceProductRows"></div>
+
+                <div class="button-row">
+                    <button type="submit" th:text="#{invoiceProducts.save}">Save invoice products</button>
+                </div>
+            </form>
+            <p class="status-text" id="invoiceProductsStatus"></p>
         </section>
 
-        <section class="panel span-3" id="invoiceWarningsPanel" hidden>
-            <div class="form-header">
-                <h2>Warnings</h2>
-            </div>
-            <div class="warning-list" id="invoiceWarnings"></div>
-        </section>
-
-        <section class="panel span-3" id="fiscalPanel" hidden>
-            <div class="form-header">
-                <h2>Fiscal evidence</h2>
-            </div>
-            <div class="key-value-grid" id="fiscalSummary"></div>
-        </section>
-
-        <section class="panel span-3" id="lineItemsPanel" hidden>
-            <div class="form-header">
-                <h2>Line items</h2>
+        <section class="panel span-3">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{invoiceProducts.savedDocuments}">Saved documents</h2>
+                    <p id="invoiceProductsListSummary" th:text="#{invoiceProducts.noDocuments}">No invoice product documents stored yet.</p>
+                </div>
             </div>
             <div class="table-scroll">
                 <table>
                     <thead>
                     <tr>
-                        <th>Type</th>
-                        <th>Name</th>
-                        <th>Qty</th>
-                        <th>Unit</th>
-                        <th>Unit price</th>
-                        <th>Total</th>
-                        <th>Tax</th>
-                        <th>Confidence</th>
-                        <th>Evidence</th>
-                        <th class="actions-column">Actions</th>
+                        <th th:text="#{invoiceProducts.document}">Document</th>
+                        <th th:text="#{invoiceProducts.uploaded}">Uploaded</th>
+                        <th th:text="#{invoiceProducts.size}">Size</th>
+                        <th th:text="#{invoiceProducts.products}">Products</th>
+                        <th class="actions-column" th:text="#{invoiceProducts.actions}">Actions</th>
                     </tr>
                     </thead>
-                    <tbody id="lineItemsBody"></tbody>
+                    <tbody id="invoiceProductsTableBody"></tbody>
                 </table>
             </div>
         </section>
 
-        <section class="panel span-3" id="taxPaymentsPanel" hidden>
-            <div class="financial-grid">
+        <section class="panel span-3 invoice-product-detail-panel" id="invoiceProductDetailPanel" hidden>
+            <div class="table-header">
                 <div>
-                    <div class="form-header">
-                        <h2>Tax breakdown</h2>
-                    </div>
-                    <div class="table-scroll">
-                        <table>
-                            <thead>
-                            <tr>
-                                <th>Jurisdiction</th>
-                                <th>Type</th>
-                                <th>Rate</th>
-                                <th>Base</th>
-                                <th>Tax</th>
-                                <th>Confidence</th>
-                                <th>Evidence</th>
-                            </tr>
-                            </thead>
-                            <tbody id="taxBreakdownBody"></tbody>
-                        </table>
-                    </div>
-                </div>
-                <div>
-                    <div class="form-header">
-                        <h2>Adjustments</h2>
-                    </div>
-                    <div class="table-scroll">
-                        <table>
-                            <thead>
-                            <tr>
-                                <th>Type</th>
-                                <th>Description</th>
-                                <th>Amount</th>
-                                <th>Confidence</th>
-                                <th>Evidence</th>
-                            </tr>
-                            </thead>
-                            <tbody id="adjustmentsBody"></tbody>
-                        </table>
-                    </div>
-                </div>
-                <div>
-                    <div class="form-header">
-                        <h2>Payments</h2>
-                    </div>
-                    <div class="table-scroll">
-                        <table>
-                            <thead>
-                            <tr>
-                                <th>Type</th>
-                                <th>Status</th>
-                                <th>Amount</th>
-                                <th>Confidence</th>
-                                <th>Reference</th>
-                                <th>Evidence</th>
-                            </tr>
-                            </thead>
-                            <tbody id="paymentsBody"></tbody>
-                        </table>
-                    </div>
-                </div>
-                <div>
-                    <div class="form-header">
-                        <h2>Payment instructions</h2>
-                    </div>
-                    <div class="table-scroll">
-                        <table>
-                            <thead>
-                            <tr>
-                                <th>Type</th>
-                                <th>Entity</th>
-                                <th>Reference</th>
-                                <th>Amount</th>
-                                <th>Status</th>
-                                <th>Confidence</th>
-                            </tr>
-                            </thead>
-                            <tbody id="paymentInstructionsBody"></tbody>
-                        </table>
-                    </div>
+                    <h2 id="invoiceProductDetailTitle" th:text="#{invoiceProducts.selectedInvoice}">Selected invoice</h2>
+                    <p id="invoiceProductDetailSummary"></p>
                 </div>
             </div>
-        </section>
-
-        <section class="panel span-3" id="unclassifiedRowsPanel" hidden>
-            <div class="form-header">
-                <h2>Unclassified rows</h2>
-            </div>
-            <div class="row-review-list" id="unclassifiedRows"></div>
-        </section>
-
-        <section class="panel span-3" id="debugPanel" hidden>
-            <details>
-                <summary>Debug</summary>
-                <div class="debug-grid">
-                    <div>
-                        <h3>Raw text</h3>
-                        <pre class="debug-output" id="rawTextDebug"></pre>
-                    </div>
-                    <div>
-                        <h3>Normalized text</h3>
-                        <pre class="debug-output" id="normalizedTextDebug"></pre>
-                    </div>
-                    <div>
-                        <h3>QR data</h3>
-                        <pre class="debug-output" id="qrDebug"></pre>
-                    </div>
-                    <div>
-                        <h3>Rows</h3>
-                        <pre class="debug-output" id="rowsDebug"></pre>
-                    </div>
-                    <div>
-                        <h3>Row roles</h3>
-                        <pre class="debug-output" id="rowClassificationsDebug"></pre>
-                    </div>
-                    <div>
-                        <h3>Field evidence</h3>
-                        <pre class="debug-output" id="fieldEvidenceDebug"></pre>
-                    </div>
-                    <div>
-                        <h3>Candidates</h3>
-                        <pre class="debug-output" id="candidatesDebug"></pre>
-                    </div>
-                    <div>
-                        <h3>OCR attempts</h3>
-                        <pre class="debug-output" id="ocrAttemptsDebug"></pre>
-                    </div>
+            <div class="invoice-product-detail-grid">
+                <div class="invoice-document-preview" id="invoiceProductSavedPreview"></div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th th:text="#{invoiceProducts.productName}">Product</th>
+                            <th th:text="#{invoiceProducts.quantity}">Quantity</th>
+                            <th th:text="#{invoiceProducts.unit}">Unit</th>
+                            <th th:text="#{invoiceProducts.unitPrice}">Unit price</th>
+                            <th th:text="#{invoiceProducts.totalPrice}">Total price</th>
+                            <th th:text="#{invoiceProducts.notes}">Notes</th>
+                        </tr>
+                        </thead>
+                        <tbody id="invoiceProductDetailRows"></tbody>
+                    </table>
                 </div>
-            </details>
+            </div>
         </section>
     </article>
 </div>

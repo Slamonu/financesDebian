@@ -1,17 +1,23 @@
 package pt.finances.management.service;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
 import pt.finances.management.dto.CreateExpenseRequestDTO;
 import pt.finances.management.dto.ExpenseResponseDTO;
+import pt.finances.management.dto.InvoiceAttachmentDTO;
 import pt.finances.management.entity.Expense;
+import pt.finances.management.entity.ExpenseInvoiceAttachment;
 import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.ExpenseMapper;
+import pt.finances.management.repository.ExpenseInvoiceAttachmentRepository;
 import pt.finances.management.repository.ExpenseRepository;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -27,10 +33,12 @@ class ExpenseServiceTest {
 
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
     private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
+    private final ExpenseInvoiceAttachmentRepository attachmentRepository = mock(ExpenseInvoiceAttachmentRepository.class);
     private final CategoryService categoryService = mock(CategoryService.class);
     private final ExpenseService expenseService = new ExpenseService(
             currentUserService,
             expenseRepository,
+            attachmentRepository,
             new ExpenseMapper(),
             categoryService
     );
@@ -74,6 +82,137 @@ class ExpenseServiceTest {
                         && expense.getDescription().equals("Weekly shop")
                         && expense.getFinanceCategory().getName().equals("Groceries")
         ));
+    }
+
+    @Test
+    void createExpensePersistsReviewedInvoiceMetadataWithManualLineItems() {
+        User user = user();
+        String metadata = """
+                {
+                  "reviewedInvoice": {
+                    "lineItemsReviewState": "CONFIRMED",
+                    "reviewedLineItems": [
+                      {
+                        "id": "review-item-1",
+                        "description": "Leite Mimosa",
+                        "quantity": "2",
+                        "unitPrice": "1.89",
+                        "finalAmount": "3.78",
+                        "source": "MANUALLY_ENTERED",
+                        "extractedLineItemId": null,
+                        "confidence": null
+                      }
+                    ]
+                  },
+                  "extractionRun": {
+                    "immutable": true,
+                    "extractedLineItems": []
+                  }
+                }
+                """;
+        CreateExpenseRequestDTO request = request();
+        request.setInvoiceReviewMetadata("  " + metadata + "  ");
+
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
+                .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExpenseResponseDTO response = expenseService.createExpenseForCurrentUser(request);
+
+        assertThat(response.invoiceReviewMetadata())
+                .contains("\"reviewedLineItems\"", "\"MANUALLY_ENTERED\"", "\"extractedLineItemId\": null")
+                .doesNotStartWith(" ");
+        verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense ->
+                expense.getInvoiceReviewMetadata().contains("\"extractedLineItems\": []")
+                        && expense.getInvoiceReviewMetadata().contains("\"confidence\": null")
+        ));
+    }
+
+    @Test
+    void updateExpenseAllowsReviewedInvoiceWithZeroLineItems() {
+        User user = user();
+        Expense expense = expense(user);
+        FinanceCategory category = category(user, "Groceries", CategoryType.EXPENSE);
+        CreateExpenseRequestDTO request = request();
+        request.setInvoiceReviewMetadata("""
+                {
+                  "documentReviewState": "CONFIRMED",
+                  "lineItemsReviewState": "UNREVIEWED",
+                  "reviewedInvoice": {
+                    "reviewedLineItems": []
+                  },
+                  "extractionRun": {
+                    "immutable": true,
+                    "extractedLineItems": []
+                  }
+                }
+                """);
+
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
+                .thenReturn(category);
+
+        ExpenseResponseDTO response = expenseService.updateExpenseForCurrentUser(10L, request);
+
+        assertThat(response.invoiceReviewMetadata())
+                .contains("\"lineItemsReviewState\": \"UNREVIEWED\"", "\"reviewedLineItems\": []");
+        assertThat(expense.getInvoiceReviewMetadata())
+                .contains("\"extractedLineItems\": []");
+    }
+
+    @Test
+    void saveInvoiceAttachmentForCurrentUserStoresFileAgainstOwnedExpense() {
+        User user = user();
+        Expense expense = expense(user);
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "receipt.png",
+                "image/png",
+                "image-bytes".getBytes(StandardCharsets.UTF_8)
+        );
+
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
+        when(attachmentRepository.findByExpenseIdAndExpenseUserId(10L, user.getId())).thenReturn(Optional.empty());
+        when(attachmentRepository.save(any(ExpenseInvoiceAttachment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExpenseResponseDTO response = expenseService.saveInvoiceAttachmentForCurrentUser(10L, file);
+
+        assertThat(response.hasInvoiceAttachment()).isTrue();
+        assertThat(response.invoiceAttachmentFilename()).isEqualTo("receipt.png");
+        assertThat(response.invoiceAttachmentContentType()).isEqualTo("image/png");
+        verify(attachmentRepository).save(org.mockito.ArgumentMatchers.argThat(attachment ->
+                attachment.getExpense() == expense
+                        && attachment.getOriginalFilename().equals("receipt.png")
+                        && attachment.getContentType().equals("image/png")
+                        && attachment.getSizeBytes() == file.getSize()
+                        && new String(attachment.getData(), StandardCharsets.UTF_8).equals("image-bytes")
+        ));
+    }
+
+    @Test
+    void getInvoiceAttachmentForCurrentUserReturnsStoredFile() {
+        User user = user();
+        Expense expense = expense(user);
+        ExpenseInvoiceAttachment attachment = ExpenseInvoiceAttachment.builder()
+                .expense(expense)
+                .originalFilename("receipt.pdf")
+                .contentType("application/pdf")
+                .sizeBytes(4L)
+                .uploadedAt(Instant.now())
+                .data("test".getBytes(StandardCharsets.UTF_8))
+                .build();
+
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(attachmentRepository.findByExpenseIdAndExpenseUserId(10L, user.getId())).thenReturn(Optional.of(attachment));
+
+        InvoiceAttachmentDTO response = expenseService.getInvoiceAttachmentForCurrentUser(10L);
+
+        assertThat(response.filename()).isEqualTo("receipt.pdf");
+        assertThat(response.contentType()).isEqualTo("application/pdf");
+        assertThat(response.data()).asString(StandardCharsets.UTF_8).isEqualTo("test");
     }
 
     @Test

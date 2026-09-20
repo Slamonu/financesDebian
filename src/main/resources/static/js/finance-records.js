@@ -207,6 +207,12 @@
     }
 
     function handleRecordAction(event) {
+        const attachmentButton = event.target.closest("[data-invoice-attachment]");
+        if (attachmentButton) {
+            openInvoiceAttachment(attachmentButton);
+            return;
+        }
+
         const editButton = event.target.closest("[data-record-edit]");
         if (editButton) {
             beginEditRecord(editButton);
@@ -348,6 +354,33 @@
         }
     }
 
+    async function openInvoiceAttachment(button) {
+        const expenseId = button.dataset.invoiceAttachment;
+        if (!expenseId) {
+            return;
+        }
+        try {
+            const response = await fetch(`/api/expenses/${encodeURIComponent(expenseId)}/invoice-attachment`, {
+                headers: {
+                    "Authorization": `Bearer ${window.financeAuth.getToken()}`
+                }
+            });
+            if (response.status === 401) {
+                window.financeAuth.handleUnauthorized();
+                throw new Error(t("authenticationExpired", "Authentication expired"));
+            }
+            if (!response.ok) {
+                throw new Error(`${t("requestFailed", "Request failed")} ${response.status}`);
+            }
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            window.open(url, "_blank", "noopener");
+            window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        } catch (error) {
+            setStatus(error.message, "error");
+        }
+    }
+
     function applyFilters(event) {
         event.preventDefault();
         resetTablePages();
@@ -411,6 +444,7 @@
         const dateTo = String(formData.get("dateTo") || "").trim();
         const amountMin = numberOrNull(formData.get("amountMin"));
         const amountMax = numberOrNull(formData.get("amountMax"));
+        const searchQuery = String(formData.get("searchQuery") || "").trim().toLowerCase();
 
         return records.filter(record => {
             const amount = Number(record.amount);
@@ -418,8 +452,63 @@
                 && (!dateFrom || record.date > dateFrom)
                 && (!dateTo || record.date < dateTo)
                 && (amountMin === null || amount > amountMin)
-                && (amountMax === null || amount < amountMax);
+                && (amountMax === null || amount < amountMax)
+                && matchesSearchQuery(record, searchQuery);
         });
+    }
+
+    function matchesSearchQuery(record, query) {
+        if (!query) {
+            return true;
+        }
+        return searchableRecordText(record).includes(query);
+    }
+
+    function searchableRecordText(record) {
+        return [
+            record.date,
+            record.category,
+            record.categoryPath,
+            record.description,
+            record.amount,
+            record.invoiceAttachmentFilename,
+            reviewedInvoiceSearchText(record.invoiceReviewMetadata)
+        ]
+            .filter(value => value !== null && value !== undefined)
+            .join(" ")
+            .toLowerCase();
+    }
+
+    function reviewedInvoiceSearchText(metadata) {
+        if (!metadata) {
+            return "";
+        }
+        try {
+            const parsed = JSON.parse(metadata);
+            const reviewedItems = (((parsed || {}).reviewedInvoice || {}).reviewedLineItems || [])
+                .flatMap(item => [
+                    item.description,
+                    item.unit,
+                    item.category,
+                    item.source,
+                    item.finalAmount,
+                    item.values && item.values.description,
+                    item.values && item.values.category,
+                    item.values && item.values.finalPrice
+                ]);
+            return [
+                parsed.documentReviewState,
+                parsed.lineItemsReviewState,
+                parsed.reviewedInvoice && parsed.reviewedInvoice.merchant,
+                parsed.reviewedInvoice && parsed.reviewedInvoice.category,
+                parsed.uploadedDocument && parsed.uploadedDocument.name,
+                ...reviewedItems
+            ]
+                .filter(value => value !== null && value !== undefined)
+                .join(" ");
+        } catch (error) {
+            return metadata;
+        }
     }
 
     function matchesCategoryFilter(record, categoryId, subcategoryId) {
@@ -454,11 +543,23 @@
             <tr data-record-id="${escapeHtml(record.id)}" data-record-type="${escapeHtml(recordType)}">
                 <td>${escapeHtml(record.date)}</td>
                 <td>${escapeHtml(categoryLabel(record))}</td>
-                <td>${escapeHtml(record.description || "")}</td>
+                <td>${renderDescriptionCell(record)}</td>
                 <td class="${amountClass}">${formatMoney(record.amount)}</td>
                 ${hasActions ? renderRecordActions(record, recordType) : ""}
             </tr>
         `).join("");
+    }
+
+    function renderDescriptionCell(record) {
+        const attachmentLink = record.hasInvoiceAttachment
+            ? `<button class="record-attachment-link" type="button" data-invoice-attachment="${escapeHtml(record.id)}">${escapeHtml(record.invoiceAttachmentFilename || "Invoice")}</button>`
+            : "";
+        return `
+            <div class="record-description-cell">
+                <span>${escapeHtml(record.description || "")}</span>
+                ${attachmentLink}
+            </div>
+        `;
     }
 
     function renderRecordActions(record, recordType) {

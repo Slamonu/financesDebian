@@ -1,93 +1,47 @@
 (function () {
-    const form = document.getElementById("invoiceProductForm");
-    const fileInput = document.getElementById("invoiceImage");
-    const statusText = document.getElementById("invoiceProductStatus");
-    const output = document.getElementById("invoiceProductOutput");
-    const copyButton = document.getElementById("copyInvoiceJson");
-    const preview = document.getElementById("invoicePreview");
-    const reviewPanel = document.getElementById("invoiceReviewPanel");
-    const warningsPanel = document.getElementById("invoiceWarningsPanel");
-    const fiscalPanel = document.getElementById("fiscalPanel");
-    const lineItemsPanel = document.getElementById("lineItemsPanel");
-    const taxPaymentsPanel = document.getElementById("taxPaymentsPanel");
-    const unclassifiedRowsPanel = document.getElementById("unclassifiedRowsPanel");
-    const debugPanel = document.getElementById("debugPanel");
+    const i18n = window.financeI18n || {locale: "en", messages: {}};
+    const messages = i18n.messages || {};
+    const form = document.getElementById("invoiceProductsForm");
+    const rowsForm = document.getElementById("invoiceProductRowsForm");
+    const fileInput = document.getElementById("invoiceProductFile");
+    const preview = document.getElementById("invoiceProductPreview");
+    const rows = document.getElementById("invoiceProductRows");
+    const addRowButton = document.getElementById("addInvoiceProductRow");
+    const statusText = document.getElementById("invoiceProductsStatus");
+    const tableBody = document.getElementById("invoiceProductsTableBody");
+    const listSummary = document.getElementById("invoiceProductsListSummary");
+    const detailPanel = document.getElementById("invoiceProductDetailPanel");
+    const detailTitle = document.getElementById("invoiceProductDetailTitle");
+    const detailSummary = document.getElementById("invoiceProductDetailSummary");
+    const savedPreview = document.getElementById("invoiceProductSavedPreview");
+    const detailRows = document.getElementById("invoiceProductDetailRows");
     let previewUrl = null;
-    let latestResult = null;
+    let savedPreviewUrl = null;
+    let availableUnits = [];
 
-    if (!form) {
+    if (!form || !rowsForm) {
         return;
     }
 
-    if (fileInput) {
-        fileInput.addEventListener("change", () => renderPreview(fileInput.files && fileInput.files[0]));
-    }
+    fileInput.addEventListener("change", () => renderPreview(fileInput.files && fileInput.files[0]));
+    addRowButton.addEventListener("click", () => addProductRow());
+    rowsForm.addEventListener("submit", saveInvoiceProducts);
+    initialize();
 
-    form.addEventListener("submit", async event => {
-        event.preventDefault();
-
-        const token = window.financeAuth && window.financeAuth.getToken();
-        if (!token) {
-            setStatus("Authentication is required.", "error");
+    async function initialize() {
+        setProductEditingEnabled(false);
+        try {
+            await loadUnits();
+            addProductRow();
+            setProductEditingEnabled(true);
+        } catch (error) {
+            setStatus(error.message || t("invoiceProductsUnitsLoadFailed", "Could not load units."), "error");
             return;
         }
-
-        const formData = new FormData(form);
-        setStatus("Extracting document...", "success");
-        setOutput("{}");
-        clearReview();
-
-        try {
-            const response = await fetch("/api/invoices/product-listing", {
-                method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${token}`
-                },
-                body: formData
-            });
-            const contentType = response.headers.get("content-type") || "";
-            const body = contentType.includes("application/json") ? await response.json() : await response.text();
-
-            if (response.status === 401 && window.financeAuth) {
-                window.financeAuth.handleUnauthorized();
-                throw new Error("Authentication expired");
-            }
-
-            if (!response.ok) {
-                throw new Error(body && body.message ? body.message : `Request failed ${response.status}`);
-            }
-
-            latestResult = body;
-            setOutput(JSON.stringify(body, null, 2));
-            renderReview(body);
-            setStatus(statusForResult(body), body.review && body.review.required ? "error" : "success");
-        } catch (error) {
-            setStatus(error.message, "error");
-            setOutput("{}");
-            clearReview();
-        }
-    });
-
-    if (copyButton) {
-        copyButton.addEventListener("click", async () => {
-            const json = output.textContent.trim();
-            if (!json || json === "{}") {
-                return;
-            }
-
-            try {
-                await copyText(json);
-                showCopiedState();
-            } catch (error) {
-                setStatus("Could not copy JSON.", "error");
-            }
-        });
+        await loadDocuments();
     }
 
     function renderPreview(file) {
-        if (!preview) {
-            return;
-        }
         if (previewUrl) {
             URL.revokeObjectURL(previewUrl);
             previewUrl = null;
@@ -98,9 +52,11 @@
             return;
         }
         previewUrl = URL.createObjectURL(file);
+        preview.appendChild(previewHeader(file.name || t("invoiceProductsPreview", "Preview"), previewUrl));
         if (file.type === "application/pdf") {
             const frame = document.createElement("iframe");
-            frame.title = "Uploaded PDF";
+            frame.className = "invoice-pdf-preview-frame";
+            frame.title = file.name || t("invoiceProductsPdf", "PDF document");
             frame.src = previewUrl;
             preview.appendChild(frame);
         } else {
@@ -112,527 +68,520 @@
         preview.hidden = false;
     }
 
-    function renderReview(result) {
-        if (!result) {
-            clearReview();
+    function addProductRow(product) {
+        if (!availableUnits.length) {
+            setStatus(t("invoiceProductsUnitsRequired", "Create at least one unit in Categories before saving invoice products."), "error");
             return;
         }
-
-        show(reviewPanel, true);
-        setText("reviewState", `${valueAt(result, "review.state") || "EXTRACTED"} · overall ${formatConfidence(valueAt(result, "confidence.overall.confidence"))}`);
-        setText("reviewState", `${valueAt(result, "review.state") || "EXTRACTED"} - overall ${formatConfidence(valueAt(result, "confidence.overall.confidence"))}`);
-        setInput("reviewMerchant", valueAt(result, "merchant.name"));
-        setInput("reviewDocumentType", valueAt(result, "document.type"));
-        setInput("reviewDocumentNumber", valueAt(result, "document.number"));
-        setInput("reviewIssueDate", valueAt(result, "document.issueDate"));
-        setInput("reviewCurrency", valueAt(result, "document.currency"));
-        setInput("reviewGrossTotal", valueAt(result, "amounts.grossTotal"));
-        setInput("reviewAmountPaid", valueAt(result, "amounts.amountPaid"));
-        setInput("reviewTaxTotal", valueAt(result, "amounts.taxTotal"));
-        setInput("reviewNetTotal", valueAt(result, "amounts.netTotal"));
-        setInput("reviewDiscountTotal", valueAt(result, "amounts.discountTotal"));
-        setInput("reviewFeeTotal", valueAt(result, "amounts.feeTotal"));
-        setInput("reviewBalanceDue", valueAt(result, "amounts.balanceDue"));
-
-        renderConfidence(result.confidence || {});
-        renderValidation(result.validation || null);
-        renderWarnings(result.warnings || []);
-        renderFiscal(result.fiscal || {});
-        renderLineItems(result.lineItems || []);
-        renderTaxBreakdown(result.taxes || []);
-        renderAdjustments(result.adjustments || []);
-        renderPayments(result.payments || []);
-        renderPaymentInstructions(result.paymentInstructions || []);
-        renderUnclassifiedRows(result.unclassifiedRows || []);
-        renderDebug(result);
-        updateReconciliation();
-
-        document.querySelectorAll(".review-input, .line-total-input").forEach(input => {
-            input.oninput = updateReconciliation;
-        });
-    }
-
-    function clearReview() {
-        latestResult = null;
-        [reviewPanel, warningsPanel, fiscalPanel, lineItemsPanel, taxPaymentsPanel, unclassifiedRowsPanel, debugPanel].forEach(panel => show(panel, false));
-    }
-
-    function renderConfidence(confidence) {
-        const container = document.getElementById("confidenceSummary");
-        if (!container) {
-            return;
-        }
-        container.replaceChildren();
-        ["criticalFields", "amounts", "lineItems", "payment", "classification", "overall"].forEach(key => {
-            const score = confidence[key] && typeof confidence[key].confidence === "number" ? confidence[key].confidence : null;
-            const reasons = confidence[key] && Array.isArray(confidence[key].reasons) ? confidence[key].reasons : [];
-            const item = document.createElement("div");
-            item.className = "confidence-item";
-            item.innerHTML = `
-                <span>${escapeHtml(labelFor(key))}</span>
-                <strong>${escapeHtml(formatConfidence(score))}</strong>
-                <div class="confidence-meter"><span style="width: ${score === null ? 0 : Math.round(score * 100)}%"></span></div>
-                <small>${escapeHtml(reasons.slice(0, 3).join(", "))}</small>
-            `;
-            container.appendChild(item);
-        });
-    }
-
-    function renderValidation(validation) {
-        const panel = document.getElementById("validationPanel");
-        const status = document.getElementById("validationStatus");
-        const body = document.getElementById("validationChecksBody");
-        if (!panel || !status || !body) {
-            return;
-        }
-        const checks = validation && Array.isArray(validation.checks) ? validation.checks : [];
-        show(panel, Boolean(validation));
-        setText("validationStatus", validation ? `Arithmetic ${validation.arithmeticStatus || "UNKNOWN"}` : "");
-        body.replaceChildren();
-        if (!checks.length) {
-            appendEmptyRow(body, 6, "No validation checks");
-            return;
-        }
-        checks.forEach(check => {
-            const row = document.createElement("tr");
-            row.innerHTML = `
-                <td>${escapeHtml(check.code || "")}</td>
-                <td><span class="status-pill ${escapeHtml(statusClass(check.status))}">${escapeHtml(check.status || "")}</span></td>
-                <td>${escapeHtml(formatMoneyValue(check.expected))}</td>
-                <td>${escapeHtml(formatMoneyValue(check.actual))}</td>
-                <td>${escapeHtml(formatMoneyValue(check.difference))}</td>
-                <td>${escapeHtml((check.reasons || []).join(", "))}</td>
-            `;
-            body.appendChild(row);
-        });
-    }
-
-    function renderWarnings(warnings) {
-        show(warningsPanel, warnings.length > 0);
-        const container = document.getElementById("invoiceWarnings");
-        if (!container) {
-            return;
-        }
-        container.replaceChildren();
-        warnings.forEach(warning => {
-            const item = document.createElement("article");
-            item.className = `warning-item severity-${String(warning.severity || "INFO").toLowerCase()}`;
-            item.innerHTML = `
-                <strong>${escapeHtml(warning.code || "WARNING")}</strong>
-                <span>${escapeHtml(warning.severity || "INFO")}</span>
-                <p>${escapeHtml(warning.message || "")}</p>
-                <small>${escapeHtml(warning.reviewAction || "")}</small>
-            `;
-            container.appendChild(item);
-        });
-    }
-
-    function renderFiscal(fiscal) {
-        const container = document.getElementById("fiscalSummary");
-        if (!container) {
-            return;
-        }
-        const pairs = [
-            ["Issuer NIF", fiscal.issuerNif],
-            ["Customer NIF", fiscal.customerNif],
-            ["ATCUD", fiscal.atcud],
-            ["Software certificate", fiscal.softwareCertificateNumber],
-            ["QR status", fiscal.qrDecodeStatus],
-            ["Confidence", formatConfidence(fiscal.confidence)],
-            ["Evidence", formatList(fiscal.evidenceIds)]
-        ];
-        const hasFiscalValue = pairs.some(([, value]) => value !== null && value !== undefined && value !== "" && value !== "-");
-        show(fiscalPanel, hasFiscalValue);
-        container.replaceChildren();
-        pairs.forEach(([label, value]) => {
-            const item = document.createElement("div");
-            item.className = "key-value-item";
-            item.innerHTML = `
-                <span>${escapeHtml(label)}</span>
-                <strong>${escapeHtml(value == null || value === "" ? "-" : value)}</strong>
-            `;
-            container.appendChild(item);
-        });
-    }
-
-    function renderLineItems(items) {
-        show(lineItemsPanel, true);
-        const body = document.getElementById("lineItemsBody");
-        if (!body) {
-            return;
-        }
-        body.replaceChildren();
-        if (!items.length) {
-            appendEmptyRow(body, 10, "No reliable line items");
-            return;
-        }
-        items.forEach((item, index) => {
-            const row = document.createElement("tr");
-            row.dataset.itemRow = "true";
-            row.innerHTML = `
-                <td>${escapeHtml(item.type || "")}</td>
-                <td><input class="inline-input" value="${escapeHtml(item.name || "")}"></td>
-                <td><input class="inline-input" type="number" step="0.001" value="${escapeHtml(item.quantity ?? "")}"></td>
-                <td><input class="inline-input" value="${escapeHtml(item.unit || "")}"></td>
-                <td><input class="inline-input" type="number" step="0.0001" value="${escapeHtml(item.unitPrice ?? "")}"></td>
-                <td><input class="inline-input line-total-input" type="number" step="0.01" value="${escapeHtml(item.printedLineTotal ?? item.grossAmount ?? "")}"></td>
-                <td>${escapeHtml(item.taxRate ?? "")}</td>
-                <td>${escapeHtml(formatConfidence(item.confidence))}</td>
-                <td><small>${escapeHtml(formatList(item.evidenceIds))}</small></td>
-                <td class="actions-column"><div class="table-action-row">
-                    <button class="secondary-action compact-action" type="button" data-remove-item="${index}">Not a product</button>
-                </div></td>
-            `;
-            body.appendChild(row);
-        });
-        body.querySelectorAll("[data-remove-item]").forEach(button => {
-            button.addEventListener("click", event => {
-                event.currentTarget.closest("tr").remove();
-                updateReconciliation();
-            });
-        });
-    }
-
-    function renderTaxBreakdown(taxes) {
-        show(taxPaymentsPanel, true);
-        const body = document.getElementById("taxBreakdownBody");
-        if (!body) {
-            return;
-        }
-        body.replaceChildren();
-        if (!taxes.length) {
-            appendEmptyRow(body, 7, "No tax rows");
-            return;
-        }
-        taxes.forEach(tax => {
-            const row = document.createElement("tr");
-            row.innerHTML = `
-                <td>${escapeHtml(tax.jurisdiction ?? "")}</td>
-                <td>${escapeHtml(tax.rateType ?? "")}</td>
-                <td>${escapeHtml(tax.rate ?? "")}</td>
-                <td>${escapeHtml(tax.taxableBase ?? "")}</td>
-                <td>${escapeHtml(tax.taxAmount ?? "")}</td>
-                <td>${escapeHtml(formatConfidence(tax.confidence))}</td>
-                <td><small>${escapeHtml(formatList(tax.evidenceIds))}</small></td>
-            `;
-            body.appendChild(row);
-        });
-    }
-
-    function renderAdjustments(adjustments) {
-        const body = document.getElementById("adjustmentsBody");
-        if (!body) {
-            return;
-        }
-        body.replaceChildren();
-        if (!adjustments.length) {
-            appendEmptyRow(body, 5, "No adjustments");
-            return;
-        }
-        adjustments.forEach(adjustment => {
-            const row = document.createElement("tr");
-            row.innerHTML = `
-                <td>${escapeHtml(adjustment.type || "")}</td>
-                <td>${escapeHtml(adjustment.description || "")}</td>
-                <td>${escapeHtml(formatMoneyValue(adjustment.amount))}</td>
-                <td>${escapeHtml(formatConfidence(adjustment.confidence))}</td>
-                <td><small>${escapeHtml(formatList(adjustment.evidenceIds))}</small></td>
-            `;
-            body.appendChild(row);
-        });
-    }
-
-    function renderPayments(payments) {
-        const body = document.getElementById("paymentsBody");
-        if (!body) {
-            return;
-        }
-        body.replaceChildren();
-        if (!payments.length) {
-            appendEmptyRow(body, 6, "No payments");
-            return;
-        }
-        payments.forEach(payment => {
-            const reference = payment.authorizationReference || payment.reference || payment.cardLastFourDigits || "";
-            const row = document.createElement("tr");
-            row.innerHTML = `
-                <td>${escapeHtml(payment.type || "")}</td>
-                <td>${escapeHtml(payment.status || "")}</td>
-                <td>${escapeHtml(formatMoneyValue(payment.amount))}</td>
-                <td>${escapeHtml(formatConfidence(payment.confidence))}</td>
-                <td>${escapeHtml(reference)}</td>
-                <td><small>${escapeHtml(formatList(payment.evidenceIds))}</small></td>
-            `;
-            body.appendChild(row);
-        });
-    }
-
-    function renderPaymentInstructions(instructions) {
-        const body = document.getElementById("paymentInstructionsBody");
-        if (!body) {
-            return;
-        }
-        body.replaceChildren();
-        if (!instructions.length) {
-            appendEmptyRow(body, 6, "No payment instructions");
-            return;
-        }
-        instructions.forEach(instruction => {
-            const row = document.createElement("tr");
-            row.innerHTML = `
-                <td>${escapeHtml(instruction.type || "")}</td>
-                <td>${escapeHtml(instruction.entity || "")}</td>
-                <td>${escapeHtml(instruction.reference || "")}</td>
-                <td>${escapeHtml(formatMoneyValue(instruction.amount))}</td>
-                <td>${escapeHtml(instruction.status || "")}</td>
-                <td>${escapeHtml(formatConfidence(instruction.confidence))}</td>
-            `;
-            body.appendChild(row);
-        });
-    }
-
-    function renderUnclassifiedRows(rows) {
-        show(unclassifiedRowsPanel, rows.length > 0);
-        const container = document.getElementById("unclassifiedRows");
-        if (!container) {
-            return;
-        }
-        container.replaceChildren();
-        rows.slice(0, 60).forEach(row => {
-            const item = document.createElement("article");
-            item.className = "row-review-item";
-            item.innerHTML = `
-                <p>${escapeHtml(row.rawText || "")}</p>
-                <div class="table-action-row">
-                    <button class="secondary-action compact-action" type="button">Mark as payment</button>
-                    <button class="secondary-action compact-action" type="button">Mark as tax summary</button>
-                    <button class="secondary-action compact-action" type="button">Ignore</button>
+        const row = document.createElement("article");
+        row.className = "invoice-product-row";
+        row.innerHTML = `
+            <div class="invoice-product-row-header">
+                <h3>${escapeHtml(t("invoiceProductsProduct", "Product"))}</h3>
+                <button class="danger-action compact-action" type="button" data-remove-row>${escapeHtml(t("invoiceProductsRemove", "Remove"))}</button>
+            </div>
+            <div class="invoice-product-grid">
+                <div>
+                    <label>${escapeHtml(t("invoiceProductsProductName", "Product name"))}</label>
+                    <input data-product-field="name" type="text" maxlength="255" required value="${escapeHtml(product && product.name || "")}">
                 </div>
-            `;
-            item.querySelectorAll("button").forEach(button => {
-                button.addEventListener("click", () => {
-                    item.classList.add("is-corrected");
-                    button.disabled = true;
-                });
+                <div>
+                    <label>${escapeHtml(t("invoiceProductsQuantity", "Quantity"))}</label>
+                    <input data-product-field="quantity" type="number" min="0.0001" step="0.0001" required value="${escapeHtml(product && product.quantity || "")}">
+                </div>
+                <div>
+                    <label>${escapeHtml(t("invoiceProductsUnit", "Unit"))}</label>
+                    <select data-product-field="unit" required>
+                        ${unitOptionsHtml(product && product.unit)}
+                    </select>
+                </div>
+                <div>
+                    <label>${escapeHtml(t("invoiceProductsUnitPrice", "Unit price"))}</label>
+                    <input data-product-field="unitPrice" type="number" min="0.0001" step="0.0001" required value="${escapeHtml(product && product.unitPrice || "")}">
+                </div>
+                <div>
+                    <label>${escapeHtml(t("invoiceProductsTotalPrice", "Total price"))}</label>
+                    <input class="derived-input" data-product-field="totalPrice" type="number" min="0.01" step="0.01" readonly value="${escapeHtml(product && product.totalPrice || "")}">
+                </div>
+                <div>
+                    <label>${escapeHtml(t("invoiceProductsNotes", "Notes"))}</label>
+                    <input data-product-field="notes" type="text" maxlength="255" value="${escapeHtml(product && product.notes || "")}">
+                </div>
+            </div>
+        `;
+        row.querySelector("[data-remove-row]").addEventListener("click", () => {
+            row.remove();
+            if (!rows.querySelector(".invoice-product-row")) {
+                addProductRow();
+            }
+        });
+        row.querySelector('[data-product-field="quantity"]').addEventListener("input", () => updateRowTotal(row));
+        row.querySelector('[data-product-field="unitPrice"]').addEventListener("input", () => updateRowTotal(row));
+        rows.appendChild(row);
+        updateRowTotal(row);
+    }
+
+    async function saveInvoiceProducts(event) {
+        event.preventDefault();
+        const token = tokenOrRedirect();
+        if (!token) {
+            return;
+        }
+        const file = fileInput.files && fileInput.files[0];
+        if (!availableUnits.length) {
+            setStatus(t("invoiceProductsUnitsRequired", "Create at least one unit in Categories before saving invoice products."), "error");
+            return;
+        }
+        if (!file) {
+            setStatus(t("invoiceProductsChooseFile", "Choose a PDF or image to upload."), "error");
+            return;
+        }
+        const products = collectProducts();
+        if (!products.length) {
+            setStatus(t("invoiceProductsAddOne", "Add at least one product."), "error");
+            return;
+        }
+        if (products.some(product => !product.unit)) {
+            setStatus(t("invoiceProductsUnitRequired", "Select a unit for each product."), "error");
+            return;
+        }
+        if (products.some(product => product.quantity == null || product.unitPrice == null)) {
+            setStatus(t("invoiceProductsQuantityUnitPriceRequired", "Enter quantity and unit price for each product."), "error");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("products", JSON.stringify(products));
+        setStatus(t("invoiceProductsSaving", "Saving..."), "success");
+        setSaving(true);
+
+        try {
+            const response = await fetch("/api/invoice-products", {
+                method: "POST",
+                headers: {"Authorization": `Bearer ${token}`},
+                body: formData
             });
-            container.appendChild(item);
+            const body = await readResponseBody(response);
+            if (response.status === 401 && window.financeAuth) {
+                window.financeAuth.handleUnauthorized();
+                return;
+            }
+            if (!response.ok) {
+                throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
+            }
+            rows.replaceChildren();
+            addProductRow();
+            form.reset();
+            renderPreview(null);
+            setStatus(t("invoiceProductsSaved", "Invoice products saved."), "success");
+            await loadDocuments();
+        } catch (error) {
+            setStatus(error.message || t("requestFailed", "Request failed"), "error");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function loadUnits() {
+        const token = tokenOrRedirect();
+        if (!token) {
+            throw new Error(t("authenticationRequired", "Authentication is required."));
+        }
+        const response = await fetch("/api/units", {
+            headers: {"Authorization": `Bearer ${token}`}
+        });
+        const body = await readResponseBody(response);
+        if (response.status === 401 && window.financeAuth) {
+            window.financeAuth.handleUnauthorized();
+            throw new Error(t("authenticationRequired", "Authentication is required."));
+        }
+        if (!response.ok) {
+            throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
+        }
+        availableUnits = (Array.isArray(body) ? body : [])
+                .filter(unit => unit && String(unit.name || "").trim())
+                .sort((first, second) => String(first.name || "").localeCompare(String(second.name || ""), i18n.locale || "en"));
+        if (!availableUnits.length) {
+            throw new Error(t("invoiceProductsUnitsRequired", "Create at least one unit in Categories before saving invoice products."));
+        }
+    }
+
+    function collectProducts() {
+        return Array.from(rows.querySelectorAll(".invoice-product-row"))
+                .map(row => ({
+                    name: stringValue(row, "name"),
+                    quantity: numberValue(row, "quantity"),
+                    unit: stringValue(row, "unit"),
+                    unitPrice: numberValue(row, "unitPrice"),
+                    totalPrice: calculatedRowTotal(row),
+                    notes: stringValue(row, "notes")
+                }))
+                .filter(product => Object.values(product).some(value => value !== null && value !== ""));
+    }
+
+    async function loadDocuments() {
+        const token = tokenOrRedirect();
+        if (!token) {
+            return;
+        }
+        try {
+            const response = await fetch("/api/invoice-products", {
+                headers: {"Authorization": `Bearer ${token}`}
+            });
+            const body = await readResponseBody(response);
+            if (response.status === 401 && window.financeAuth) {
+                window.financeAuth.handleUnauthorized();
+                return;
+            }
+            if (!response.ok) {
+                throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
+            }
+            renderDocuments(Array.isArray(body) ? body : []);
+        } catch (error) {
+            setStatus(error.message || t("requestFailed", "Request failed"), "error");
+        }
+    }
+
+    function renderDocuments(documents) {
+        tableBody.replaceChildren();
+        if (!documents.length) {
+            const row = document.createElement("tr");
+            row.innerHTML = `<td colspan="5">${escapeHtml(t("invoiceProductsNoDocuments", "No invoice product documents stored yet."))}</td>`;
+            tableBody.appendChild(row);
+            listSummary.textContent = t("invoiceProductsNoDocuments", "No invoice product documents stored yet.");
+            hideDetailPanel();
+            return;
+        }
+        listSummary.textContent = t("invoiceProductsLoaded", "{count} document(s) stored.").replace("{count}", documents.length);
+        documents.forEach(document => {
+            const row = document.createElement("tr");
+            const products = Array.isArray(document.products) ? document.products : [];
+            row.innerHTML = `
+                <td>
+                    <strong>${escapeHtml(document.originalFilename || "-")}</strong>
+                    <small>${escapeHtml(document.contentType || "")}</small>
+                </td>
+                <td>${escapeHtml(formatDate(document.uploadedAt))}</td>
+                <td>${escapeHtml(formatBytes(document.sizeBytes))}</td>
+                <td class="invoice-product-list-cell">${formatProducts(products)}</td>
+                <td class="actions-column">
+                    <div class="table-action-row">
+                        <button class="secondary-action compact-action" type="button" data-preview-document="${escapeHtml(document.id)}">${escapeHtml(t("invoiceProductsPreview", "Preview"))}</button>
+                        <button class="danger-action compact-action" type="button" data-delete-document="${escapeHtml(document.id)}">${escapeHtml(t("invoiceProductsDelete", "Delete"))}</button>
+                    </div>
+                </td>
+            `;
+            row.querySelector("[data-preview-document]").addEventListener("click", () => previewSavedDocument(document));
+            row.querySelector("[data-delete-document]").addEventListener("click", () => deleteDocument(document.id));
+            tableBody.appendChild(row);
         });
     }
 
-    function renderDebug(result) {
-        show(debugPanel, true);
-        setText("rawTextDebug", valueAt(result, "evidence.rawText") || "");
-        setText("normalizedTextDebug", valueAt(result, "evidence.normalizedText") || "");
-        setText("qrDebug", JSON.stringify({
-            qrDecodeStatus: valueAt(result, "fiscal.qrDecodeStatus"),
-            qrRawText: valueAt(result, "fiscal.qrRawText")
-        }, null, 2));
-        setText("rowsDebug", JSON.stringify(valueAt(result, "evidence.rows") || [], null, 2));
-        setText("rowClassificationsDebug", JSON.stringify(valueAt(result, "evidence.rowClassifications") || [], null, 2));
-        setText("fieldEvidenceDebug", JSON.stringify(valueAt(result, "evidence.fields") || [], null, 2));
-        setText("candidatesDebug", JSON.stringify(valueAt(result, "evidence.candidates") || [], null, 2));
-        setText("ocrAttemptsDebug", JSON.stringify(valueAt(result, "extraction.ocr") || {}, null, 2));
-    }
-
-    function updateReconciliation() {
-        const container = document.getElementById("reconciliationSummary");
-        if (!container) {
+    async function previewSavedDocument(document) {
+        const token = tokenOrRedirect();
+        if (!token) {
             return;
         }
-        const itemTotal = collectLineItemTotals();
-        const grossTotal = parseMoney(valueOfInput("reviewGrossTotal"));
-        const taxTotal = parseMoney(valueOfInput("reviewTaxTotal"));
-        const netTotal = parseMoney(valueOfInput("reviewNetTotal"));
-        const paymentTotal = parseMoney(valueOfInput("reviewAmountPaid"));
-        let calculatedTotal = null;
-        let calculatedSource = "not enough data";
-        if (Number.isFinite(netTotal) && Number.isFinite(taxTotal)) {
-            calculatedTotal = netTotal + taxTotal;
-            calculatedSource = "net + tax";
-        } else if (itemTotal.knownCount > 0 && itemTotal.missingCount === 0) {
-            calculatedTotal = itemTotal.sum;
-            calculatedSource = "line items";
-        }
-        const difference = Number.isFinite(grossTotal) && calculatedTotal !== null ? calculatedTotal - grossTotal : null;
-        const differenceClass = difference === null
-                ? "is-incomplete"
-                : Math.abs(difference) <= 0.02 ? "is-balanced" : "is-unbalanced";
-        const backendStatus = valueAt(latestResult, "validation.arithmeticStatus") || "UNKNOWN";
-        container.innerHTML = `
-            <span>Backend: <strong>${escapeHtml(backendStatus)}</strong></span>
-            <span>Items: <strong>${escapeHtml(formatAggregate(itemTotal))}</strong></span>
-            <span>Tax: <strong>${Number.isFinite(taxTotal) ? formatMoney(taxTotal) : "-"}</strong></span>
-            <span>Calculated: <strong>${calculatedTotal === null ? "Not enough data" : formatMoney(calculatedTotal)}</strong> <small>${escapeHtml(calculatedSource)}</small></span>
-            <span>Printed: <strong>${Number.isFinite(grossTotal) ? formatMoney(grossTotal) : "-"}</strong></span>
-            <span>Paid: <strong>${Number.isFinite(paymentTotal) ? formatMoney(paymentTotal) : "-"}</strong></span>
-            <span class="${differenceClass}">Difference: <strong>${difference === null ? "Not enough data" : formatMoney(difference)}</strong></span>
-        `;
-    }
+        renderDocumentDetails(document);
+        savedPreview.replaceChildren();
+        savedPreview.textContent = t("invoiceProductsLoadingPreview", "Loading preview...");
+        detailPanel.hidden = false;
 
-    function statusForResult(result) {
-        if (result.review && result.review.required) {
-            const reasons = Array.isArray(result.review.reasons) && result.review.reasons.length
-                    ? ` (${result.review.reasons.slice(0, 2).join(", ")})`
-                    : "";
-            return `Extraction needs review${reasons}.`;
-        }
-        return "Document extracted.";
-    }
-
-    function collectLineItemTotals() {
-        return Array.from(document.querySelectorAll(".line-total-input")).reduce((aggregate, input) => {
-            const rawValue = input.value == null ? "" : String(input.value).trim();
-            const value = parseMoney(rawValue);
-            aggregate.totalCount += 1;
-            if (rawValue === "" || !Number.isFinite(value)) {
-                aggregate.missingCount += 1;
-            } else {
-                aggregate.knownCount += 1;
-                aggregate.sum += value;
+        try {
+            const response = await fetch(`/api/invoice-products/${encodeURIComponent(document.id)}/file`, {
+                headers: {"Authorization": `Bearer ${token}`}
+            });
+            if (response.status === 401 && window.financeAuth) {
+                window.financeAuth.handleUnauthorized();
+                return;
             }
-            return aggregate;
-        }, {sum: 0, knownCount: 0, missingCount: 0, totalCount: 0});
-    }
-
-    function formatAggregate(aggregate) {
-        if (!aggregate || aggregate.totalCount === 0) {
-            return "-";
-        }
-        if (aggregate.knownCount === 0) {
-            return `Unknown (${aggregate.missingCount} missing)`;
-        }
-        if (aggregate.missingCount > 0) {
-            return `${formatMoney(aggregate.sum)} known + ${aggregate.missingCount} unknown`;
-        }
-        return formatMoney(aggregate.sum);
-    }
-
-    function formatMoneyValue(value) {
-        const parsed = parseMoney(value);
-        if (!Number.isFinite(parsed)) {
-            return "-";
-        }
-        return formatMoney(parsed);
-    }
-
-    function formatList(values) {
-        return Array.isArray(values) && values.length ? values.join(", ") : "-";
-    }
-
-    function statusClass(status) {
-        return `status-${String(status || "unknown").toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-    }
-
-    function appendEmptyRow(body, colspan, text) {
-        const row = document.createElement("tr");
-        row.innerHTML = `<td colspan="${colspan}">${escapeHtml(text)}</td>`;
-        body.appendChild(row);
-    }
-
-    function setOutput(value) {
-        output.textContent = value;
-        if (copyButton) {
-            copyButton.disabled = !value || value.trim() === "{}";
+            if (!response.ok) {
+                throw new Error(`${t("requestFailed", "Request failed")} ${response.status}`);
+            }
+            const blob = await response.blob();
+            renderSavedPreview(blob, document);
+            detailPanel.scrollIntoView({behavior: "smooth", block: "start"});
+        } catch (error) {
+            savedPreview.textContent = "";
+            setStatus(error.message || t("requestFailed", "Request failed"), "error");
         }
     }
 
-    async function copyText(value) {
-        if (navigator.clipboard && window.isSecureContext) {
-            await navigator.clipboard.writeText(value);
+    function renderSavedPreview(blob, document) {
+        if (savedPreviewUrl) {
+            URL.revokeObjectURL(savedPreviewUrl);
+        }
+        savedPreviewUrl = URL.createObjectURL(blob);
+        savedPreview.replaceChildren();
+        savedPreview.appendChild(previewHeader(document.originalFilename || t("invoiceProductsPreview", "Preview"), savedPreviewUrl));
+        if (document.contentType === "application/pdf") {
+            const frame = document.createElement("iframe");
+            frame.className = "invoice-pdf-preview-frame";
+            frame.title = document.originalFilename || t("invoiceProductsPdf", "PDF document");
+            frame.src = savedPreviewUrl;
+            savedPreview.appendChild(frame);
             return;
         }
+        if (String(document.contentType || "").startsWith("image/")) {
+            const image = document.createElement("img");
+            image.alt = "";
+            image.src = savedPreviewUrl;
+            savedPreview.appendChild(image);
+            return;
+        }
+        const link = document.createElement("a");
+        link.className = "secondary-action compact-action";
+        link.href = savedPreviewUrl;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = t("invoiceProductsOpen", "Open");
+        savedPreview.appendChild(link);
+    }
 
-        const textarea = document.createElement("textarea");
-        textarea.value = value;
-        textarea.setAttribute("readonly", "");
-        textarea.className = "clipboard-fallback";
-        document.body.appendChild(textarea);
-        textarea.select();
-        const copied = document.execCommand("copy");
-        textarea.remove();
+    function previewHeader(filename, url) {
+        const header = document.createElement("div");
+        header.className = "invoice-preview-bar";
+        header.innerHTML = `
+            <strong>${escapeHtml(filename || t("invoiceProductsPreview", "Preview"))}</strong>
+            <a class="secondary-action compact-action" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(t("invoiceProductsOpen", "Open"))}</a>
+        `;
+        return header;
+    }
 
-        if (!copied) {
-            throw new Error("Copy failed");
+    function renderDocumentDetails(document) {
+        const products = Array.isArray(document.products) ? document.products : [];
+        detailTitle.textContent = document.originalFilename || t("invoiceProductsSelectedInvoice", "Selected invoice");
+        detailSummary.textContent = t("invoiceProductsDetailSummary", "{count} product(s) associated with this invoice.")
+                .replace("{count}", products.length);
+        detailRows.replaceChildren();
+        if (!products.length) {
+            const row = document.createElement("tr");
+            row.innerHTML = `<td colspan="6">${escapeHtml(t("invoiceProductsNoProducts", "No products stored for this invoice."))}</td>`;
+            detailRows.appendChild(row);
+            return;
+        }
+        products.forEach(product => {
+            const row = document.createElement("tr");
+            row.innerHTML = `
+                <td>${escapeHtml(product.name || "-")}</td>
+                <td>${escapeHtml(product.quantity == null ? "-" : product.quantity)}</td>
+                <td>${escapeHtml(product.unit || "-")}</td>
+                <td>${escapeHtml(product.unitPrice == null ? "-" : product.unitPrice)}</td>
+                <td>${escapeHtml(product.totalPrice == null ? "-" : product.totalPrice)}</td>
+                <td>${escapeHtml(product.notes || "-")}</td>
+            `;
+            detailRows.appendChild(row);
+        });
+    }
+
+    function hideDetailPanel() {
+        if (savedPreviewUrl) {
+            URL.revokeObjectURL(savedPreviewUrl);
+            savedPreviewUrl = null;
+        }
+        if (detailPanel) {
+            detailPanel.hidden = true;
+        }
+        if (savedPreview) {
+            savedPreview.replaceChildren();
+        }
+        if (detailRows) {
+            detailRows.replaceChildren();
         }
     }
 
-    function showCopiedState() {
-        if (!copyButton) {
+    async function openDocument(documentId) {
+        const token = tokenOrRedirect();
+        if (!token) {
             return;
         }
+        try {
+            const response = await fetch(`/api/invoice-products/${encodeURIComponent(documentId)}/file`, {
+                headers: {"Authorization": `Bearer ${token}`}
+            });
+            if (response.status === 401 && window.financeAuth) {
+                window.financeAuth.handleUnauthorized();
+                return;
+            }
+            if (!response.ok) {
+                throw new Error(`${t("requestFailed", "Request failed")} ${response.status}`);
+            }
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            window.open(url, "_blank", "noopener");
+            window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        } catch (error) {
+            setStatus(error.message || t("requestFailed", "Request failed"), "error");
+        }
+    }
 
-        copyButton.textContent = "Copied";
-        setStatus("JSON copied.", "success");
-        window.setTimeout(() => {
-            copyButton.textContent = "Copy";
-        }, 1400);
+    async function deleteDocument(documentId) {
+        if (!window.confirm(t("invoiceProductsDeleteConfirm", "Delete this invoice product document?"))) {
+            return;
+        }
+        const token = tokenOrRedirect();
+        if (!token) {
+            return;
+        }
+        try {
+            const response = await fetch(`/api/invoice-products/${encodeURIComponent(documentId)}`, {
+                method: "DELETE",
+                headers: {"Authorization": `Bearer ${token}`}
+            });
+            if (response.status === 401 && window.financeAuth) {
+                window.financeAuth.handleUnauthorized();
+                return;
+            }
+            if (!response.ok) {
+                const body = await readResponseBody(response);
+                throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
+            }
+            setStatus(t("invoiceProductsDeleted", "Invoice product document deleted."), "success");
+            await loadDocuments();
+        } catch (error) {
+            setStatus(error.message || t("requestFailed", "Request failed"), "error");
+        }
+    }
+
+    function stringValue(row, field) {
+        const input = row.querySelector(`[data-product-field="${field}"]`);
+        return input ? input.value.trim() : "";
+    }
+
+    function numberValue(row, field) {
+        const raw = stringValue(row, field);
+        if (!raw) {
+            return null;
+        }
+        const value = Number(raw.replace(",", "."));
+        return Number.isFinite(value) ? value : null;
+    }
+
+    function updateRowTotal(row) {
+        const totalInput = row.querySelector('[data-product-field="totalPrice"]');
+        if (!totalInput) {
+            return;
+        }
+        const total = calculatedRowTotal(row);
+        totalInput.value = total == null ? "" : total.toFixed(2);
+    }
+
+    function calculatedRowTotal(row) {
+        const quantity = numberValue(row, "quantity");
+        const unitPrice = numberValue(row, "unitPrice");
+        if (quantity == null || unitPrice == null) {
+            return null;
+        }
+        return Math.round((quantity * unitPrice + Number.EPSILON) * 100) / 100;
+    }
+
+    async function readResponseBody(response) {
+        const contentType = response.headers.get("content-type") || "";
+        return contentType.includes("application/json") ? response.json() : response.text();
+    }
+
+    function tokenOrRedirect() {
+        const token = window.financeAuth && window.financeAuth.getToken();
+        if (!token) {
+            setStatus(t("authenticationRequired", "Authentication is required."), "error");
+            if (window.financeAuth) {
+                window.financeAuth.handleUnauthorized();
+            }
+            return null;
+        }
+        return token;
+    }
+
+    function setSaving(saving) {
+        rowsForm.querySelectorAll("button, input, select").forEach(element => {
+            element.disabled = saving;
+        });
+        fileInput.disabled = saving;
+    }
+
+    function setProductEditingEnabled(enabled) {
+        addRowButton.disabled = !enabled;
+        rowsForm.querySelectorAll("button, input, select").forEach(element => {
+            element.disabled = !enabled;
+        });
+    }
+
+    function unitOptionsHtml(selectedUnit) {
+        const selectedValue = normalizeUnitName(selectedUnit);
+        return [
+            `<option value=""${selectedValue ? "" : " selected"}>${escapeHtml(t("invoiceProductsSelectUnit", "Select unit"))}</option>`,
+            ...availableUnits.map(unit => {
+                const value = String(unit.name || "");
+                const selected = normalizeUnitName(value) === selectedValue ? " selected" : "";
+                return `<option value="${escapeHtml(value)}"${selected}>${escapeHtml(value)}</option>`;
+            })
+        ].join("");
+    }
+
+    function normalizeUnitName(value) {
+        return String(value == null ? "" : value).trim().toLowerCase();
+    }
+
+    function formatProducts(products) {
+        if (!products.length) {
+            return "-";
+        }
+        return `<ul class="invoice-product-mini-list">${products.map(product => `
+            <li>
+                <strong>${escapeHtml(product.name || "-")}</strong>
+                <span>${escapeHtml(formatProductDetails(product))}</span>
+            </li>
+        `).join("")}</ul>`;
+    }
+
+    function formatProductDetails(product) {
+        const parts = [];
+        if (product.quantity != null) {
+            parts.push(`${product.quantity}${product.unit ? " " + product.unit : ""}`);
+        }
+        if (product.unitPrice != null) {
+            parts.push(`${t("invoiceProductsUnitPrice", "Unit price")}: ${product.unitPrice}`);
+        }
+        if (product.totalPrice != null) {
+            parts.push(`${t("invoiceProductsTotalPrice", "Total price")}: ${product.totalPrice}`);
+        }
+        if (product.notes) {
+            parts.push(product.notes);
+        }
+        return parts.join(" | ");
+    }
+
+    function formatDate(value) {
+        if (!value) {
+            return "-";
+        }
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? value : date.toLocaleString(i18n.locale || undefined);
+    }
+
+    function formatBytes(value) {
+        if (!Number.isFinite(Number(value))) {
+            return "-";
+        }
+        const bytes = Number(value);
+        if (bytes < 1024) {
+            return `${bytes} B`;
+        }
+        if (bytes < 1024 * 1024) {
+            return `${(bytes / 1024).toFixed(1)} KB`;
+        }
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
     }
 
     function setStatus(message, type) {
-        if (!statusText) {
-            return;
-        }
-        statusText.textContent = message;
+        statusText.textContent = message || "";
         statusText.classList.toggle("is-error", type === "error");
         statusText.classList.toggle("is-success", type === "success");
     }
 
-    function valueAt(object, path) {
-        return path.split(".").reduce((value, key) => value && value[key] !== undefined ? value[key] : null, object);
-    }
-
-    function valueOfInput(id) {
-        const input = document.getElementById(id);
-        return input ? input.value : "";
-    }
-
-    function setInput(id, value) {
-        const input = document.getElementById(id);
-        if (input) {
-            input.value = value == null ? "" : value;
-        }
-    }
-
-    function setText(id, value) {
-        const element = document.getElementById(id);
-        if (element) {
-            element.textContent = value == null ? "" : value;
-        }
-    }
-
-    function show(element, visible) {
-        if (element) {
-            element.hidden = !visible;
-        }
-    }
-
-    function labelFor(key) {
-        return key.replace(/[A-Z]/g, letter => ` ${letter.toLowerCase()}`).replace(/^./, letter => letter.toUpperCase());
-    }
-
-    function formatConfidence(value) {
-        if (typeof value !== "number") {
-            return "-";
-        }
-        return `${Math.round(value * 100)}%`;
-    }
-
-    function parseMoney(value) {
-        if (value == null) {
-            return NaN;
-        }
-        const text = String(value).trim();
-        if (text === "") {
-            return NaN;
-        }
-        return Number(text.replace(",", "."));
-    }
-
-    function formatMoney(value) {
-        if (!Number.isFinite(value)) {
-            return "-";
-        }
-        return value.toFixed(2);
+    function t(key, fallback) {
+        return messages[key] || fallback;
     }
 
     function escapeHtml(value) {

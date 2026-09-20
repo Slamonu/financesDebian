@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" data-require-auth="true">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{products.title}">Products | My Wallet</title>
+    <th:block th:replace="~{fragments/pwa/head :: metadata}"></th:block>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/products.js}" defer></script>
+</head>
+<body>
+<div class="content">
+    <div th:replace="~{fragments/home/sidebar}"></div>
+
+    <article class="main">
+        <header class="page-heading span-3">
+            <div>
+                <p class="eyebrow" th:text="#{products.eyebrow}">Catalog</p>
+                <h1 th:text="#{products.heading}">Products</h1>
+            </div>
+            <button class="secondary-action" type="button" id="refreshProducts" th:text="#{dashboard.refresh}">Refresh</button>
+        </header>
+
+        <section class="panel span-1">
+            <form id="productForm">
+                <div class="form-header">
+                    <h2 th:text="#{products.newProduct}">New product</h2>
+                </div>
+
+                <label for="productName" th:text="#{products.name}">Name</label>
+                <input id="productName" name="name" type="text" maxlength="255" required>
+
+                <label for="productCategorySelect" th:text="#{dashboard.category}">Category</label>
+                <select id="productCategorySelect" name="categoryId" required>
+                    <option value="" th:text="#{category.selectPlaceholder}">Select a category</option>
+                </select>
+
+                <label for="productUnitSelect" th:text="#{products.unit}">Unit</label>
+                <select id="productUnitSelect" name="unitId" required>
+                    <option value="" th:text="#{js.invoiceProductsSelectUnit}">Select unit</option>
+                </select>
+
+                <label for="productDefaultUnitPrice" th:text="#{products.defaultUnitPrice}">Default unit price</label>
+                <input id="productDefaultUnitPrice" name="defaultUnitPrice" type="number" min="0.0001" step="0.0001">
+
+                <label for="productNotes" th:text="#{products.notes}">Notes</label>
+                <input id="productNotes" name="notes" type="text" maxlength="255">
+
+                <button type="submit" th:text="#{products.create}">Create product</button>
+            </form>
+        </section>
+
+        <section class="panel span-2">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{products.savedProducts}">Saved products</h2>
+                    <p id="productsSummary" th:text="#{products.loading}">Loading products.</p>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{products.name}">Name</th>
+                        <th th:text="#{dashboard.category}">Category</th>
+                        <th th:text="#{products.unit}">Unit</th>
+                        <th th:text="#{products.defaultUnitPrice}">Default unit price</th>
+                        <th th:text="#{products.notes}">Notes</th>
+                        <th class="actions-column" th:text="#{categories.actions}">Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody id="productsTableBody">
+                    <tr>
+                        <td colspan="6" th:text="#{products.loading}">Loading products.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="status-text" id="productsStatus"></p>
+        </section>
+    </article>
+</div>
+</body>
+</html>

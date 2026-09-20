@@ -5,13 +5,16 @@
     const statusText = document.getElementById("categoriesStatus");
     const expenseCategoryForm = document.getElementById("expenseCategoryForm");
     const incomeCategoryForm = document.getElementById("incomeCategoryForm");
+    const unitForm = document.getElementById("unitForm");
     const categoriesSearchInput = document.getElementById("categoriesSearchInput");
     const expenseParentCategorySelect = document.getElementById("expenseParentCategorySelect");
     const incomeParentCategorySelect = document.getElementById("incomeParentCategorySelect");
     const expenseCategoriesTableBody = document.getElementById("expenseCategoriesTableBody");
     const incomeCategoriesTableBody = document.getElementById("incomeCategoriesTableBody");
+    const unitsTableBody = document.getElementById("unitsTableBody");
     let loadedFromOfflineCache = false;
     let loadedCategories = [];
+    let loadedUnits = [];
 
     function init() {
         if (!window.financeAuth.getToken()) {
@@ -19,7 +22,7 @@
         }
 
         if (refreshButton) {
-            refreshButton.addEventListener("click", loadCategories);
+            refreshButton.addEventListener("click", refreshReferenceData);
         }
         if (expenseCategoryForm) {
             expenseCategoryForm.addEventListener("submit", createCategory);
@@ -27,18 +30,25 @@
         if (incomeCategoryForm) {
             incomeCategoryForm.addEventListener("submit", createCategory);
         }
+        if (unitForm) {
+            unitForm.addEventListener("submit", createUnit);
+        }
         if (categoriesSearchInput) {
             categoriesSearchInput.addEventListener("input", renderCategories);
         }
 
-        loadCategories();
+        refreshReferenceData();
     }
 
-    async function loadCategories() {
+    async function refreshReferenceData() {
         try {
             loadedFromOfflineCache = false;
-            const categories = await apiFetch("/api/categories");
+            const [categories, units] = await Promise.all([
+                apiFetch("/api/categories"),
+                apiFetch("/api/units")
+            ]);
             loadedCategories = categories;
+            loadedUnits = units;
             populateParentCategorySelect(
                 expenseParentCategorySelect,
                 categories.filter(category => category.type === "EXPENSE")
@@ -71,6 +81,7 @@
             filteredCategories.filter(category => category.type === "INCOME"),
             "INCOME"
         );
+        renderUnitRows(unitsMatchingSearch(loadedUnits));
     }
 
     function filterCategories(categories) {
@@ -111,8 +122,32 @@
                 })
             });
             form.reset();
-            await loadCategories();
+            await refreshReferenceData();
             setStatus(t("categoryCreated", "Category created."), "success");
+        } catch (error) {
+            setStatus(error.message, "error");
+        }
+    }
+
+    async function createUnit(event) {
+        event.preventDefault();
+
+        const form = event.currentTarget;
+        const formData = new FormData(form);
+        const name = String(formData.get("name") || "").trim();
+        if (!name) {
+            setStatus(t("unitRequired", "Enter a unit."), "error");
+            return;
+        }
+
+        try {
+            await apiFetch("/api/units", {
+                method: "POST",
+                body: JSON.stringify({name})
+            });
+            form.reset();
+            await refreshReferenceData();
+            setStatus(t("unitCreated", "Unit created."), "success");
         } catch (error) {
             setStatus(error.message, "error");
         }
@@ -169,8 +204,61 @@
                     parentCategoryId: numberOrNull(row.dataset.parentCategoryId)
                 })
             });
-            await loadCategories();
+            await refreshReferenceData();
             setStatus(t("categoryUpdated", "Category updated."), "success");
+        } catch (error) {
+            setStatus(error.message, "error");
+        }
+    }
+
+    function renderUnitRows(units) {
+        if (!unitsTableBody) {
+            return;
+        }
+
+        if (!units.length) {
+            unitsTableBody.innerHTML = `<tr><td colspan="2">${escapeHtml(t("noRecords", "No records."))}</td></tr>`;
+            return;
+        }
+
+        unitsTableBody.innerHTML = [...units].sort(compareUnits).map(unit => `
+            <tr data-unit-id="${unit.id}">
+                <td>
+                    <input class="inline-input" type="text" maxlength="50" value="${escapeHtml(unit.name)}" aria-label="${escapeHtml(t("unitName", "Unit"))}">
+                </td>
+                <td>
+                    <div class="table-action-row">
+                        <button class="secondary-action" type="button" data-unit-save>${escapeHtml(t("unitSave", "Save"))}</button>
+                        <button class="danger-action" type="button" data-unit-delete>${escapeHtml(t("unitDelete", "Delete"))}</button>
+                    </div>
+                </td>
+            </tr>
+        `).join("");
+
+        unitsTableBody.querySelectorAll("[data-unit-save]").forEach(button => {
+            button.addEventListener("click", updateUnit);
+        });
+        unitsTableBody.querySelectorAll("[data-unit-delete]").forEach(button => {
+            button.addEventListener("click", deleteUnit);
+        });
+    }
+
+    async function updateUnit(event) {
+        const row = event.currentTarget.closest("tr");
+        const input = row.querySelector("input");
+        const name = input.value.trim();
+        if (!name) {
+            setStatus(t("unitRequired", "Enter a unit."), "error");
+            return;
+        }
+
+        try {
+            await apiFetch(`/api/units/${row.dataset.unitId}`, {
+                method: "PUT",
+                body: JSON.stringify({name})
+            });
+            await refreshReferenceData();
+            setStatus(t("unitUpdated", "Unit updated."), "success");
         } catch (error) {
             setStatus(error.message, "error");
         }
@@ -208,6 +296,18 @@
         return String(first.name || "").localeCompare(String(second.name || ""), i18n.locale || "en");
     }
 
+    function compareUnits(first, second) {
+        return String(first.name || "").localeCompare(String(second.name || ""), i18n.locale || "en");
+    }
+
+    function unitsMatchingSearch(units) {
+        const query = String(categoriesSearchInput ? categoriesSearchInput.value : "").trim().toLowerCase();
+        if (!query) {
+            return units;
+        }
+        return units.filter(unit => String(unit.name || "").toLowerCase().includes(query));
+    }
+
     function numberOrNull(value) {
         if (value === null || value === "") {
             return null;
@@ -222,8 +322,21 @@
             await apiFetch(`/api/categories/${row.dataset.categoryId}`, {
                 method: "DELETE"
             });
-            await loadCategories();
+            await refreshReferenceData();
             setStatus(t("categoryDeleted", "Category deleted."), "success");
+        } catch (error) {
+            setStatus(error.message, "error");
+        }
+    }
+
+    async function deleteUnit(event) {
+        const row = event.currentTarget.closest("tr");
+        try {
+            await apiFetch(`/api/units/${row.dataset.unitId}`, {
+                method: "DELETE"
+            });
+            await refreshReferenceData();
+            setStatus(t("unitDeleted", "Unit deleted."), "success");
         } catch (error) {
             setStatus(error.message, "error");
         }

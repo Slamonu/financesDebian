@@ -53,6 +53,17 @@
             </form>
         </section>
 
+        <section class="panel span-1">
+            <form id="unitForm">
+                <div class="form-header">
+                    <h2 th:text="#{units.newUnit}">New unit</h2>
+                </div>
+                <label for="unitName" th:text="#{units.name}">Unit</label>
+                <input id="unitName" name="name" type="text" maxlength="50" required>
+                <button type="submit" th:text="#{units.create}">Create unit</button>
+            </form>
+        </section>
+
         <section class="panel span-3">
             <label for="categoriesSearchInput" th:text="#{categories.search}">Search categories</label>
             <input id="categoriesSearchInput"
@@ -106,6 +117,29 @@
                     <tbody id="incomeCategoriesTableBody">
                     <tr>
                         <td colspan="3" th:text="#{categories.loading}">Loading categories.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel span-1">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{units.units}">Units</h2>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{units.name}">Unit</th>
+                        <th th:text="#{categories.actions}">Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody id="unitsTableBody">
+                    <tr>
+                        <td colspan="2" th:text="#{units.loading}">Loading units.</td>
                     </tr>
                     </tbody>
                 </table>

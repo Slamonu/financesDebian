@@ -75,6 +75,57 @@ class OcrImagePreprocessorTest {
         assertThat(Files.exists(images.getFirst().imageFile())).isTrue();
     }
 
+    @Test
+    void preprocessesSemanticRegionFromOriginalPageWithScaleAndTransform() throws Exception {
+        Path imageFile = tempDir.resolve("page.png");
+        BufferedImage image = new BufferedImage(1000, 2000, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setColor(Color.WHITE);
+            graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
+            graphics.setColor(Color.BLACK);
+            graphics.drawString("19,81", 420, 510);
+        } finally {
+            graphics.dispose();
+        }
+        ImageIO.write(image, "png", imageFile.toFile());
+
+        PageImage page = preprocessor.pageImage(imageFile, 1, 500);
+        OcrRegion region = new OcrRegion(
+                "roi-row-0011-quantity",
+                1,
+                0.40,
+                0.24,
+                0.08,
+                0.04,
+                RegionPurpose.ITEM_QUANTITY,
+                List.of("row-0011"),
+                "quantity"
+        );
+
+        List<PreprocessedImage> images = preprocessor.preprocessRegion(
+                page,
+                region,
+                new RegionOcrOptions(List.of(7), List.of(OcrPreprocessingStrategy.ORIGINAL), true, 2.0, 10),
+                tempDir.resolve("roi-out")
+        );
+
+        PreprocessedImage crop = images.getFirst();
+        assertThat(crop.cropped()).isTrue();
+        assertThat(crop.originalWidth()).isEqualTo(1000);
+        assertThat(crop.originalHeight()).isEqualTo(2000);
+        assertThat(crop.cropLeft()).isEqualTo(390);
+        assertThat(crop.cropTop()).isEqualTo(470);
+        assertThat(crop.cropWidth()).isEqualTo(100);
+        assertThat(crop.cropHeight()).isEqualTo(100);
+        assertThat(crop.imageWidth()).isEqualTo(200);
+        assertThat(crop.imageHeight()).isEqualTo(200);
+        assertThat(crop.toOriginalX(0.0)).isCloseTo(0.39, within(0.0001));
+        assertThat(crop.toOriginalY(0.0)).isCloseTo(0.235, within(0.0001));
+        assertThat(crop.toOriginalWidth(1.0)).isCloseTo(0.10, within(0.0001));
+        assertThat(Files.exists(crop.imageFile())).isTrue();
+    }
+
     private org.assertj.core.data.Offset<Double> within(double value) {
         return org.assertj.core.data.Offset.offset(value);
     }
