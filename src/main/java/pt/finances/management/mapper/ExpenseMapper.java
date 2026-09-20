@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 import pt.finances.management.dto.CreateExpenseRequestDTO;
 import pt.finances.management.dto.ExpenseResponseDTO;
 import pt.finances.management.entity.Expense;
+import pt.finances.management.entity.ExpenseInvoiceAttachment;
 import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.User;
 
@@ -18,6 +19,7 @@ public class ExpenseMapper {
                 .date(request.getDate())
                 .category(request.getCategory())
                 .description(request.getDescription())
+                .invoiceReviewMetadata(request.getInvoiceReviewMetadata())
                 .user(user)
                 .build();
     }
@@ -25,6 +27,7 @@ public class ExpenseMapper {
     public ExpenseResponseDTO toResponseDTO(Expense expense) {
         FinanceCategory category = expense.getFinanceCategory();
         FinanceCategory parentCategory = category == null ? null : category.getParentCategory();
+        ExpenseInvoiceAttachment attachment = expense.getInvoiceAttachment();
         String categoryName = category == null ? expense.getCategory() : category.getName();
         String parentCategoryName = parentCategory == null ? null : parentCategory.getName();
         return new ExpenseResponseDTO(
@@ -33,6 +36,10 @@ public class ExpenseMapper {
                 expense.getDate(),
                 categoryName,
                 expense.getDescription(),
+                expense.getInvoiceReviewMetadata(),
+                attachment != null,
+                attachment == null ? null : attachment.getOriginalFilename(),
+                attachment == null ? null : attachment.getContentType(),
                 category == null ? null : category.getId(),
                 parentCategory == null ? null : parentCategory.getId(),
                 parentCategoryName,

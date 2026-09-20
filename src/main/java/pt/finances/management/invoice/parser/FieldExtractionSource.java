@@ -5,6 +5,7 @@ import pt.finances.management.invoice.model.ReconstructedRow;
 import pt.finances.management.invoice.model.RowClassification;
 import pt.finances.management.invoice.model.TextToken;
 import pt.finances.management.invoice.ocr.OcrAttemptEvidence;
+import pt.finances.management.invoice.ocr.RegionPurpose;
 
 import java.util.List;
 import java.util.Locale;
@@ -30,7 +31,12 @@ record FieldExtractionSource(
         Integer cropLeft,
         Integer cropTop,
         Integer cropWidth,
-        Integer cropHeight
+        Integer cropHeight,
+        String regionId,
+        RegionPurpose regionPurpose,
+        String semanticColumn,
+        List<String> regionEvidenceIds,
+        boolean numericOnly
 ) {
     FieldExtractionSource {
         rawText = rawText == null ? "" : rawText;
@@ -44,6 +50,8 @@ record FieldExtractionSource(
         cropTop = cropped ? cropTop : null;
         cropWidth = cropped ? cropWidth : null;
         cropHeight = cropped ? cropHeight : null;
+        semanticColumn = semanticColumn == null || semanticColumn.isBlank() ? null : semanticColumn;
+        regionEvidenceIds = regionEvidenceIds == null ? List.of() : List.copyOf(regionEvidenceIds);
     }
 
     static FieldExtractionSource primary(String rawText,
@@ -82,7 +90,12 @@ record FieldExtractionSource(
                 selectedAttempt == null ? null : selectedAttempt.cropLeft(),
                 selectedAttempt == null ? null : selectedAttempt.cropTop(),
                 selectedAttempt == null ? null : selectedAttempt.cropWidth(),
-                selectedAttempt == null ? null : selectedAttempt.cropHeight()
+                selectedAttempt == null ? null : selectedAttempt.cropHeight(),
+                selectedAttempt == null ? null : selectedAttempt.regionId(),
+                selectedAttempt == null ? null : selectedAttempt.regionPurpose(),
+                selectedAttempt == null ? null : selectedAttempt.semanticColumn(),
+                selectedAttempt == null ? List.of() : selectedAttempt.regionEvidenceIds(),
+                selectedAttempt != null && selectedAttempt.numericOnly()
         );
     }
 
@@ -107,7 +120,12 @@ record FieldExtractionSource(
                 attempt.cropLeft(),
                 attempt.cropTop(),
                 attempt.cropWidth(),
-                attempt.cropHeight()
+                attempt.cropHeight(),
+                attempt.regionId(),
+                attempt.regionPurpose(),
+                attempt.semanticColumn(),
+                attempt.regionEvidenceIds(),
+                attempt.numericOnly()
         );
     }
 
@@ -130,12 +148,21 @@ record FieldExtractionSource(
             return safeSource.name();
         }
         int familyPage = row == null || row.page() <= 0 ? sourcePage() : row.page();
-        return "OCR|page=%d|crop=%s|psm=%s|lang=%s".formatted(
+        return "OCR|page=%d|crop=%s|region=%s|psm=%s|lang=%s".formatted(
                 familyPage,
                 cropId(),
+                regionId == null || regionId.isBlank() ? "full" : regionId,
                 pageSegmentationMode == null ? "unknown" : pageSegmentationMode.toString(),
                 languageKey()
         );
+    }
+
+    boolean targetedRegion() {
+        return regionPurpose != null || regionId != null;
+    }
+
+    boolean supportsEvidenceId(String evidenceId) {
+        return evidenceId != null && regionEvidenceIds.contains(evidenceId);
     }
 
     String normalizedTextFingerprint() {

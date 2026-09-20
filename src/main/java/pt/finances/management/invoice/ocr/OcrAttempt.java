@@ -23,7 +23,12 @@ public record OcrAttempt(
         double medianConfidence,
         double usefulTokenRatio,
         double qualityScore,
-        long durationMillis
+        long durationMillis,
+        String regionId,
+        RegionPurpose regionPurpose,
+        String semanticColumn,
+        List<String> regionEvidenceIds,
+        boolean numericOnly
 ) {
     public OcrAttempt {
         languages = languages == null ? List.of() : List.copyOf(languages);
@@ -31,6 +36,48 @@ public record OcrAttempt(
         pages = pages == null ? List.of() : List.copyOf(pages);
         tokens = tokens == null ? List.of() : List.copyOf(tokens);
         visualLines = visualLines == null ? List.of() : List.copyOf(visualLines);
+        regionEvidenceIds = regionEvidenceIds == null ? List.of() : List.copyOf(regionEvidenceIds);
+    }
+
+    public OcrAttempt(String id,
+                      int page,
+                      PreprocessedImage image,
+                      int pageSegmentationMode,
+                      List<String> languages,
+                      String rawText,
+                      List<PageEvidence> pages,
+                      List<TextToken> tokens,
+                      List<VisualLine> visualLines,
+                      boolean succeeded,
+                      String errorMessage,
+                      double meanConfidence,
+                      double medianConfidence,
+                      double usefulTokenRatio,
+                      double qualityScore,
+                      long durationMillis) {
+        this(
+                id,
+                page,
+                image,
+                pageSegmentationMode,
+                languages,
+                rawText,
+                pages,
+                tokens,
+                visualLines,
+                succeeded,
+                errorMessage,
+                meanConfidence,
+                medianConfidence,
+                usefulTokenRatio,
+                qualityScore,
+                durationMillis,
+                null,
+                null,
+                null,
+                List.of(),
+                false
+        );
     }
 
     public OcrAttemptSummary toSummary() {
@@ -54,7 +101,12 @@ public record OcrAttempt(
                 qualityScore,
                 durationMillis,
                 sampleLines(rawText),
-                errorMessage
+                errorMessage,
+                regionId,
+                regionPurpose,
+                semanticColumn,
+                regionEvidenceIds,
+                numericOnly
         );
     }
 

@@ -1,0 +1,33 @@
+package pt.finances.management.dto;
+
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+
+@Getter
+@Setter
+public class InvoiceProductLineRequestDTO {
+
+    @NotBlank
+    @Size(max = 255)
+    private String name;
+
+    @DecimalMin(value = "0.0000", inclusive = false)
+    private BigDecimal quantity;
+
+    @Size(max = 50)
+    private String unit;
+
+    @DecimalMin(value = "0.0000", inclusive = false)
+    private BigDecimal unitPrice;
+
+    @DecimalMin(value = "0.00", inclusive = false)
+    private BigDecimal totalPrice;
+
+    @Size(max = 255)
+    private String notes;
+}

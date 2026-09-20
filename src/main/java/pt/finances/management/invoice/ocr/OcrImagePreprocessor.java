@@ -16,6 +16,8 @@ import java.util.Set;
 
 public class OcrImagePreprocessor {
 
+    private final OcrRegionCropper regionCropper = new OcrRegionCropper();
+
     public List<PreprocessedImage> preprocess(Path inputImage,
                                               List<OcrPreprocessingStrategy> strategies,
                                               Path outputDirectory,
@@ -56,6 +58,57 @@ public class OcrImagePreprocessor {
                     crop.width(),
                     crop.height(),
                     crop.cropped()
+            ));
+            index++;
+        }
+        return images;
+    }
+
+    public PageImage pageImage(Path imageFile, int page, Integer dpi) throws IOException {
+        BufferedImage image = readImage(imageFile);
+        return new PageImage(page, imageFile, image.getWidth(), image.getHeight(), dpi);
+    }
+
+    public List<PreprocessedImage> preprocessRegion(PageImage pageImage,
+                                                    OcrRegion region,
+                                                    RegionOcrOptions options,
+                                                    Path outputDirectory) throws IOException {
+        Files.createDirectories(outputDirectory);
+        RegionOcrOptions safeOptions = options == null
+                ? new RegionOcrOptions(List.of(6), List.of(OcrPreprocessingStrategy.ORIGINAL), false, 1.0, 0)
+                : options;
+        BufferedImage original = readImage(pageImage.imageFile());
+        OcrRegionCropper.RegionPixelBounds bounds = regionCropper.bounds(pageImage, region, safeOptions.paddingPixels());
+        BufferedImage cropped = regionCropper.crop(original, bounds);
+
+        List<PreprocessedImage> images = new ArrayList<>();
+        int index = 1;
+        for (OcrPreprocessingStrategy strategy : uniqueStrategies(safeOptions.preprocessingStrategies())) {
+            BufferedImage processed = switch (strategy) {
+                case ORIGINAL -> copy(cropped);
+                case GRAYSCALE -> grayscale(cropped);
+                case HIGH_CONTRAST -> sharpen(contrastStretch(grayscale(cropped)));
+                case BINARIZED -> binarize(grayscale(cropped));
+                case UPSCALED_GRAYSCALE -> upscaleIfUseful(sharpen(grayscale(cropped)));
+            };
+            if (safeOptions.scaleFactor() > 1.0) {
+                processed = scale(processed, safeOptions.scaleFactor());
+            }
+
+            Path imagePath = outputDirectory.resolve("roi-%03d-%s.png".formatted(index, strategy.name().toLowerCase()));
+            ImageIO.write(processed, "png", imagePath.toFile());
+            images.add(new PreprocessedImage(
+                    imagePath,
+                    strategy,
+                    pageImage.width(),
+                    pageImage.height(),
+                    processed.getWidth(),
+                    processed.getHeight(),
+                    bounds.left(),
+                    bounds.top(),
+                    bounds.width(),
+                    bounds.height(),
+                    true
             ));
             index++;
         }
@@ -281,6 +334,24 @@ public class OcrImagePreprocessor {
         double scale = source.getWidth() < 900 || source.getHeight() < 1300 ? 2.0
                 : source.getWidth() < 1500 ? 1.5
                 : 1.0;
+        if (scale <= 1.0) {
+            return source;
+        }
+        int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
+        int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            graphics.drawImage(source, 0, 0, width, height, null);
+        } finally {
+            graphics.dispose();
+        }
+        return image;
+    }
+
+    private BufferedImage scale(BufferedImage source, double scale) {
         if (scale <= 1.0) {
             return source;
         }

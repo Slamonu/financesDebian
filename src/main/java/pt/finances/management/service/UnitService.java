@@ -1,0 +1,96 @@
+package pt.finances.management.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.finances.management.dto.UnitRequestDTO;
+import pt.finances.management.dto.UnitResponseDTO;
+import pt.finances.management.entity.FinanceUnit;
+import pt.finances.management.entity.User;
+import pt.finances.management.exception.ConflictException;
+import pt.finances.management.exception.ResourceNotFoundException;
+import pt.finances.management.repository.FinanceUnitRepository;
+
+import java.util.List;
+import java.util.Locale;
+
+@Service
+public class UnitService {
+
+    private static final List<String> DEFAULT_UNITS = List.of("un.", "kg", "g");
+
+    private final CurrentUserService currentUserService;
+    private final FinanceUnitRepository unitRepository;
+
+    public UnitService(CurrentUserService currentUserService,
+                       FinanceUnitRepository unitRepository) {
+        this.currentUserService = currentUserService;
+        this.unitRepository = unitRepository;
+    }
+
+    @Transactional
+    public List<UnitResponseDTO> getCurrentUserUnits() {
+        User user = currentUserService.getCurrentUser();
+        ensureDefaultUnits(user);
+        return unitRepository.findAllByUserIdOrderByNameAsc(user.getId()).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public UnitResponseDTO createUnitForCurrentUser(UnitRequestDTO request) {
+        User user = currentUserService.getCurrentUser();
+        String name = normalizeName(request.getName());
+        unitRepository.findByUserIdAndNameIgnoreCase(user.getId(), name)
+                .ifPresent(existingUnit -> {
+                    throw new ConflictException("Unit already exists");
+                });
+        FinanceUnit unit = unitRepository.save(FinanceUnit.builder()
+                .name(name)
+                .user(user)
+                .build());
+        return toResponse(unit);
+    }
+
+    @Transactional
+    public UnitResponseDTO updateUnitForCurrentUser(Long unitId, UnitRequestDTO request) {
+        User user = currentUserService.getCurrentUser();
+        FinanceUnit unit = unitRepository.findByIdAndUserId(unitId, user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Unit not found"));
+        String name = normalizeName(request.getName());
+        unitRepository.findByUserIdAndNameIgnoreCase(user.getId(), name)
+                .filter(existingUnit -> !existingUnit.getId().equals(unit.getId()))
+                .ifPresent(existingUnit -> {
+                    throw new ConflictException("Unit already exists");
+                });
+        unit.setName(name);
+        return toResponse(unit);
+    }
+
+    @Transactional
+    public void deleteUnitForCurrentUser(Long unitId) {
+        User user = currentUserService.getCurrentUser();
+        FinanceUnit unit = unitRepository.findByIdAndUserId(unitId, user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Unit not found"));
+        unitRepository.delete(unit);
+    }
+
+    private UnitResponseDTO toResponse(FinanceUnit unit) {
+        return new UnitResponseDTO(unit.getId(), unit.getName());
+    }
+
+    private void ensureDefaultUnits(User user) {
+        DEFAULT_UNITS.forEach(name -> unitRepository.findByUserIdAndNameIgnoreCase(user.getId(), name)
+                .orElseGet(() -> unitRepository.save(FinanceUnit.builder()
+                        .name(name)
+                        .user(user)
+                        .build())));
+    }
+
+    private String normalizeName(String name) {
+        String normalizedName = name == null ? "" : name.trim();
+        if (normalizedName.isBlank()) {
+            throw new IllegalArgumentException("Unit name is required");
+        }
+        return normalizedName.toLowerCase(Locale.ROOT);
+    }
+}

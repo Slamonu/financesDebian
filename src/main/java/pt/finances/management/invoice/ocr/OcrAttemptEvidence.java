@@ -23,7 +23,12 @@ public record OcrAttemptEvidence(
         Integer cropLeft,
         Integer cropTop,
         Integer cropWidth,
-        Integer cropHeight
+        Integer cropHeight,
+        String regionId,
+        RegionPurpose regionPurpose,
+        String semanticColumn,
+        List<String> regionEvidenceIds,
+        boolean numericOnly
 ) {
     public OcrAttemptEvidence {
         rawText = rawText == null ? "" : rawText;
@@ -37,6 +42,51 @@ public record OcrAttemptEvidence(
         cropTop = cropped ? cropTop : null;
         cropWidth = cropped ? cropWidth : null;
         cropHeight = cropped ? cropHeight : null;
+        semanticColumn = semanticColumn == null || semanticColumn.isBlank() ? null : semanticColumn;
+        regionEvidenceIds = regionEvidenceIds == null ? List.of() : List.copyOf(regionEvidenceIds);
+    }
+
+    public OcrAttemptEvidence(String id,
+                              int page,
+                              String rawText,
+                              List<PageEvidence> pages,
+                              List<TextToken> tokens,
+                              List<VisualLine> visualLines,
+                              double meanConfidence,
+                              double qualityScore,
+                              boolean selected,
+                              Integer pageSegmentationMode,
+                              List<String> languages,
+                              String preprocessing,
+                              boolean cropped,
+                              Integer cropLeft,
+                              Integer cropTop,
+                              Integer cropWidth,
+                              Integer cropHeight) {
+        this(
+                id,
+                page,
+                rawText,
+                pages,
+                tokens,
+                visualLines,
+                meanConfidence,
+                qualityScore,
+                selected,
+                pageSegmentationMode,
+                languages,
+                preprocessing,
+                cropped,
+                cropLeft,
+                cropTop,
+                cropWidth,
+                cropHeight,
+                null,
+                null,
+                null,
+                List.of(),
+                false
+        );
     }
 
     public OcrAttemptEvidence(String id,
@@ -65,7 +115,12 @@ public record OcrAttemptEvidence(
                 null,
                 null,
                 null,
-                null
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                false
         );
     }
 }

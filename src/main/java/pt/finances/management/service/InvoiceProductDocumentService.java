@@ -1,0 +1,263 @@
+package pt.finances.management.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import pt.finances.management.dto.InvoiceProductDocumentFileDTO;
+import pt.finances.management.dto.InvoiceProductDocumentResponseDTO;
+import pt.finances.management.dto.InvoiceProductLineRequestDTO;
+import pt.finances.management.dto.InvoiceProductLineResponseDTO;
+import pt.finances.management.dto.UnitResponseDTO;
+import pt.finances.management.entity.InvoiceProduct;
+import pt.finances.management.entity.InvoiceProductDocument;
+import pt.finances.management.entity.User;
+import pt.finances.management.exception.ResourceNotFoundException;
+import pt.finances.management.repository.InvoiceProductDocumentRepository;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+public class InvoiceProductDocumentService {
+
+    private static final long MAX_INVOICE_PRODUCT_DOCUMENT_BYTES = 20 * 1024 * 1024;
+    private static final List<String> SUPPORTED_INVOICE_PRODUCT_DOCUMENT_TYPES = List.of(
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+    );
+
+    private final CurrentUserService currentUserService;
+    private final InvoiceProductDocumentRepository documentRepository;
+    private final UnitService unitService;
+
+    public InvoiceProductDocumentService(CurrentUserService currentUserService,
+                                         InvoiceProductDocumentRepository documentRepository,
+                                         UnitService unitService) {
+        this.currentUserService = currentUserService;
+        this.documentRepository = documentRepository;
+        this.unitService = unitService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvoiceProductDocumentResponseDTO> getCurrentUserDocuments() {
+        User user = currentUserService.getCurrentUser();
+        return documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(user.getId())
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public InvoiceProductDocumentResponseDTO createDocumentForCurrentUser(MultipartFile file,
+                                                                          List<InvoiceProductLineRequestDTO> products) {
+        validateFile(file);
+        Map<String, String> unitsByNormalizedName = currentUserUnitsByNormalizedName();
+        List<InvoiceProductLineRequestDTO> normalizedProducts = validateAndNormalizeProducts(products, unitsByNormalizedName);
+        User user = currentUserService.getCurrentUser();
+
+        try {
+            InvoiceProductDocument document = new InvoiceProductDocument();
+            document.setUser(user);
+            document.setOriginalFilename(normalizeFilename(file.getOriginalFilename()));
+            document.setContentType(file.getContentType());
+            document.setSizeBytes(file.getSize());
+            document.setUploadedAt(Instant.now());
+            document.setData(file.getBytes());
+
+            List<InvoiceProduct> productEntities = new ArrayList<>();
+            for (int index = 0; index < normalizedProducts.size(); index++) {
+                InvoiceProductLineRequestDTO request = normalizedProducts.get(index);
+                InvoiceProduct product = new InvoiceProduct();
+                product.setDocument(document);
+                product.setLineNumber(index + 1);
+                product.setName(request.getName());
+                product.setQuantity(request.getQuantity());
+                product.setUnit(request.getUnit());
+                product.setUnitPrice(request.getUnitPrice());
+                product.setTotalPrice(request.getTotalPrice());
+                product.setNotes(request.getNotes());
+                productEntities.add(product);
+            }
+            document.setProducts(productEntities);
+
+            return toResponse(documentRepository.save(document));
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not store invoice product document", exception);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public InvoiceProductDocumentFileDTO getDocumentFileForCurrentUser(Long documentId) {
+        User user = currentUserService.getCurrentUser();
+        InvoiceProductDocument document = documentRepository.findByIdAndUserId(documentId, user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice product document not found"));
+        return new InvoiceProductDocumentFileDTO(
+                document.getOriginalFilename(),
+                document.getContentType(),
+                document.getSizeBytes(),
+                document.getData()
+        );
+    }
+
+    @Transactional
+    public void deleteDocumentForCurrentUser(Long documentId) {
+        User user = currentUserService.getCurrentUser();
+        InvoiceProductDocument document = documentRepository.findByIdAndUserId(documentId, user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice product document not found"));
+        documentRepository.delete(document);
+    }
+
+    private void validateFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Choose a PDF or image to upload");
+        }
+        if (file.getSize() > MAX_INVOICE_PRODUCT_DOCUMENT_BYTES) {
+            throw new IllegalArgumentException("Invoice product document must be 20 MB or smaller");
+        }
+        if (!SUPPORTED_INVOICE_PRODUCT_DOCUMENT_TYPES.contains(file.getContentType())) {
+            throw new IllegalArgumentException("Only PDF, JPEG, PNG, and WebP files are supported");
+        }
+    }
+
+    private List<InvoiceProductLineRequestDTO> validateAndNormalizeProducts(List<InvoiceProductLineRequestDTO> products,
+                                                                            Map<String, String> unitsByNormalizedName) {
+        if (products == null || products.isEmpty()) {
+            throw new IllegalArgumentException("Add at least one product");
+        }
+        List<InvoiceProductLineRequestDTO> normalizedProducts = new ArrayList<>();
+        for (int index = 0; index < products.size(); index++) {
+            InvoiceProductLineRequestDTO product = products.get(index);
+            if (product == null) {
+                continue;
+            }
+            product.setName(normalizeRequiredText(product.getName(), 255, "Product name is required"));
+            product.setUnit(normalizeRequiredUnit(product.getUnit(), unitsByNormalizedName));
+            product.setNotes(normalizeOptionalText(product.getNotes(), 255, "Product notes must be 255 characters or fewer"));
+            product.setQuantity(requirePositive(product.getQuantity(), "Product quantity is required", "Product quantity must be greater than zero"));
+            product.setUnitPrice(requirePositive(product.getUnitPrice(), "Product unit price is required", "Product unit price must be greater than zero"));
+            product.setTotalPrice(normalizeDerivedTotalPrice(product));
+            normalizedProducts.add(product);
+        }
+        if (normalizedProducts.isEmpty()) {
+            throw new IllegalArgumentException("Add at least one product");
+        }
+        return normalizedProducts;
+    }
+
+    private BigDecimal normalizeDerivedTotalPrice(InvoiceProductLineRequestDTO product) {
+        BigDecimal expectedTotalPrice = product.getQuantity()
+                .multiply(product.getUnitPrice())
+                .setScale(2, RoundingMode.HALF_UP);
+        if (product.getTotalPrice() != null) {
+            BigDecimal submittedTotalPrice = product.getTotalPrice().setScale(2, RoundingMode.HALF_UP);
+            if (submittedTotalPrice.compareTo(expectedTotalPrice) != 0) {
+                throw new IllegalArgumentException("Product total price must equal quantity multiplied by unit price");
+            }
+        }
+        return expectedTotalPrice;
+    }
+
+    private Map<String, String> currentUserUnitsByNormalizedName() {
+        return unitService.getCurrentUserUnits().stream()
+                .collect(Collectors.toMap(
+                        unit -> normalizeUnitLookup(unit.name()),
+                        UnitResponseDTO::name,
+                        (first, second) -> first
+                ));
+    }
+
+    private String normalizeRequiredUnit(String value, Map<String, String> unitsByNormalizedName) {
+        String normalized = normalizeOptionalText(value, 50, "Product unit must be 50 characters or fewer");
+        if (normalized == null) {
+            throw new IllegalArgumentException("Product unit is required");
+        }
+        String unit = unitsByNormalizedName.get(normalizeUnitLookup(normalized));
+        if (unit == null) {
+            throw new IllegalArgumentException("Product unit must be one of your configured units");
+        }
+        return unit;
+    }
+
+    private String normalizeUnitLookup(String value) {
+        return String.valueOf(value).trim().toLowerCase(Locale.ROOT);
+    }
+
+    private void validatePositive(BigDecimal value, String message) {
+        if (value != null && value.signum() <= 0) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    private BigDecimal requirePositive(BigDecimal value, String requiredMessage, String positiveMessage) {
+        if (value == null) {
+            throw new IllegalArgumentException(requiredMessage);
+        }
+        validatePositive(value, positiveMessage);
+        return value;
+    }
+
+    private String normalizeRequiredText(String value, int maxLength, String blankMessage) {
+        String normalized = normalizeOptionalText(value, maxLength, blankMessage);
+        if (normalized == null) {
+            throw new IllegalArgumentException(blankMessage);
+        }
+        return normalized;
+    }
+
+    private String normalizeOptionalText(String value, int maxLength, String lengthMessage) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = value.trim();
+        if (normalized.isBlank()) {
+            return null;
+        }
+        if (normalized.length() > maxLength) {
+            throw new IllegalArgumentException(lengthMessage);
+        }
+        return normalized;
+    }
+
+    private String normalizeFilename(String filename) {
+        if (filename == null || filename.isBlank()) {
+            return "invoice-products";
+        }
+        return filename.replaceAll("[\\\\/]+", "_").trim();
+    }
+
+    private InvoiceProductDocumentResponseDTO toResponse(InvoiceProductDocument document) {
+        List<InvoiceProductLineResponseDTO> products = document.getProducts() == null
+                ? List.of()
+                : document.getProducts().stream().map(this::toResponse).toList();
+        return new InvoiceProductDocumentResponseDTO(
+                document.getId(),
+                document.getOriginalFilename(),
+                document.getContentType(),
+                document.getSizeBytes(),
+                document.getUploadedAt(),
+                products.size(),
+                products
+        );
+    }
+
+    private InvoiceProductLineResponseDTO toResponse(InvoiceProduct product) {
+        return new InvoiceProductLineResponseDTO(
+                product.getId(),
+                product.getName(),
+                product.getQuantity(),
+                product.getUnit(),
+                product.getUnitPrice(),
+                product.getTotalPrice(),
+                product.getNotes()
+        );
+    }
+}

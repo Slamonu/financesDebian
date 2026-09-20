@@ -9,6 +9,7 @@ import pt.finances.management.invoice.model.ReconstructedRow;
 import pt.finances.management.invoice.model.RowClassification;
 import pt.finances.management.invoice.model.RowRole;
 import pt.finances.management.invoice.model.TextToken;
+import pt.finances.management.invoice.ocr.RegionPurpose;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -29,6 +30,9 @@ class LineItemFinancialReconstructor {
 
     private static final BigDecimal CENT_TOLERANCE = new BigDecimal("0.02");
     private static final BigDecimal ITEM_ARITHMETIC_TOLERANCE = new BigDecimal("0.05");
+    private static final double MIN_ARITHMETIC_OPERAND_CONFIDENCE = 0.60;
+    private static final double MIN_STANDALONE_SELECTION_CONFIDENCE = 0.80;
+    private static final double COLUMN_MATCH_DISTANCE = 0.09;
     private static final Set<String> FUEL_TERMS = Set.of("gasolina", "gasoleo", "diesel", "combustivel");
     private static final Pattern NUMERIC_TOKEN_PATTERN = Pattern.compile("[+\\-]?[0-9OIl|SGBg)]+(?:[,.][0-9OIl|SGBg)]+)?");
 
@@ -49,12 +53,13 @@ class LineItemFinancialReconstructor {
         Map<String, SelectedDiscount> selectedDiscounts = new LinkedHashMap<>();
         boolean singleItemDiscountDocument = safeItems.size() == 1
                 && safeAdjustments.size() == 1
+                && "DISCOUNT".equalsIgnoreCase(safeAdjustments.getFirst().type())
                 && amounts != null
                 && amounts.grossTotal() != null;
 
         for (int itemIndex = 0; itemIndex < safeItems.size(); itemIndex++) {
             LineItem item = safeItems.get(itemIndex);
-            List<ItemRowContext> itemRows = itemRowsForIndex(sources, itemIndex);
+            List<ItemRowContext> itemRows = itemRowsForIndex(sources, itemIndex, item);
             if (!isFuelLike(item, itemRows)) {
                 reconstructedItems.add(item);
                 continue;
@@ -64,17 +69,22 @@ class LineItemFinancialReconstructor {
                     .toList();
             numericCandidates.forEach(candidate -> debugCandidates.add(toCandidateValue(item, candidate)));
 
-            SelectedItemValues selected = selectItemValues(item, numericCandidates);
+            Optional<DiscountLink> link = discountLink(item, safeItems, safeAdjustments, sources);
+            SelectedItemValues selected = selectItemValues(
+                    item,
+                    numericCandidates,
+                    amounts == null ? null : amounts.grossTotal(),
+                    singleItemDiscountDocument && link.isPresent()
+            );
             debugCandidates.addAll(selectedLineCandidates(item, selected));
             String rawDescription = rawDescription(item, itemRows);
             String displayName = displayName(rawDescription, item);
             String semanticProductType = semanticProductType(rawDescription, item);
 
-            Optional<DiscountLink> link = discountLink(item, safeItems, safeAdjustments, sources);
             SelectedDiscount selectedDiscount = null;
             if (link.isPresent()) {
                 Adjustment adjustment = safeAdjustments.getFirst();
-                List<DiscountAmountCandidate> discountCandidates = discountCandidates(sources, 0, selected.preDiscountAmount());
+                List<DiscountAmountCandidate> discountCandidates = discountCandidates(sources, adjustment, 0, selected.preDiscountAmount());
                 discountCandidates.forEach(candidate -> debugCandidates.add(toCandidateValue(adjustment, candidate)));
                 selectedDiscount = selectDiscount(
                         adjustment,
@@ -199,9 +209,18 @@ class LineItemFinancialReconstructor {
         return new LineItemFinancialReconstructionResult(reconstructedItems, reconstructedAdjustments, debugCandidates);
     }
 
-    private List<ItemRowContext> itemRowsForIndex(List<FieldExtractionSource> sources, int itemIndex) {
+    private List<ItemRowContext> itemRowsForIndex(List<FieldExtractionSource> sources, int itemIndex, LineItem item) {
         List<ItemRowContext> contexts = new ArrayList<>();
         for (FieldExtractionSource source : sources == null ? List.<FieldExtractionSource>of() : sources) {
+            if (source.targetedRegion()
+                    && source.regionPurpose() != null
+                    && source.regionPurpose().itemRelated()
+                    && intersects(source.regionEvidenceIds(), item.evidenceIds())) {
+                for (ReconstructedRow row : targetedItemRows(source, item)) {
+                    contexts.add(new ItemRowContext(source, row, previousRow(source, row), tokensForRow(source, row)));
+                }
+                continue;
+            }
             List<ReconstructedRow> itemRows = source.rows().stream()
                     .filter(row -> {
                         RowClassification classification = source.classifications().get(row.id());
@@ -215,6 +234,41 @@ class LineItemFinancialReconstructor {
             contexts.add(new ItemRowContext(source, row, previousRow(source, row), tokensForRow(source, row)));
         }
         return contexts;
+    }
+
+    private List<ReconstructedRow> targetedItemRows(FieldExtractionSource source, LineItem item) {
+        RegionPurpose purpose = source.regionPurpose();
+        if (purpose == RegionPurpose.ITEM_BLOCK) {
+            List<ReconstructedRow> classifiedItemRows = source.rows().stream()
+                    .filter(row -> {
+                        RowClassification classification = source.classifications().get(row.id());
+                        return classification != null && classification.role() == RowRole.ITEM;
+                    })
+                    .toList();
+            if (!classifiedItemRows.isEmpty()) {
+                return classifiedItemRows;
+            }
+            return source.rows().stream()
+                    .filter(this::rowLooksLikeItem)
+                    .toList();
+        }
+        if (purpose == RegionPurpose.ITEM_ROW
+                || purpose == RegionPurpose.ITEM_DESCRIPTION
+                || purpose == RegionPurpose.ITEM_QUANTITY
+                || purpose == RegionPurpose.ITEM_UNIT
+                || purpose == RegionPurpose.ITEM_UNIT_PRICE
+                || purpose == RegionPurpose.ITEM_AMOUNT) {
+            return source.rows();
+        }
+        return List.of();
+    }
+
+    private boolean rowLooksLikeItem(ReconstructedRow row) {
+        String normalized = TextNormalizer.normalize(row == null ? "" : row.rawText());
+        if (containsAny(normalized, "desconto", "iva", "isp", "total", "cartao", "bancario")) {
+            return false;
+        }
+        return SemanticTextMatcher.bestTokenMatch(normalized, FUEL_TERMS, 0.74).isPresent();
     }
 
     private Optional<ReconstructedRow> previousRow(FieldExtractionSource source, ReconstructedRow row) {
@@ -285,6 +339,7 @@ class LineItemFinancialReconstructor {
                 context.source().source(),
                 context.source().sourceAttemptId(),
                 List.of(context.row().id()),
+                List.of(),
                 List.of(reason),
                 context.source().evidenceFamilyKey(context.row()),
                 context.source().sourceFamilyKey()
@@ -297,9 +352,9 @@ class LineItemFinancialReconstructor {
                                                      ColumnAnchors anchors,
                                                      boolean literUnitNearby) {
         List<ItemNumericCandidate> candidates = new ArrayList<>();
-        addRoleCandidate(candidates, context, token, interpretation, ItemValueRole.QUANTITY, quantityScore(token, interpretation, anchors, literUnitNearby), quantityReasons(token, interpretation, anchors, literUnitNearby));
-        addRoleCandidate(candidates, context, token, interpretation, ItemValueRole.UNIT_PRICE, unitPriceScore(token, interpretation, anchors), unitPriceReasons(token, interpretation, anchors));
-        addRoleCandidate(candidates, context, token, interpretation, ItemValueRole.PRE_DISCOUNT_AMOUNT, amountScore(token, interpretation, anchors), amountReasons(token, interpretation, anchors));
+        addRoleCandidate(candidates, context, token, interpretation, ItemValueRole.QUANTITY, anchors, quantityScore(token, interpretation, anchors, literUnitNearby), quantityReasons(token, interpretation, anchors, literUnitNearby));
+        addRoleCandidate(candidates, context, token, interpretation, ItemValueRole.UNIT_PRICE, anchors, unitPriceScore(token, interpretation, anchors), unitPriceReasons(token, interpretation, anchors));
+        addRoleCandidate(candidates, context, token, interpretation, ItemValueRole.PRE_DISCOUNT_AMOUNT, anchors, amountScore(token, interpretation, anchors), amountReasons(token, interpretation, anchors));
         return candidates;
     }
 
@@ -308,25 +363,97 @@ class LineItemFinancialReconstructor {
                                   TextToken token,
                                   NumericInterpretation interpretation,
                                   ItemValueRole role,
+                                  ColumnAnchors anchors,
                                   double confidence,
                                   List<String> roleReasons) {
+        if (!roleAllowed(context.source(), role)) {
+            return;
+        }
+        if (!roleGeometryAllowed(context.source(), token, role, anchors)) {
+            return;
+        }
         if (confidence < 0.42) {
             return;
         }
         List<String> reasons = new ArrayList<>(List.of("OCR_NUMERIC_VALUE", "ITEM_ROW_NUMERIC_TOKEN"));
         reasons.addAll(interpretation.reasons());
         reasons.addAll(roleReasons);
+        double semanticBonus = targetedRoleBonus(context.source(), role, reasons);
         candidates.add(new ItemNumericCandidate(
                 role,
                 interpretation.value(),
-                clamp(confidence),
+                clamp(confidence + semanticBonus),
                 context.source().source(),
                 context.source().sourceAttemptId(),
                 List.of(context.row().id(), token.id()),
+                List.of(token.id()),
                 reasons,
                 context.source().evidenceFamilyKey(context.row()),
                 context.source().sourceFamilyKey()
         ));
+    }
+
+    private boolean roleAllowed(FieldExtractionSource source, ItemValueRole role) {
+        RegionPurpose purpose = source.regionPurpose();
+        if (purpose == null) {
+            return true;
+        }
+        return switch (purpose) {
+            case ITEM_QUANTITY -> role == ItemValueRole.QUANTITY;
+            case ITEM_UNIT_PRICE -> role == ItemValueRole.UNIT_PRICE;
+            case ITEM_AMOUNT -> role == ItemValueRole.PRE_DISCOUNT_AMOUNT || role == ItemValueRole.FINAL_LINE_AMOUNT;
+            case ITEM_DESCRIPTION, ITEM_UNIT -> false;
+            case ITEM_BLOCK, ITEM_ROW -> true;
+            default -> true;
+        };
+    }
+
+    private double targetedRoleBonus(FieldExtractionSource source, ItemValueRole role, List<String> reasons) {
+        RegionPurpose purpose = source.regionPurpose();
+        if (purpose == null) {
+            return 0.0;
+        }
+        reasons.add("TARGETED_OCR_REGION");
+        if (source.numericOnly()) {
+            reasons.add("NUMERIC_CELL_OCR");
+        }
+        return switch (purpose) {
+            case ITEM_QUANTITY -> {
+                reasons.add("SEMANTIC_COLUMN_QUANTITY");
+                yield role == ItemValueRole.QUANTITY ? 0.18 : 0.0;
+            }
+            case ITEM_UNIT_PRICE -> {
+                reasons.add("SEMANTIC_COLUMN_UNIT_PRICE");
+                yield role == ItemValueRole.UNIT_PRICE ? 0.18 : 0.0;
+            }
+            case ITEM_AMOUNT -> {
+                reasons.add("SEMANTIC_COLUMN_AMOUNT");
+                yield role == ItemValueRole.PRE_DISCOUNT_AMOUNT ? 0.18 : 0.0;
+            }
+            case ITEM_ROW, ITEM_BLOCK -> 0.06;
+            default -> 0.0;
+        };
+    }
+
+    private boolean roleGeometryAllowed(FieldExtractionSource source,
+                                        TextToken token,
+                                        ItemValueRole role,
+                                        ColumnAnchors anchors) {
+        RegionPurpose purpose = source.regionPurpose();
+        if (purpose != RegionPurpose.ITEM_BLOCK && purpose != RegionPurpose.ITEM_ROW) {
+            return true;
+        }
+        if (!anchors.hasAny()) {
+            return true;
+        }
+        return switch (role) {
+            case QUANTITY -> anchors.quantityX().isPresent()
+                    && closeToColumn(token, anchors.quantityX().getAsDouble());
+            case UNIT_PRICE -> anchors.unitPriceX().isPresent()
+                    && closeToColumn(token, anchors.unitPriceX().getAsDouble());
+            case PRE_DISCOUNT_AMOUNT, FINAL_LINE_AMOUNT -> anchors.amountX().isPresent()
+                    && closeToColumn(token, anchors.amountX().getAsDouble());
+        };
     }
 
     private double quantityScore(TextToken token, NumericInterpretation interpretation, ColumnAnchors anchors, boolean literUnitNearby) {
@@ -354,7 +481,7 @@ class LineItemFinancialReconstructor {
         if (literUnitNearby) {
             reasons.add("LITER_UNIT_NEARBY");
         }
-        if (anchors.quantityX().isPresent() && distance(token.x(), anchors.quantityX().getAsDouble()) < 0.09) {
+        if (anchors.quantityX().isPresent() && closeToColumn(token, anchors.quantityX().getAsDouble())) {
             reasons.add("QUANTITY_COLUMN");
         }
         return reasons;
@@ -378,7 +505,7 @@ class LineItemFinancialReconstructor {
         if (scaleBetween(interpretation.value(), 3, 4)) {
             reasons.add("UNIT_PRICE_DECIMAL_SHAPE");
         }
-        if (anchors.unitPriceX().isPresent() && distance(token.x(), anchors.unitPriceX().getAsDouble()) < 0.09) {
+        if (anchors.unitPriceX().isPresent() && closeToColumn(token, anchors.unitPriceX().getAsDouble())) {
             reasons.add("UNIT_PRICE_COLUMN");
         }
         return reasons;
@@ -400,7 +527,7 @@ class LineItemFinancialReconstructor {
         if (scaleBetween(interpretation.value(), 2, 2)) {
             reasons.add("MONEY_AMOUNT_SHAPE");
         }
-        if (anchors.amountX().isPresent() && distance(token.x(), anchors.amountX().getAsDouble()) < 0.09) {
+        if (anchors.amountX().isPresent() && closeToColumn(token, anchors.amountX().getAsDouble())) {
             reasons.add("ITEM_AMOUNT_COLUMN");
         }
         return reasons;
@@ -410,15 +537,31 @@ class LineItemFinancialReconstructor {
         return 0.28 + Math.max(0.0, token.sourceConfidence()) * 0.22;
     }
 
-    private SelectedItemValues selectItemValues(LineItem item, List<ItemNumericCandidate> candidates) {
+    private SelectedItemValues selectItemValues(LineItem item,
+                                                List<ItemNumericCandidate> candidates,
+                                                BigDecimal grossTotal,
+                                                boolean linkedSingleItemDiscount) {
         List<ItemNumericCandidate> quantities = bestByValue(candidates, ItemValueRole.QUANTITY);
         List<ItemNumericCandidate> unitPrices = bestByValue(candidates, ItemValueRole.UNIT_PRICE);
-        List<ItemNumericCandidate> amounts = bestByValue(candidates, ItemValueRole.PRE_DISCOUNT_AMOUNT);
+        List<ItemNumericCandidate> amounts = bestByValue(candidates, ItemValueRole.PRE_DISCOUNT_AMOUNT)
+                .stream()
+                .filter(candidate -> !contradictsSingleItemDiscountTotal(candidate, grossTotal, linkedSingleItemDiscount))
+                .toList();
 
         ItemCombination best = null;
         for (ItemNumericCandidate quantity : quantities) {
             for (ItemNumericCandidate unitPrice : unitPrices) {
                 for (ItemNumericCandidate amount : amounts) {
+                    if (!eligibleForArithmetic(quantity)
+                            || !eligibleForArithmetic(unitPrice)
+                            || !eligibleForArithmetic(amount)) {
+                        continue;
+                    }
+                    if (reusesTokenEvidence(quantity, unitPrice)
+                            || reusesTokenEvidence(quantity, amount)
+                            || reusesTokenEvidence(unitPrice, amount)) {
+                        continue;
+                    }
                     BigDecimal expected = quantity.value().multiply(unitPrice.value()).setScale(2, RoundingMode.HALF_UP);
                     if (!close(expected, amount.value(), ITEM_ARITHMETIC_TOLERANCE)) {
                         continue;
@@ -432,11 +575,27 @@ class LineItemFinancialReconstructor {
             }
         }
 
-        ItemNumericCandidate selectedQuantity = best == null ? bestCandidate(quantities, 0.80).orElse(null) : best.quantity();
-        ItemNumericCandidate selectedUnitPrice = best == null ? bestCandidate(unitPrices, 0.80).orElse(null) : best.unitPrice();
-        ItemNumericCandidate selectedAmount = best == null ? bestCandidate(amounts, 0.80).orElse(null) : best.amount();
+        ItemNumericCandidate selectedQuantity = best == null ? bestStandaloneCandidate(quantities).orElse(null) : best.quantity();
+        ItemNumericCandidate selectedUnitPrice = best == null ? bestStandaloneCandidate(unitPrices).orElse(null) : best.unitPrice();
+        ItemNumericCandidate selectedAmount = best == null ? bestStandaloneCandidate(amounts).orElse(null) : best.amount();
+        BigDecimal fallbackPreDiscountAmount = item.printedLineTotal();
+        boolean fallbackContradictsSingleItemDiscount = contradictsSingleItemDiscountTotal(
+                fallbackPreDiscountAmount,
+                grossTotal,
+                linkedSingleItemDiscount
+        );
+        if (fallbackContradictsSingleItemDiscount) {
+            fallbackPreDiscountAmount = null;
+        }
 
-        List<String> amountReasons = selectedAmount == null ? List.of() : selectedAmount.reasons();
+        List<String> amountReasons;
+        if (selectedAmount != null) {
+            amountReasons = selectedAmount.reasons();
+        } else if (fallbackContradictsSingleItemDiscount) {
+            amountReasons = List.of("REJECTED_SINGLE_ITEM_DISCOUNT_TOTAL_CONTRADICTION");
+        } else {
+            amountReasons = List.of();
+        }
         double amountConfidence = selectedAmount == null ? 0.0 : selectedAmount.confidence();
         if (best != null && selectedAmount != null) {
             amountReasons = mergedStrings(amountReasons, List.of("QUANTITY_UNIT_PRICE_RECONCILES"));
@@ -446,7 +605,7 @@ class LineItemFinancialReconstructor {
         return new SelectedItemValues(
                 selectedQuantity == null ? item.quantity() : selectedQuantity.value(),
                 selectedUnitPrice == null ? item.unitPrice() : selectedUnitPrice.value(),
-                selectedAmount == null ? item.printedLineTotal() : selectedAmount.value().setScale(2, RoundingMode.HALF_UP),
+                selectedAmount == null ? fallbackPreDiscountAmount : selectedAmount.value().setScale(2, RoundingMode.HALF_UP),
                 selectedQuantity == null ? 0.0 : selectedQuantity.confidence(),
                 selectedUnitPrice == null ? 0.0 : selectedUnitPrice.confidence(),
                 amountConfidence,
@@ -461,6 +620,62 @@ class LineItemFinancialReconstructor {
                 List.of(),
                 List.of()
         );
+    }
+
+    private boolean eligibleForArithmetic(ItemNumericCandidate candidate) {
+        return candidate != null
+                && candidate.confidence() >= MIN_ARITHMETIC_OPERAND_CONFIDENCE
+                && roleEvidenceSupported(candidate);
+    }
+
+    private Optional<ItemNumericCandidate> bestStandaloneCandidate(List<ItemNumericCandidate> candidates) {
+        return candidates.stream()
+                .filter(candidate -> candidate.confidence() >= MIN_STANDALONE_SELECTION_CONFIDENCE)
+                .filter(this::roleEvidenceSupported)
+                .max(Comparator.comparingDouble(ItemNumericCandidate::confidence));
+    }
+
+    private boolean roleEvidenceSupported(ItemNumericCandidate candidate) {
+        if (candidate == null) {
+            return false;
+        }
+        List<String> reasons = candidate.reasons();
+        if (reasons.contains("EXISTING_LINE_ITEM_VALUE")) {
+            return true;
+        }
+        return switch (candidate.role()) {
+            case QUANTITY -> reasons.contains("SEMANTIC_COLUMN_QUANTITY")
+                    || reasons.contains("QUANTITY_COLUMN")
+                    || (reasons.contains("QUANTITY_DECIMAL_SHAPE") && reasons.contains("LITER_UNIT_NEARBY"));
+            case UNIT_PRICE -> reasons.contains("SEMANTIC_COLUMN_UNIT_PRICE")
+                    || reasons.contains("UNIT_PRICE_COLUMN")
+                    || reasons.contains("UNIT_PRICE_DECIMAL_SHAPE");
+            case PRE_DISCOUNT_AMOUNT, FINAL_LINE_AMOUNT -> reasons.contains("SEMANTIC_COLUMN_AMOUNT")
+                    || reasons.contains("ITEM_AMOUNT_COLUMN");
+        };
+    }
+
+    private boolean reusesTokenEvidence(ItemNumericCandidate left, ItemNumericCandidate right) {
+        if (left == null || right == null || left.tokenEvidenceIds().isEmpty() || right.tokenEvidenceIds().isEmpty()) {
+            return false;
+        }
+        return intersects(left.tokenEvidenceIds(), right.tokenEvidenceIds());
+    }
+
+    private boolean contradictsSingleItemDiscountTotal(ItemNumericCandidate candidate,
+                                                      BigDecimal grossTotal,
+                                                      boolean linkedSingleItemDiscount) {
+        return candidate != null && contradictsSingleItemDiscountTotal(candidate.value(), grossTotal, linkedSingleItemDiscount);
+    }
+
+    private boolean contradictsSingleItemDiscountTotal(BigDecimal amount,
+                                                      BigDecimal grossTotal,
+                                                      boolean linkedSingleItemDiscount) {
+        return linkedSingleItemDiscount
+                && amount != null
+                && grossTotal != null
+                && amount.compareTo(grossTotal) < 0
+                && !close(amount, grossTotal, CENT_TOLERANCE);
     }
 
     private List<ItemNumericCandidate> bestByValue(List<ItemNumericCandidate> candidates, ItemValueRole role) {
@@ -530,16 +745,26 @@ class LineItemFinancialReconstructor {
     }
 
     private List<DiscountAmountCandidate> discountCandidates(List<FieldExtractionSource> sources,
+                                                            Adjustment adjustment,
                                                             int adjustmentIndex,
                                                             BigDecimal itemAmountColumnValue) {
         List<DiscountAmountCandidate> candidates = new ArrayList<>();
         for (FieldExtractionSource source : sources == null ? List.<FieldExtractionSource>of() : sources) {
-            List<ReconstructedRow> discountRows = source.rows().stream()
-                    .filter(row -> {
-                        RowClassification classification = source.classifications().get(row.id());
-                        return classification != null && classification.role() == RowRole.DISCOUNT;
-                    })
-                    .toList();
+            List<ReconstructedRow> discountRows;
+            if (source.targetedRegion()
+                    && source.regionPurpose() != null
+                    && source.regionPurpose().discountRelated()
+                    && adjustment != null
+                    && intersects(source.regionEvidenceIds(), adjustment.evidenceIds())) {
+                discountRows = source.rows();
+            } else {
+                discountRows = source.rows().stream()
+                        .filter(row -> {
+                            RowClassification classification = source.classifications().get(row.id());
+                            return classification != null && classification.role() == RowRole.DISCOUNT;
+                        })
+                        .toList();
+            }
             if (adjustmentIndex >= discountRows.size()) {
                 continue;
             }
@@ -566,6 +791,16 @@ class LineItemFinancialReconstructor {
                     if (itemAmountColumnValue != null && interpretation.value().compareTo(itemAmountColumnValue) < 0) {
                         score += 0.04;
                         reasons.add("DISCOUNT_LESS_THAN_ITEM_AMOUNT");
+                    }
+                    if (source.regionPurpose() == RegionPurpose.DISCOUNT_ROW || source.regionPurpose() == RegionPurpose.DISCOUNT_AMOUNT) {
+                        score += source.regionPurpose() == RegionPurpose.DISCOUNT_AMOUNT ? 0.16 : 0.06;
+                        reasons.add("TARGETED_OCR_REGION");
+                    }
+                    if (source.regionPurpose() == RegionPurpose.DISCOUNT_AMOUNT) {
+                        reasons.add("SEMANTIC_COLUMN_DISCOUNT_AMOUNT");
+                    }
+                    if (source.numericOnly()) {
+                        reasons.add("NUMERIC_CELL_OCR");
                     }
                     if (score >= 0.50) {
                         candidates.add(new DiscountAmountCandidate(
@@ -606,6 +841,9 @@ class LineItemFinancialReconstructor {
             confidence += 0.20;
             reasons.add("LINE_TOTAL_MINUS_DISCOUNT_RECONCILES");
         }
+        if (discountConflictsWithSupportedTransaction(selected, preDiscountAmount, grossTotal, singleItemDiscountDocument)) {
+            return Optional.empty();
+        }
         boolean directMoneyShape = selected.reasons().contains("MONEY_AMOUNT_SHAPE");
         if (!directMoneyShape && !reconcilesWithSupportedPreDiscount) {
             return Optional.empty();
@@ -620,6 +858,20 @@ class LineItemFinancialReconstructor {
                 reasons,
                 merged(adjustment.evidenceIds(), selected.evidenceIds())
         ));
+    }
+
+    private boolean discountConflictsWithSupportedTransaction(DiscountAmountCandidate candidate,
+                                                             BigDecimal preDiscountAmount,
+                                                             BigDecimal grossTotal,
+                                                             boolean singleItemDiscountDocument) {
+        if (!singleItemDiscountDocument || candidate == null || preDiscountAmount == null || grossTotal == null) {
+            return false;
+        }
+        BigDecimal expectedDiscount = preDiscountAmount.subtract(grossTotal).setScale(2, RoundingMode.HALF_UP);
+        if (expectedDiscount.signum() < 0) {
+            return true;
+        }
+        return !close(candidate.amount(), expectedDiscount, CENT_TOLERANCE);
     }
 
     private double discountScore(DiscountAmountCandidate candidate,
@@ -668,6 +920,14 @@ class LineItemFinancialReconstructor {
         if (selectedDiscount != null) {
             evidenceIds = merged(evidenceIds, selectedDiscount.evidenceIds());
         }
+        BigDecimal printedLineTotal;
+        if (selected.preDiscountAmount() != null) {
+            printedLineTotal = selected.preDiscountAmount();
+        } else if (selected.preDiscountReasons().contains("REJECTED_SINGLE_ITEM_DISCOUNT_TOTAL_CONTRADICTION")) {
+            printedLineTotal = null;
+        } else {
+            printedLineTotal = item.printedLineTotal();
+        }
 
         return new LineItem(
                 item.id(),
@@ -679,7 +939,7 @@ class LineItemFinancialReconstructor {
                 item.netAmount(),
                 item.taxAmount(),
                 finalAmount == null ? item.grossAmount() : finalAmount,
-                selected.preDiscountAmount() == null ? item.printedLineTotal() : selected.preDiscountAmount(),
+                printedLineTotal,
                 item.taxRate(),
                 item.category(),
                 Math.max(item.confidence(), averageKnown(item.confidence(), selected.preDiscountConfidence(), finalConfidence)),
@@ -969,6 +1229,13 @@ class LineItemFinancialReconstructor {
         return scale >= min && scale <= max;
     }
 
+    private boolean closeToColumn(TextToken token, double anchorX) {
+        double tokenLeft = token.x();
+        double tokenCenter = token.x() + token.width() / 2.0;
+        return distance(tokenLeft, anchorX) < COLUMN_MATCH_DISTANCE
+                || distance(tokenCenter, anchorX) < COLUMN_MATCH_DISTANCE;
+    }
+
     private double proximityBonus(double x, double anchorX, double max) {
         double distance = distance(x, anchorX);
         if (distance > 0.18) {
@@ -1030,6 +1297,24 @@ class LineItemFinancialReconstructor {
 
     private List<String> mergedStrings(List<String> left, List<String> right) {
         return merged(left, right);
+    }
+
+    private boolean intersects(List<String> left, List<String> right) {
+        if (left == null || right == null || left.isEmpty() || right.isEmpty()) {
+            return false;
+        }
+        Set<String> rightSet = new LinkedHashSet<>(right);
+        return left.stream().anyMatch(rightSet::contains);
+    }
+
+    private boolean containsAny(String value, String... needles) {
+        String normalized = value == null ? "" : value.toLowerCase(Locale.ROOT);
+        for (String needle : needles) {
+            if (normalized.contains(needle)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<String> dedupe(List<String> values) {
@@ -1108,6 +1393,10 @@ class LineItemFinancialReconstructor {
             }
             return OptionalDouble.empty();
         }
+
+        private boolean hasAny() {
+            return quantityX.isPresent() || unitPriceX.isPresent() || amountX.isPresent();
+        }
     }
 
     private record OptionalDouble(boolean present, double value) {
@@ -1141,17 +1430,19 @@ class LineItemFinancialReconstructor {
             EvidenceSource source,
             String sourceAttemptId,
             List<String> evidenceIds,
+            List<String> tokenEvidenceIds,
             List<String> reasons,
             String evidenceFamilyKey,
             String sourceFamilyKey
     ) {
         private ItemNumericCandidate {
             evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
+            tokenEvidenceIds = tokenEvidenceIds == null ? List.of() : List.copyOf(tokenEvidenceIds);
             reasons = reasons == null ? List.of() : List.copyOf(reasons);
         }
 
         ItemNumericCandidate withValue(BigDecimal value) {
-            return new ItemNumericCandidate(role, value, confidence, source, sourceAttemptId, evidenceIds, reasons, evidenceFamilyKey, sourceFamilyKey);
+            return new ItemNumericCandidate(role, value, confidence, source, sourceAttemptId, evidenceIds, tokenEvidenceIds, reasons, evidenceFamilyKey, sourceFamilyKey);
         }
     }
 

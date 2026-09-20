@@ -41,6 +41,8 @@ public class CreateExpenseRequestDTO {
     @Size(max = 255)
     private String description;
 
+    private String invoiceReviewMetadata;
+
     private Long categoryId;
 
     @JsonAnySetter

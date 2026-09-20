@@ -39,6 +39,7 @@ public class InvoiceExtractionParser {
     private final ReconciliationService reconciliationService;
     private final ConfidenceEngine confidenceEngine;
     private final ReviewPolicy reviewPolicy;
+    private final ReviewSuggestionService reviewSuggestionService;
 
     public InvoiceExtractionParser() {
         PortugueseNumberParser numberParser = new PortugueseNumberParser();
@@ -51,6 +52,7 @@ public class InvoiceExtractionParser {
         this.reconciliationService = new ReconciliationService();
         this.confidenceEngine = new ConfidenceEngine();
         this.reviewPolicy = new ReviewPolicy();
+        this.reviewSuggestionService = new ReviewSuggestionService();
     }
 
     public InvoiceExtractionResult parse(ExtractionInput input) {
@@ -88,7 +90,14 @@ public class InvoiceExtractionParser {
                 warnings,
                 candidates
         );
-        ReviewInfo review = reviewPolicy.review(confidence, validation, warnings);
+        ReviewSuggestionResult reviewSuggestions = reviewSuggestionService.suggest(
+                lineItems,
+                adjustments,
+                fields.amounts(),
+                candidates,
+                validation
+        );
+        ReviewInfo review = withSuggestions(reviewPolicy.review(confidence, validation, warnings), reviewSuggestions);
 
         Map<String, RowClassification> byRowId = classifications.stream()
                 .collect(Collectors.toMap(RowClassification::rowId, Function.identity()));
@@ -144,6 +153,21 @@ public class InvoiceExtractionParser {
                 legacyTotal,
                 "Local extraction from OCR/text tools. Review warnings, confidence, and evidence before using it for accounting.",
                 rawText
+        );
+    }
+
+    private ReviewInfo withSuggestions(ReviewInfo review, ReviewSuggestionResult suggestions) {
+        List<String> actions = new ArrayList<>(review.suggestedActions());
+        if (!suggestions.suggestions().isEmpty()) {
+            actions.add("Review suggested field values before import");
+        }
+        return new ReviewInfo(
+                review.state(),
+                review.required(),
+                review.reasons(),
+                actions,
+                suggestions.fields(),
+                suggestions.suggestions()
         );
     }
 

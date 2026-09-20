@@ -1,6 +1,7 @@
 package pt.finances.management.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -20,7 +21,12 @@ import pt.finances.management.invoice.ocr.OcrAttemptSummary;
 import pt.finances.management.invoice.ocr.OcrDiagnostics;
 import pt.finances.management.invoice.ocr.OcrImagePreprocessor;
 import pt.finances.management.invoice.ocr.OcrPreprocessingStrategy;
+import pt.finances.management.invoice.ocr.OcrRegion;
+import pt.finances.management.invoice.ocr.PageImage;
 import pt.finances.management.invoice.ocr.PreprocessedImage;
+import pt.finances.management.invoice.ocr.RegionOcrOptions;
+import pt.finances.management.invoice.ocr.RegionPurpose;
+import pt.finances.management.invoice.ocr.SemanticOcrRegionPlanner;
 import pt.finances.management.invoice.ocr.TesseractTsvParser;
 import pt.finances.management.invoice.ocr.TsvEvidence;
 import pt.finances.management.invoice.parser.ExtractionInput;
@@ -54,6 +60,11 @@ public class InvoiceProductListingService {
     private static final int DEFAULT_MAX_ATTEMPTS_PER_PAGE = 4;
     private static final double DEFAULT_FAST_PATH_MIN_QUALITY = 0.82;
     private static final int DEFAULT_CROP_PADDING_PIXELS = 50;
+    private static final int DEFAULT_SEMANTIC_REGION_OCR_MAX_ATTEMPTS = 8;
+    private static final int DEFAULT_SEMANTIC_REGION_OCR_PADDING_PIXELS = 18;
+    private static final int DEFAULT_SEMANTIC_REGION_OCR_PDF_DPI = 500;
+    private static final double DEFAULT_SEMANTIC_REGION_OCR_SCALE_FACTOR = 2.0;
+    private static final double DEFAULT_SEMANTIC_REGION_OCR_STOP_QUALITY = 0.88;
     private static final List<String> SUPPORTED_CONTENT_TYPES = List.of(
             MediaType.IMAGE_JPEG_VALUE,
             MediaType.IMAGE_PNG_VALUE,
@@ -73,6 +84,12 @@ public class InvoiceProductListingService {
     private final int maxAttemptsPerPage;
     private final double fastPathMinQuality;
     private final int cropPaddingPixels;
+    private final boolean semanticRegionOcrEnabled;
+    private final int semanticRegionOcrMaxAttempts;
+    private final int semanticRegionOcrPaddingPixels;
+    private final int semanticRegionOcrPdfDpi;
+    private final double semanticRegionOcrScaleFactor;
+    private final double semanticRegionOcrStopQuality;
     private final boolean preserveInterwordSpaces;
     private final Duration toolTimeout;
     private final String documentLanguage;
@@ -81,7 +98,9 @@ public class InvoiceProductListingService {
     private final TesseractTsvParser tsvParser;
     private final OcrImagePreprocessor imagePreprocessor;
     private final OcrAttemptScorer attemptScorer;
+    private final SemanticOcrRegionPlanner semanticRegionPlanner;
 
+    @Autowired
     public InvoiceProductListingService(@Value("${invoice.ocr.tesseract-command:tesseract}") String tesseractCommand,
                                         @Value("${invoice.ocr.tesseract-languages:por+eng}") String tesseractLanguages,
                                         @Value("${invoice.ocr.pdftotext-command:pdftotext}") String pdfToTextCommand,
@@ -94,6 +113,12 @@ public class InvoiceProductListingService {
                                         @Value("${invoice.ocr.max-attempts-per-page:4}") int maxAttemptsPerPage,
                                         @Value("${invoice.ocr.fast-path-min-quality:0.82}") double fastPathMinQuality,
                                         @Value("${invoice.ocr.crop-padding-pixels:50}") int cropPaddingPixels,
+                                        @Value("${invoice.ocr.semantic-regions.enabled:true}") boolean semanticRegionOcrEnabled,
+                                        @Value("${invoice.ocr.semantic-regions.max-attempts:8}") int semanticRegionOcrMaxAttempts,
+                                        @Value("${invoice.ocr.semantic-regions.padding-pixels:18}") int semanticRegionOcrPaddingPixels,
+                                        @Value("${invoice.ocr.semantic-regions.pdf-dpi:500}") int semanticRegionOcrPdfDpi,
+                                        @Value("${invoice.ocr.semantic-regions.scale-factor:2.0}") double semanticRegionOcrScaleFactor,
+                                        @Value("${invoice.ocr.semantic-regions.stop-quality:0.88}") double semanticRegionOcrStopQuality,
                                         @Value("${invoice.ocr.preserve-interword-spaces:true}") boolean preserveInterwordSpaces,
                                         @Value("${invoice.ocr.timeout-seconds:60}") long timeoutSeconds,
                                         @Value("${invoice.extraction.document-language:pt-PT}") String documentLanguage,
@@ -110,6 +135,12 @@ public class InvoiceProductListingService {
         this.maxAttemptsPerPage = Math.max(1, maxAttemptsPerPage);
         this.fastPathMinQuality = clamp(fastPathMinQuality);
         this.cropPaddingPixels = Math.max(0, cropPaddingPixels);
+        this.semanticRegionOcrEnabled = semanticRegionOcrEnabled;
+        this.semanticRegionOcrMaxAttempts = Math.max(0, semanticRegionOcrMaxAttempts);
+        this.semanticRegionOcrPaddingPixels = Math.max(0, semanticRegionOcrPaddingPixels);
+        this.semanticRegionOcrPdfDpi = normalizeSemanticRegionOcrPdfDpi(semanticRegionOcrPdfDpi);
+        this.semanticRegionOcrScaleFactor = normalizeScaleFactor(semanticRegionOcrScaleFactor);
+        this.semanticRegionOcrStopQuality = clamp(semanticRegionOcrStopQuality);
         this.preserveInterwordSpaces = preserveInterwordSpaces;
         this.toolTimeout = Duration.ofSeconds(timeoutSeconds);
         this.documentLanguage = documentLanguage;
@@ -118,6 +149,49 @@ public class InvoiceProductListingService {
         this.tsvParser = new TesseractTsvParser();
         this.imagePreprocessor = new OcrImagePreprocessor();
         this.attemptScorer = new OcrAttemptScorer();
+        this.semanticRegionPlanner = new SemanticOcrRegionPlanner();
+    }
+
+    public InvoiceProductListingService(String tesseractCommand,
+                                        String tesseractLanguages,
+                                        String pdfToTextCommand,
+                                        String pdfToPpmCommand,
+                                        int pdfOcrMaxPages,
+                                        int pdfDpi,
+                                        String psmCandidates,
+                                        String preprocessingStrategies,
+                                        String languageCandidates,
+                                        int maxAttemptsPerPage,
+                                        double fastPathMinQuality,
+                                        int cropPaddingPixels,
+                                        boolean preserveInterwordSpaces,
+                                        long timeoutSeconds,
+                                        String documentLanguage,
+                                        ExternalProcessRunner processRunner) {
+        this(
+                tesseractCommand,
+                tesseractLanguages,
+                pdfToTextCommand,
+                pdfToPpmCommand,
+                pdfOcrMaxPages,
+                pdfDpi,
+                psmCandidates,
+                preprocessingStrategies,
+                languageCandidates,
+                maxAttemptsPerPage,
+                fastPathMinQuality,
+                cropPaddingPixels,
+                true,
+                DEFAULT_SEMANTIC_REGION_OCR_MAX_ATTEMPTS,
+                DEFAULT_SEMANTIC_REGION_OCR_PADDING_PIXELS,
+                DEFAULT_SEMANTIC_REGION_OCR_PDF_DPI,
+                DEFAULT_SEMANTIC_REGION_OCR_SCALE_FACTOR,
+                DEFAULT_SEMANTIC_REGION_OCR_STOP_QUALITY,
+                preserveInterwordSpaces,
+                timeoutSeconds,
+                documentLanguage,
+                processRunner
+        );
     }
 
     public InvoiceExtractionResult extractProductListing(MultipartFile file) {
@@ -133,17 +207,18 @@ public class InvoiceProductListingService {
             ExtractionDocumentText extracted = MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())
                     ? extractPdf(uploadedFile, jobDirectory, toolVersions)
                     : extractImage(uploadedFile, jobDirectory, toolVersions, String.valueOf(file.getContentType()));
-            return parser.parse(new ExtractionInput(
-                    extracted.rawText(),
-                    extracted.primarySource(),
-                    extracted.pages(),
-                    extracted.tokens(),
-                    extracted.visualLines(),
-                    documentLanguage,
-                    extracted.metadata(),
-                    extracted.ocrAttempts(),
-                    extracted.warnings()
-            ));
+            InvoiceExtractionResult firstPass = parse(extracted);
+            if (!semanticRegionOcrEnabled
+                    || extracted.primarySource() != EvidenceSource.OCR
+                    || extracted.pageImages().isEmpty()
+                    || semanticRegionOcrMaxAttempts <= 0) {
+                return firstPass;
+            }
+            ExtractionDocumentText enriched = targetedRegionOcr(extracted, firstPass, jobDirectory);
+            if (enriched.ocrAttempts().size() == extracted.ocrAttempts().size()) {
+                return firstPass;
+            }
+            return parse(enriched);
         } catch (IOException ex) {
             throw new IllegalStateException("Could not process invoice file", ex);
         } finally {
@@ -151,6 +226,20 @@ public class InvoiceProductListingService {
                 deleteDirectory(jobDirectory);
             }
         }
+    }
+
+    private InvoiceExtractionResult parse(ExtractionDocumentText extracted) {
+        return parser.parse(new ExtractionInput(
+                extracted.rawText(),
+                extracted.primarySource(),
+                extracted.pages(),
+                extracted.tokens(),
+                extracted.visualLines(),
+                documentLanguage,
+                extracted.metadata(),
+                extracted.ocrAttempts(),
+                extracted.warnings()
+        ));
     }
 
     InvoiceExtractionResult parseProductListing(String text) {
@@ -204,7 +293,9 @@ public class InvoiceProductListingService {
                     List.of(),
                     metadata,
                     List.of(),
-                    warnings
+                    warnings,
+                    List.of(),
+                    pdfFile
             );
         }
 
@@ -268,8 +359,10 @@ public class InvoiceProductListingService {
         List<TextToken> tokens = new ArrayList<>();
         List<VisualLine> visualLines = new ArrayList<>();
         List<OcrAttemptEvidence> ocrAttempts = new ArrayList<>();
+        List<PageImage> pageImageMetadata = new ArrayList<>();
         int pageNumber = 1;
         for (Path pageImage : pageImages) {
+            pageImageMetadata.add(imagePreprocessor.pageImage(pageImage, pageNumber, pdfDpi));
             OcrPageEvidence pageEvidence = ocrImage(
                     pageImage,
                     pageNumber,
@@ -309,15 +402,27 @@ public class InvoiceProductListingService {
                         languageSelection.installedLanguages()
                 )
         );
-        return new ExtractionDocumentText(rawText.toString(), EvidenceSource.OCR, pages, tokens, visualLines, metadata, ocrAttempts, warnings);
+        return new ExtractionDocumentText(
+                rawText.toString(),
+                EvidenceSource.OCR,
+                pages,
+                tokens,
+                visualLines,
+                metadata,
+                ocrAttempts,
+                warnings,
+                pageImageMetadata,
+                pdfFile
+        );
     }
 
     private ExtractionDocumentText extractImage(Path imageFile,
                                                 Path jobDirectory,
                                                 Map<String, String> toolVersions,
-                                                String contentType) {
+                                                String contentType) throws IOException {
         List<ExtractionWarning> warnings = new ArrayList<>();
         List<String> diagnostics = new ArrayList<>();
+        PageImage pageImage = safePageImage(imageFile, 1, null, diagnostics);
         TesseractLanguageSelection languageSelection = resolveTesseractLanguages(jobDirectory, warnings, diagnostics);
         List<OcrAttemptSummary> attemptSummaries = new ArrayList<>();
         OcrPageEvidence pageEvidence = ocrImage(
@@ -354,7 +459,246 @@ public class InvoiceProductListingService {
                 pageEvidence.visualLines(),
                 metadata,
                 pageEvidence.attempts(),
-                warnings
+                warnings,
+                List.of(pageImage),
+                imageFile
+        );
+    }
+
+    private ExtractionDocumentText targetedRegionOcr(ExtractionDocumentText extracted,
+                                                     InvoiceExtractionResult firstPass,
+                                                     Path jobDirectory) {
+        List<OcrRegion> regions = semanticRegionPlanner.plan(firstPass, semanticRegionOcrMaxAttempts);
+        if (regions.isEmpty()) {
+            return extracted;
+        }
+
+        Map<Integer, PageImage> pageImages = pageImagesByPage(extracted.pageImages());
+        Map<Integer, PageImage> highResolutionPageCache = new HashMap<>();
+        List<String> diagnostics = new ArrayList<>(extracted.metadata().diagnostics());
+        List<OcrAttemptSummary> summaries = new ArrayList<>(extracted.metadata().ocr() == null
+                ? List.of()
+                : extracted.metadata().ocr().attempts());
+        List<OcrAttemptEvidence> attempts = new ArrayList<>(extracted.ocrAttempts());
+        Set<String> attemptedKeys = new HashSet<>();
+        AtomicInteger attemptIndex = new AtomicInteger(1);
+        int remainingAttempts = semanticRegionOcrMaxAttempts;
+        String languages = extracted.metadata().effectiveOcrLanguages() == null || extracted.metadata().effectiveOcrLanguages().isBlank()
+                ? tesseractLanguages
+                : extracted.metadata().effectiveOcrLanguages().split(",")[0].strip();
+
+        diagnostics.add("semantic roi ocr planned regions=%d maxAttempts=%d".formatted(regions.size(), semanticRegionOcrMaxAttempts));
+        for (OcrRegion region : regions) {
+            if (remainingAttempts <= 0) {
+                diagnostics.add("semantic roi ocr stopped: attempt budget exhausted");
+                break;
+            }
+            PageImage pageImage = semanticPageImage(extracted, region, pageImages, highResolutionPageCache, jobDirectory, diagnostics);
+            if (pageImage == null) {
+                diagnostics.add("semantic roi ocr skipped %s: page image unavailable".formatted(region.id()));
+                continue;
+            }
+
+            RegionOcrOptions options = regionOptions(region);
+            Path regionDirectory;
+            try {
+                regionDirectory = Files.createDirectories(jobDirectory.resolve("semantic-roi").resolve(region.id()));
+                List<PreprocessedImage> crops = imagePreprocessor.preprocessRegion(
+                        pageImage,
+                        region,
+                        options,
+                        regionDirectory.resolve("crops")
+                );
+                boolean acceptedStrongAttempt = false;
+                for (int psm : options.pageSegmentationModes()) {
+                    for (PreprocessedImage crop : crops) {
+                        if (remainingAttempts <= 0 || acceptedStrongAttempt) {
+                            break;
+                        }
+                        String key = "%s|%s|psm=%d|lang=%s|numeric=%s".formatted(
+                                region.id(),
+                                crop.imageFile().toAbsolutePath().normalize(),
+                                psm,
+                                languages,
+                                options.numericWhitelist()
+                        );
+                        if (!attemptedKeys.add(key)) {
+                            continue;
+                        }
+                        OcrAttempt attempt = runOcrAttempt(
+                                "roi-p%02d-%04d".formatted(region.page(), attemptIndex.getAndIncrement()),
+                                region.page(),
+                                crop,
+                                psm,
+                                languages,
+                                regionDirectory,
+                                jobDirectory,
+                                region,
+                                options.numericWhitelist()
+                        );
+                        remainingAttempts--;
+                        recordAttempt(attempt, new ArrayList<>(), summaries, diagnostics, new HashSet<>());
+                        if (attempt.succeeded() && (!attempt.rawText().isBlank() || !attempt.visualLines().isEmpty())) {
+                            attempts.add(attemptEvidence(attempt, ""));
+                        }
+                        if (attempt.succeeded() && attempt.qualityScore() >= semanticRegionOcrStopQuality) {
+                            diagnostics.add("semantic roi ocr accepted %s for %s quality=%.4f".formatted(
+                                    attempt.id(),
+                                    region.id(),
+                                    attempt.qualityScore()
+                            ));
+                            acceptedStrongAttempt = true;
+                        }
+                    }
+                    if (acceptedStrongAttempt || remainingAttempts <= 0) {
+                        break;
+                    }
+                }
+            } catch (IOException ex) {
+                diagnostics.add("semantic roi ocr skipped %s: %s".formatted(region.id(), ex.getMessage()));
+            }
+        }
+
+        if (attempts.size() == extracted.ocrAttempts().size()) {
+            return extracted;
+        }
+        return new ExtractionDocumentText(
+                extracted.rawText(),
+                extracted.primarySource(),
+                extracted.pages(),
+                extracted.tokens(),
+                extracted.visualLines(),
+                metadataWithDiagnostics(extracted.metadata(), diagnostics, summaries),
+                attempts,
+                extracted.warnings(),
+                extracted.pageImages(),
+                extracted.sourceFile()
+        );
+    }
+
+    private Map<Integer, PageImage> pageImagesByPage(List<PageImage> images) {
+        Map<Integer, PageImage> byPage = new HashMap<>();
+        for (PageImage image : images == null ? List.<PageImage>of() : images) {
+            byPage.put(image.page(), image);
+        }
+        return byPage;
+    }
+
+    private PageImage safePageImage(Path imageFile, int page, Integer dpi, List<String> diagnostics) {
+        try {
+            return imagePreprocessor.pageImage(imageFile, page, dpi);
+        } catch (IOException ex) {
+            diagnostics.add("image dimensions unavailable for page=%d: %s".formatted(page, ex.getMessage()));
+            return new PageImage(page, imageFile, 1, 1, dpi);
+        }
+    }
+
+    private PageImage semanticPageImage(ExtractionDocumentText extracted,
+                                        OcrRegion region,
+                                        Map<Integer, PageImage> pageImages,
+                                        Map<Integer, PageImage> highResolutionPageCache,
+                                        Path jobDirectory,
+                                        List<String> diagnostics) {
+        PageImage current = pageImages.get(region.page());
+        if (current == null) {
+            return null;
+        }
+        if (!MediaType.APPLICATION_PDF_VALUE.equals(extracted.metadata().sourceType())
+                || extracted.sourceFile() == null
+                || current.dpi() == null
+                || current.dpi() >= semanticRegionOcrPdfDpi) {
+            return current;
+        }
+        return highResolutionPageCache.computeIfAbsent(region.page(), page -> {
+            try {
+                return renderSemanticPdfPage(extracted.sourceFile(), page, jobDirectory, diagnostics);
+            } catch (RuntimeException ex) {
+                diagnostics.add("semantic roi pdf rerender failed page=%d: %s".formatted(page, ex.getMessage()));
+                return current;
+            }
+        });
+    }
+
+    private PageImage renderSemanticPdfPage(Path pdfFile, int page, Path jobDirectory, List<String> diagnostics) {
+        Path pagesDirectory;
+        try {
+            pagesDirectory = Files.createDirectories(jobDirectory.resolve("semantic-roi-render-p%02d-%d".formatted(page, semanticRegionOcrPdfDpi)));
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not prepare semantic ROI PDF render directory", ex);
+        }
+        Path pagePrefix = pagesDirectory.resolve("page");
+        diagnostics.add("semantic roi pdf render page=%d dpi=%d".formatted(page, semanticRegionOcrPdfDpi));
+        ExternalProcessResult result = runRequired(
+                List.of(
+                        pdfToPpmCommand,
+                        "-r",
+                        String.valueOf(semanticRegionOcrPdfDpi),
+                        "-f",
+                        String.valueOf(page),
+                        "-l",
+                        String.valueOf(page),
+                        pdfFile.toString(),
+                        pagePrefix.toString()
+                ),
+                "pdftoppm",
+                jobDirectory
+        );
+        addDiagnostics(diagnostics, "pdftoppm-semantic-roi", result);
+        try (Stream<Path> stream = Files.list(pagesDirectory)) {
+            Path image = stream
+                    .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".ppm"))
+                    .sorted()
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("pdftoppm did not create a semantic ROI page image"));
+            return imagePreprocessor.pageImage(image, page, semanticRegionOcrPdfDpi);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not inspect semantic ROI page image", ex);
+        }
+    }
+
+    private RegionOcrOptions regionOptions(OcrRegion region) {
+        boolean numericOnly = region.purpose().numericOnly();
+        List<Integer> psms = switch (region.purpose()) {
+            case ITEM_BLOCK, TAX_TABLE -> List.of(6, 4);
+            case ITEM_ROW, DISCOUNT_ROW, TOTAL_ROW, DOCUMENT_IDENTITY -> List.of(6, 7);
+            case ITEM_QUANTITY, ITEM_UNIT_PRICE, ITEM_AMOUNT, DISCOUNT_AMOUNT -> List.of(7, 8);
+            case ITEM_DESCRIPTION, ITEM_UNIT -> List.of(7);
+        };
+        List<OcrPreprocessingStrategy> strategies = numericOnly
+                ? List.of(OcrPreprocessingStrategy.ORIGINAL, OcrPreprocessingStrategy.HIGH_CONTRAST, OcrPreprocessingStrategy.BINARIZED)
+                : List.of(OcrPreprocessingStrategy.ORIGINAL, OcrPreprocessingStrategy.GRAYSCALE, OcrPreprocessingStrategy.HIGH_CONTRAST);
+        return new RegionOcrOptions(
+                psms,
+                strategies,
+                numericOnly,
+                semanticRegionOcrScaleFactor,
+                semanticRegionOcrPaddingPixels
+        );
+    }
+
+    private ExtractionMetadata metadataWithDiagnostics(ExtractionMetadata metadata,
+                                                       List<String> diagnostics,
+                                                       List<OcrAttemptSummary> summaries) {
+        OcrDiagnostics old = metadata.ocr();
+        OcrDiagnostics ocr = old == null
+                ? null
+                : new OcrDiagnostics(
+                old.selectedAttempts(),
+                summaries,
+                old.pdfDpi(),
+                old.requestedLanguageCandidates(),
+                old.effectiveLanguageCandidates(),
+                old.installedLanguages()
+        );
+        return new ExtractionMetadata(
+                metadata.parserVersion(),
+                metadata.sourceType(),
+                metadata.requestedOcrLanguages(),
+                metadata.effectiveOcrLanguages(),
+                metadata.toolVersions(),
+                metadata.sources(),
+                diagnostics,
+                ocr
         );
     }
 
@@ -492,9 +836,21 @@ public class InvoiceProductListingService {
                                      String languages,
                                      Path attemptDirectory,
                                      Path jobDirectory) {
+        return runOcrAttempt(attemptId, pageNumber, image, psm, languages, attemptDirectory, jobDirectory, null, false);
+    }
+
+    private OcrAttempt runOcrAttempt(String attemptId,
+                                     int pageNumber,
+                                     PreprocessedImage image,
+                                     int psm,
+                                     String languages,
+                                     Path attemptDirectory,
+                                     Path jobDirectory,
+                                     OcrRegion region,
+                                     boolean numericWhitelist) {
         Path outputBase = attemptDirectory.resolve(attemptId);
         ExternalProcessResult result = processRunner.run(
-                tesseractCommand(languages, image.imageFile(), outputBase, psm),
+                tesseractCommand(languages, image.imageFile(), outputBase, psm, numericWhitelist),
                 toolTimeout,
                 jobDirectory
         );
@@ -545,7 +901,12 @@ public class InvoiceProductListingService {
                 score.medianConfidence(),
                 score.usefulTokenRatio(),
                 score.qualityScore(),
-                result.durationMillis()
+                result.durationMillis(),
+                region == null ? null : region.id(),
+                region == null ? null : region.purpose(),
+                region == null ? null : region.semanticColumn(),
+                region == null ? List.of() : region.evidenceIds(),
+                numericWhitelist
         );
     }
 
@@ -619,7 +980,12 @@ public class InvoiceProductListingService {
                 attempt.image() == null || !attempt.image().cropped() ? null : attempt.image().cropLeft(),
                 attempt.image() == null || !attempt.image().cropped() ? null : attempt.image().cropTop(),
                 attempt.image() == null || !attempt.image().cropped() ? null : attempt.image().cropWidth(),
-                attempt.image() == null || !attempt.image().cropped() ? null : attempt.image().cropHeight()
+                attempt.image() == null || !attempt.image().cropped() ? null : attempt.image().cropHeight(),
+                attempt.regionId(),
+                attempt.regionPurpose(),
+                attempt.semanticColumn(),
+                attempt.regionEvidenceIds(),
+                attempt.numericOnly()
         );
     }
 
@@ -825,6 +1191,20 @@ public class InvoiceProductListingService {
         return Math.max(150, Math.min(450, configuredDpi));
     }
 
+    private int normalizeSemanticRegionOcrPdfDpi(int configuredDpi) {
+        if (configuredDpi <= 0) {
+            return DEFAULT_SEMANTIC_REGION_OCR_PDF_DPI;
+        }
+        return Math.max(400, Math.min(600, configuredDpi));
+    }
+
+    private double normalizeScaleFactor(double configuredScaleFactor) {
+        if (Double.isNaN(configuredScaleFactor) || Double.isInfinite(configuredScaleFactor) || configuredScaleFactor <= 0.0) {
+            return DEFAULT_SEMANTIC_REGION_OCR_SCALE_FACTOR;
+        }
+        return Math.max(1.0, Math.min(4.0, configuredScaleFactor));
+    }
+
     private double clamp(double value) {
         if (Double.isNaN(value) || Double.isInfinite(value)) {
             return DEFAULT_FAST_PATH_MIN_QUALITY;
@@ -879,6 +1259,14 @@ public class InvoiceProductListingService {
     }
 
     private List<String> tesseractCommand(String languages, Path imageFile, Path outputBase, int pageSegmentationMode) {
+        return tesseractCommand(languages, imageFile, outputBase, pageSegmentationMode, false);
+    }
+
+    private List<String> tesseractCommand(String languages,
+                                          Path imageFile,
+                                          Path outputBase,
+                                          int pageSegmentationMode,
+                                          boolean numericWhitelist) {
         List<String> command = new ArrayList<>(List.of(
                 tesseractCommand,
                 imageFile.toString(),
@@ -891,6 +1279,10 @@ public class InvoiceProductListingService {
         if (preserveInterwordSpaces) {
             command.add("-c");
             command.add("preserve_interword_spaces=1");
+        }
+        if (numericWhitelist) {
+            command.add("-c");
+            command.add("tessedit_char_whitelist=0123456789.,-€");
         }
         command.add("txt");
         command.add("tsv");
@@ -940,7 +1332,9 @@ public class InvoiceProductListingService {
             List<VisualLine> visualLines,
             ExtractionMetadata metadata,
             List<OcrAttemptEvidence> ocrAttempts,
-            List<ExtractionWarning> warnings
+            List<ExtractionWarning> warnings,
+            List<PageImage> pageImages,
+            Path sourceFile
     ) {
         private ExtractionDocumentText {
             pages = pages == null ? List.of() : List.copyOf(pages);
@@ -948,6 +1342,7 @@ public class InvoiceProductListingService {
             visualLines = visualLines == null ? List.of() : List.copyOf(visualLines);
             ocrAttempts = ocrAttempts == null ? List.of() : List.copyOf(ocrAttempts);
             warnings = warnings == null ? List.of() : List.copyOf(warnings);
+            pageImages = pageImages == null ? List.of() : List.copyOf(pageImages);
         }
     }
 

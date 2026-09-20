@@ -11,10 +11,10 @@ import java.util.Optional;
 
 public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 
-    @EntityGraph(attributePaths = {"financeCategory", "financeCategory.parentCategory"})
+    @EntityGraph(attributePaths = {"financeCategory", "financeCategory.parentCategory", "invoiceAttachment"})
     List<Expense> findAllByUserIdOrderByDateDescIdDesc(Long userId);
 
-    @EntityGraph(attributePaths = {"financeCategory", "financeCategory.parentCategory"})
+    @EntityGraph(attributePaths = {"financeCategory", "financeCategory.parentCategory", "invoiceAttachment"})
     Optional<Expense> findByIdAndUserId(Long expenseId, Long userId);
 
     boolean existsByUserIdAndCategoryIgnoreCase(Long userId, String category);

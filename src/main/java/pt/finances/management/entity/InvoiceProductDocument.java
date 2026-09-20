@@ -1,0 +1,66 @@
+package pt.finances.management.entity;
+
+import jakarta.persistence.Basic;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.Lob;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.experimental.SuperBuilder;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "INVOICE_PRODUCT_DOCUMENT")
+@Getter
+@Setter
+@SuperBuilder
+@NoArgsConstructor
+@AllArgsConstructor
+public class InvoiceProductDocument {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "USER_ID", nullable = false)
+    private User user;
+
+    @Column(name = "ORIGINAL_FILENAME", nullable = false, length = 255)
+    private String originalFilename;
+
+    @Column(name = "CONTENT_TYPE", nullable = false, length = 100)
+    private String contentType;
+
+    @Column(name = "SIZE_BYTES", nullable = false)
+    private long sizeBytes;
+
+    @Column(name = "UPLOADED_AT", nullable = false)
+    private Instant uploadedAt;
+
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "DATA", nullable = false)
+    private byte[] data;
+
+    @OrderBy("lineNumber ASC")
+    @Builder.Default
+    @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<InvoiceProduct> products = new ArrayList<>();
+}
