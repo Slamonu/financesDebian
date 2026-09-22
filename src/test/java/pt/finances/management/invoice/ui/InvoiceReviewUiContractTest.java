@@ -17,250 +17,165 @@ class InvoiceReviewUiContractTest {
     private static final Path JAVASCRIPT = Path.of("src/main/resources/static/js/invoice-products.js");
     private static final Path STYLES = Path.of("src/main/resources/static/css/styles.css");
     private static final Path SERVICE_WORKER = Path.of("src/main/resources/static/sw.js");
-    private static final Path FUEL_FIXTURE = Path.of("src/test/resources/receipt-fixtures/noisy-portuguese-fuel-receipt-001/source.txt");
 
     @Test
-    void primaryPurchaseReviewRendersPlainEditableTransactionFields() throws IOException {
+    void invoiceProductPageRendersDocumentUploadProductEntryAndSavedDocuments() throws IOException {
         String template = read(TEMPLATE);
-        String javascript = read(JAVASCRIPT);
-
-        assertThat(template).contains("Purchase", "reviewMerchantField", "reviewIssueDateField", "reviewCurrencyField");
-        assertThat(template).contains("reviewGrossTotalField", "reviewAmountPaidField", "reviewPaymentMethodField");
-        assertThat(template).contains("fragments/i18n/messages :: messages");
-        assertThat(javascript).contains(
-                "label: t(\"invoiceReviewMerchant\"",
-                "label: t(\"invoiceReviewDate\"",
-                "label: t(\"invoiceReviewCurrency\""
-        );
-        assertThat(javascript).contains(
-                "label: t(\"invoiceReviewTotal\"",
-                "label: t(\"invoiceReviewPaid\"",
-                "label: t(\"invoiceReviewPaymentMethod\""
-        );
-        assertThat(javascript).doesNotContain("Gross total", "Amount paid", "Net total", "Tax total");
-    }
-
-    @Test
-    void lineItemCardsExposeCompactEditablePurchaseFields() throws IOException {
-        String template = read(TEMPLATE);
-        String javascript = read(JAVASCRIPT);
-
-        assertThat(template).contains("lineItemSummaries", "lineItemsBody");
-        assertThat(javascript).contains("purchase-item-card", "renderItemEditorField");
-        assertThat(javascript).contains(
-                "invoiceReviewProduct",
-                "invoiceReviewQuantity",
-                "invoiceReviewUnit",
-                "invoiceReviewPricePerUnit",
-                "invoiceReviewOriginalPrice",
-                "invoiceReviewDiscount",
-                "invoiceReviewFinalPrice",
-                "line-total-input"
-        );
-    }
-
-    @Test
-    void invoiceReviewUsesTranslatedLabelsAndReferenceDropdowns() throws IOException {
-        String template = read(TEMPLATE);
-        String javascript = read(JAVASCRIPT);
 
         assertThat(template).contains(
-                "th:text=\"#{invoiceReview.heading}\"",
-                "th:text=\"#{invoiceReview.reviewProducts}\"",
-                "th:text=\"#{invoiceReview.addProduct}\"",
-                "th:text=\"#{invoiceReview.saveWithoutProducts}\""
+                "th:text=\"#{invoiceProducts.title}\"",
+                "id=\"invoiceProductsForm\"",
+                "id=\"invoiceProductFile\"",
+                "accept=\"application/pdf,image/png,image/jpeg,image/webp\"",
+                "id=\"invoiceProductPreview\"",
+                "id=\"invoiceProductRowsForm\"",
+                "id=\"invoiceProductRows\"",
+                "id=\"addInvoiceProductRow\"",
+                "id=\"invoiceProductsTableBody\"",
+                "id=\"invoiceProductDetailPanel\"",
+                "id=\"invoiceProductSavedPreview\""
+        );
+        assertThat(template).contains(
+                "th:text=\"#{invoiceProducts.documentSection}\"",
+                "th:text=\"#{invoiceProducts.productsSection}\"",
+                "th:text=\"#{invoiceProducts.savedDocuments}\"",
+                "th:text=\"#{invoiceProducts.selectedInvoice}\""
+        );
+    }
+
+    @Test
+    void invoiceProductJavascriptCreatesDocumentsWithJwtAndMultipartPayload() throws IOException {
+        String javascript = read(JAVASCRIPT);
+
+        assertThat(javascript).contains(
+                "new FormData()",
+                "formData.append(\"file\", file)",
+                "formData.append(\"products\", JSON.stringify(products))",
+                "fetch(\"/api/invoice-products\"",
+                "method: \"POST\"",
+                "headers: {\"Authorization\": `Bearer ${token}`}",
+                "body: formData"
         );
         assertThat(javascript).contains(
-                "const i18n = window.financeI18n",
-                "function t(key, fallback)",
-                "apiJson(\"/api/categories?type=EXPENSE\")",
-                "apiJson(\"/api/units\")",
-                "function renderExpenseCategoryOptions",
-                "function unitSelectOptions",
-                "function unitSelectValue",
-                "function categorySelectValue",
-                "function selectReviewValue",
-                "function focusFirstQuickReviewField",
-                "function focusFirstProductAttentionField",
-                "return normalizeReferenceValue(value).replace(/[.\\s]/g, \"\")",
-                "type: \"select\", kind: \"text\", options: unitSelectOptions",
-                "type: \"select\", kind: \"text\", options: lineItemCategoryOptions",
-                "renderReviewFieldInput(itemPath(item, \"category\"), item.category, {type: \"select\"",
-                "data-category-input=\"true\""
+                "if (response.status === 401 && window.financeAuth)",
+                "window.financeAuth.handleUnauthorized()",
+                "readResponseBody(response)"
         );
-        assertThat(template).contains("<th th:text=\"#{dashboard.category}\">Category</th>");
-        assertThat(javascript).doesNotContain("list=\"invoiceExpenseCategoryOptions\"", "confirmDisabled");
     }
 
     @Test
-    void serviceWorkerCacheIsBumpedForInvoiceReviewStaticChanges() throws IOException {
-        String serviceWorker = read(SERVICE_WORKER);
-
-        assertThat(serviceWorker).contains("my-wallet-pwa-v6", "\"/invoice-products\"");
-    }
-
-    @Test
-    void pdfPreviewDoesNotEmbedBrowserPdfViewerIframe() throws IOException {
+    void invoiceProductRowsUseConfiguredUnitsAndDerivedTotals() throws IOException {
         String javascript = read(JAVASCRIPT);
+        String i18nFragment = read(Path.of("src/main/resources/templates/fragments/i18n/messages.html"));
         String styles = read(STYLES);
 
-        assertThat(javascript).contains("invoice-preview-pdf", "invoiceReviewOpenPdfPreview");
-        assertThat(javascript).doesNotContain("document.createElement(\"iframe\")");
-        assertThat(styles).contains(".invoice-preview-pdf");
-        assertThat(styles).doesNotContain(".invoice-preview iframe");
+        assertThat(javascript).contains(
+                "await loadUnits()",
+                "fetch(\"/api/units\"",
+                "<select data-product-field=\"unit\" required>",
+                "function unitOptionsHtml",
+                "data-product-field=\"quantity\" type=\"number\" min=\"0.0001\" step=\"0.0001\" required",
+                "data-product-field=\"unitPrice\" type=\"number\" min=\"0.0001\" step=\"0.0001\" required",
+                "class=\"derived-input\" data-product-field=\"totalPrice\" type=\"number\" min=\"0.01\" step=\"0.01\" readonly",
+                "function updateRowTotal",
+                "function calculatedRowTotal",
+                "Math.round((quantity * unitPrice + Number.EPSILON) * 100) / 100"
+        );
+        assertThat(javascript).doesNotContain("<input data-product-field=\"unit\" type=\"text\"");
+        assertThat(i18nFragment).contains(
+                "invoiceProductsSelectUnit",
+                "invoiceProductsUnitRequired",
+                "invoiceProductsQuantityUnitPriceRequired",
+                "invoiceProductsUnitsRequired"
+        );
+        assertThat(styles).contains(".invoice-product-grid .derived-input");
     }
 
     @Test
-    void productEditorExistsForEmptyExtractionAndAddsReviewedRows() throws IOException {
-        String template = read(TEMPLATE);
+    void invoiceProductListSupportsPreviewAndDeleteWorkflows() throws IOException {
         String javascript = read(JAVASCRIPT);
 
-        assertThat(template).contains("data-add-line-item", "saveWithoutProductsButton");
-        assertThat(template).contains("th:text=\"#{invoiceReview.products}\"", "th:text=\"#{invoiceReview.saveWithoutProducts}\"");
         assertThat(javascript).contains(
-                "let reviewedLineItems = []",
-                "initializeReviewedLineItems(result.lineItems || [], result.products || [])",
-                "reviewedLineItems = extractedLineItems(items, legacyProducts).map(materializeExtractedLineItem)",
-                "function addBlankManualLineItem()",
-                "reviewedLineItems.push(item)",
-                "renderNoReliableItemsState()",
-                "invoiceReviewNoReliableItems",
-                "invoiceReviewAddProduct"
+                "async function loadDocuments()",
+                "renderDocuments(Array.isArray(body) ? body : [])",
+                "data-preview-document",
+                "previewSavedDocument(document)",
+                "renderDocumentDetails(document)",
+                "fetch(`/api/invoice-products/${encodeURIComponent(document.id)}/file`",
+                "data-delete-document",
+                "deleteDocument(document.id)",
+                "method: \"DELETE\""
         );
     }
 
     @Test
-    void extractionFailureStillStartsManualInvoiceReviewWorkflow() throws IOException {
-        String javascript = read(JAVASCRIPT);
-
-        assertThat(javascript).contains(
-                "blankReviewResultForExtractionFailure(error)",
-                "manual-review-after-extraction-failure",
-                "lineItems: []",
-                "products: []",
-                "EXTRACTION_FAILED",
-                "Enter invoice details and products manually",
-                "renderReview(latestResult)"
-        );
-        assertThat(javascript).doesNotContain("throw new Error(\"No reliable items found\")");
-    }
-
-    @Test
-    void reviewedInvoiceMetadataSeparatesReviewedItemsFromImmutableExtraction() throws IOException {
-        String javascript = read(JAVASCRIPT);
-
-        assertThat(javascript).contains(
-                "reviewedInvoice",
-                "reviewedLineItems: persistedItems.map(toReviewedLineItem)",
-                "extractionRun",
-                "immutable: true",
-                "extractedLineItems: sourceItems",
-                "extractedLineItemId: manual ? null",
-                "confidence: manual ? null",
-                "source: \"MANUALLY_ENTERED\"",
-                "source: \"USER_REJECTED\""
-        );
-        assertThat(javascript).doesNotContain("confidence: 1.0", "confidence: 1");
-    }
-
-    @Test
-    void reviewedTotalsAreCalculatedFromReviewedItemsNotExtractionArithmetic() throws IOException {
-        String javascript = read(JAVASCRIPT);
-
-        assertThat(javascript).contains(
-                "reviewedTotalsReconciliation",
-                "Reviewed items total",
-                "Invoice total",
-                "invoiceTotal - reviewedItemsTotal",
-                "visibleReviewedLineItems().reduce"
-        );
-    }
-
-    @Test
-    void reviewStatesUsePlainLanguageAndSuggestionsAreActionable() throws IOException {
+    void documentPreviewHandlesPdfAndImagesForCurrentInvoiceProductPage() throws IOException {
         String javascript = read(JAVASCRIPT);
         String styles = read(STYLES);
 
         assertThat(javascript).contains(
-                "Confirmed",
-                "invoiceReviewSuggestedByScan",
-                "invoiceReviewCouldNotRead",
-                "invoiceReviewEditedByYou",
-                "data-accept-suggestion",
-                "data-clear-field",
-                "Other suggestions"
+                "file.type === \"application/pdf\"",
+                "document.createElement(\"iframe\")",
+                "invoice-pdf-preview-frame",
+                "document.contentType === \"application/pdf\"",
+                "String(document.contentType || \"\").startsWith(\"image/\")"
         );
         assertThat(styles).contains(
-                ".review-field-control.state-accepted",
-                ".review-field-control.state-suggested",
-                ".review-field-control.state-unknown",
-                ".review-field-control.state-user-confirmed"
+                ".invoice-preview",
+                ".invoice-preview img",
+                ".invoice-pdf-preview-frame"
         );
     }
 
     @Test
-    void advancedSectionsKeepJsonValidationAndDebugCapabilitiesAvailable() throws IOException {
-        String template = read(TEMPLATE);
-        String javascript = read(JAVASCRIPT);
+    void serviceWorkerCachesCurrentAppShellIncludingInvoiceProductsAndAiReader() throws IOException {
+        String serviceWorker = read(SERVICE_WORKER);
 
-        assertThat(template).contains("Invoice details", "Tax details", "Fiscal details", "Developer details");
-        assertThat(template).contains(
-                "invoiceProductOutput",
-                "invoiceWarningsPanel",
-                "validationPanel",
-                "confidenceSummary",
-                "reconciliationSummary",
-                "rawTextDebug",
-                "normalizedTextDebug",
-                "rowsDebug",
-                "rowClassificationsDebug",
-                "reviewedFieldsDebug",
-                "candidatesDebug",
-                "candidateSummaryDebug",
-                "targetedOcrDebug",
-                "ocrAttemptsDebug",
-                "unclassifiedRowsPanel"
+        assertThat(serviceWorker).contains(
+                "my-wallet-pwa-v11",
+                "\"/invoice-products\"",
+                "\"/ai/invoice-reader\"",
+                "\"/js/invoice-products.js\""
         );
-        assertThat(javascript).contains("function renderValidation", "function renderDebug", "function formatCandidateSummary");
     }
 
     @Test
-    void paymentsAndPaymentInstructionsRemainSeparateInTheUi() throws IOException {
-        String template = read(TEMPLATE);
-        String javascript = read(JAVASCRIPT);
+    void serviceWorkerKeepsRuntimeApiCachingAndOfflineInvalidationBehavior() throws IOException {
+        String serviceWorker = read(SERVICE_WORKER);
 
-        assertThat(template).contains("paymentsBody", "paymentInstructionsBody", "paymentInstructionsSummary");
-        assertThat(javascript).contains("renderPayments(result.payments || [])");
-        assertThat(javascript).contains("renderPaymentInstructions(result.paymentInstructions || [])");
-        assertThat(javascript).contains("renderPaymentInstructionsSummary(result.paymentInstructions || [])");
-    }
-
-    @Test
-    void editingUpdatesReviewedStateWithoutMutatingTheRawExtractionResult() throws IOException {
-        String javascript = read(JAVASCRIPT);
-
-        assertThat(javascript).contains(
-                "reviewedFields.set(path",
-                "USER_EDITED_REVIEW_VALUE",
-                "USER_ACCEPTED_REVIEW_SUGGESTION",
-                "USER_CONFIRMED_DOCUMENT_REVIEW",
-                "renderReviewedFieldsDebug()"
+        assertThat(serviceWorker).contains(
+                "const APP_SHELL_CACHE = `${CACHE_VERSION}:app-shell`",
+                "const RUNTIME_CACHE = `${CACHE_VERSION}:runtime`",
+                "const API_CACHE = `${CACHE_VERSION}:api`",
+                "CLEAR_API_CACHE",
+                "networkFirstPage(request)",
+                "networkFirstApi(request)",
+                "staleWhileRevalidate(request)",
+                "apiCacheKey(request)",
+                "stableDigest(authorization)",
+                "withOfflineHeader(cachedResponse)"
         );
-        assertThat(javascript).doesNotContain("latestResult.lineItems[", "latestResult.amounts =", "latestResult.document =");
+        assertThat(serviceWorker).contains(
+                "url.pathname.startsWith(\"/api/\")",
+                "request.mode === \"navigate\"",
+                "SAME_ORIGIN_STATIC_PREFIXES.some(prefix => url.pathname.startsWith(prefix))"
+        );
     }
 
     @Test
-    void mobileCssStacksPrimaryReviewControlsAndKeepsSuggestionActionsVisible() throws IOException {
+    void mobileCssStacksInvoiceProductControlsAndDetailPreview() throws IOException {
         String styles = read(STYLES);
 
         assertThat(styles).contains("@media (max-width: 980px)", "@media (max-width: 480px)");
-        assertThat(styles).contains(".purchase-field-grid", ".purchase-total-grid", ".purchase-item-editor");
-        assertThat(styles).contains(".suggestion-actions", "justify-content: flex-start");
+        assertThat(styles).contains(
+                ".invoice-product-grid",
+                ".invoice-product-detail-grid",
+                ".button-row"
+        );
     }
 
     @Test
-    void existingFuelFixtureAndJavascriptRemainUsable() throws Exception {
-        assertThat(Files.exists(FUEL_FIXTURE)).isTrue();
+    void invoiceProductJavascriptRemainsSyntacticallyValid() throws Exception {
         assumeNodeIsAvailable();
 
         Process process = new ProcessBuilder("node", "--check", JAVASCRIPT.toString())
