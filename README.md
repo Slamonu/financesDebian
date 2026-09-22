@@ -11,6 +11,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Dashboard totals for income, spending, and savings.
 - Chart views for income, expenses, savings, and date-based grouping.
 - Search and filter controls for transaction history.
+- AI invoice image reader for extracting receipt product lines without creating records.
 - Portuguese and English UI localization.
 - PWA manifest, service worker, app icons, and offline fallback page.
 - H2-backed local development profile and PostgreSQL/Flyway production profile.
@@ -133,7 +134,13 @@ Optional environment variables:
 SERVER_PORT=8080
 SERVER_ADDRESS=127.0.0.1
 JWT_EXPIRATION_SECONDS=3600
+OPENAI_API_KEY
+OPENAI_INVOICE_MODEL=gpt-5.6-luna
+OPENAI_TIMEOUT_SECONDS=60
+AI_INVOICE_MAX_IMAGE_SIZE_BYTES=10485760
 ```
+
+`OPENAI_API_KEY` is required to use the AI Invoice Reader page. The key is read only by the Spring Boot backend and must not be committed to source control or exposed to the browser.
 
 Run with:
 
@@ -187,6 +194,12 @@ GET    /api/categories
 POST   /api/categories
 PUT    /api/categories/{categoryId}
 DELETE /api/categories/{categoryId}
+```
+
+AI invoice reader:
+
+```text
+POST /api/ai/invoice-reader
 ```
 
 Example login request:

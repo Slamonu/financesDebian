@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" data-require-auth="true">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{aiInvoiceReader.title}">AI Invoice Reader | My Wallet</title>
+    <th:block th:replace="~{fragments/pwa/head :: metadata}"></th:block>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/ai-invoice-reader.js}" defer></script>
+</head>
+<body>
+<div class="content">
+    <div th:replace="~{fragments/home/sidebar}"></div>
+
+    <article class="main">
+        <header class="page-heading span-3">
+            <div>
+                <p class="eyebrow" th:text="#{aiInvoiceReader.eyebrow}">AI</p>
+                <h1 th:text="#{aiInvoiceReader.heading}">Invoice Reader</h1>
+            </div>
+        </header>
+
+        <section class="panel span-1">
+            <form id="aiInvoiceReaderForm">
+                <div class="form-header">
+                    <div>
+                        <h2 th:text="#{aiInvoiceReader.uploadSection}">Invoice image</h2>
+                        <p th:text="#{aiInvoiceReader.uploadDescription}">Upload a clear photo or scan of the receipt.</p>
+                    </div>
+                </div>
+
+                <label class="drop-zone" id="aiInvoiceDropZone" for="aiInvoiceImage">
+                    <span th:text="#{aiInvoiceReader.dropTitle}">Drop an invoice image here</span>
+                    <small th:text="#{aiInvoiceReader.dropHint}">JPEG, PNG, or WebP up to 10 MB</small>
+                </label>
+                <input id="aiInvoiceImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" required>
+
+                <div class="invoice-preview" id="aiInvoicePreview" hidden></div>
+
+                <div class="button-row">
+                    <button id="aiInvoiceAnalyzeButton" type="submit" th:text="#{aiInvoiceReader.analyze}">Analyze invoice</button>
+                </div>
+            </form>
+            <p class="status-text" id="aiInvoiceReaderStatus"></p>
+        </section>
+
+        <section class="panel span-2">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{aiInvoiceReader.resultsSection}">Detected products</h2>
+                    <p id="aiInvoiceReaderSummary" th:text="#{aiInvoiceReader.noAnalysisYet}">No invoice has been analyzed yet.</p>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{aiInvoiceReader.description}">Description</th>
+                        <th th:text="#{aiInvoiceReader.quantity}">Quantity</th>
+                        <th th:text="#{aiInvoiceReader.unitPrice}">Unit price</th>
+                        <th th:text="#{aiInvoiceReader.lineTotal}">Line total</th>
+                        <th th:text="#{aiInvoiceReader.vatRate}">VAT</th>
+                        <th th:text="#{aiInvoiceReader.discount}">Discount</th>
+                        <th th:text="#{aiInvoiceReader.productCode}">Code</th>
+                        <th th:text="#{aiInvoiceReader.confidence}">Confidence</th>
+                    </tr>
+                    </thead>
+                    <tbody id="aiInvoiceReaderRows">
+                    <tr>
+                        <td colspan="8" th:text="#{aiInvoiceReader.waiting}">Upload an invoice image to begin.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </article>
+</div>
+</body>
+</html>

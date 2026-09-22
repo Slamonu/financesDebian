@@ -50,6 +50,11 @@
             <span class="nav-icon" th:text="#{menu.invoiceProductsMark}">IP</span>
             <span class="btn-label" th:text="#{menu.invoiceProducts}">Invoice products</span>
         </a>
+        <div class="sidebar-section-label" th:text="#{menu.aiSection}">AI</div>
+        <a th:href="@{/ai/invoice-reader}" class="sidebar-btn">
+            <span class="nav-icon" th:text="#{menu.aiInvoiceReaderMark}">AI</span>
+            <span class="btn-label" th:text="#{menu.aiInvoiceReader}">Invoice Reader</span>
+        </a>
     </nav>
     <button class="sidebar-btn sidebar-logout" type="button" data-auth-logout>
         <span class="nav-icon" th:text="#{menu.logoutMark}">L</span>
