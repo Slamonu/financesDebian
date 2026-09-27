@@ -27,8 +27,9 @@ public class AiInvoiceReaderController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public AiInvoiceReaderResponseDTO analyzeInvoice(@RequestPart(value = "image", required = false) MultipartFile image) {
-        return invoiceReaderService.analyze(image);
+    public AiInvoiceReaderResponseDTO analyzeInvoice(@RequestPart(value = "file", required = false) MultipartFile file,
+                                                     @RequestPart(value = "image", required = false) MultipartFile legacyImage) {
+        return invoiceReaderService.analyze(file == null ? legacyImage : file);
     }
 
     @ExceptionHandler(InvoiceReaderException.class)

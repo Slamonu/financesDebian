@@ -1,11 +1,11 @@
 package pt.finances.management.service.ai;
 
-public record InvoiceImagePayload(
+public record InvoiceFilePayload(
         String filename,
         String contentType,
         byte[] data
 ) {
-    public InvoiceImagePayload {
+    public InvoiceFilePayload {
         data = data == null ? new byte[0] : data.clone();
     }
 

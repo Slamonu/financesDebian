@@ -50,16 +50,16 @@
 
         const file = selectedFile();
         if (!file) {
-            setStatus(t("aiInvoiceReaderChooseFile", "Choose an invoice image to analyze."), "error");
+            setStatus(t("aiInvoiceReaderChooseFile", "Choose an invoice file to analyze."), "error");
             return;
         }
-        if (!isSupportedImage(file)) {
-            setStatus(t("aiInvoiceReaderUnsupported", "Only JPEG, PNG, and WebP images are supported."), "error");
+        if (!isSupportedFile(file)) {
+            setStatus(t("aiInvoiceReaderUnsupported", "Only PDF, JPEG, PNG, and WebP files are supported."), "error");
             return;
         }
 
         const formData = new FormData();
-        formData.append("image", file);
+        formData.append("file", file);
         setLoading(true);
         setStatus(t("aiInvoiceReaderAnalyzing", "Analyzing invoice..."), "success");
 
@@ -102,17 +102,30 @@
             return;
         }
         previewUrl = URL.createObjectURL(file);
+        preview.appendChild(previewHeader(file.name || t("aiInvoiceReaderPreview", "Preview"), previewUrl));
+        if (file.type === "application/pdf") {
+            const frame = document.createElement("iframe");
+            frame.className = "invoice-pdf-preview-frame";
+            frame.title = file.name || t("aiInvoiceReaderPdf", "PDF document");
+            frame.src = previewUrl;
+            preview.appendChild(frame);
+        } else {
+            const image = document.createElement("img");
+            image.alt = "";
+            image.src = previewUrl;
+            preview.appendChild(image);
+        }
+        preview.hidden = false;
+    }
+
+    function previewHeader(title, url) {
         const header = document.createElement("div");
         header.className = "invoice-preview-bar";
         header.innerHTML = `
-            <strong>${escapeHtml(file.name || t("aiInvoiceReaderPreview", "Preview"))}</strong>
-            <a class="secondary-action compact-action" href="${escapeHtml(previewUrl)}" target="_blank" rel="noopener">${escapeHtml(t("invoiceProductsOpen", "Open"))}</a>
+            <strong>${escapeHtml(title)}</strong>
+            <a class="secondary-action compact-action" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(t("invoiceProductsOpen", "Open"))}</a>
         `;
-        const image = document.createElement("img");
-        image.alt = "";
-        image.src = previewUrl;
-        preview.append(header, image);
-        preview.hidden = false;
+        return header;
     }
 
     function renderItems(items) {
@@ -143,8 +156,8 @@
         });
     }
 
-    function isSupportedImage(file) {
-        return ["image/jpeg", "image/png", "image/webp"].includes(file.type);
+    function isSupportedFile(file) {
+        return ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(file.type);
     }
 
     async function readResponseBody(response) {

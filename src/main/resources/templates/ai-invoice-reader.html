@@ -26,16 +26,16 @@
             <form id="aiInvoiceReaderForm">
                 <div class="form-header">
                     <div>
-                        <h2 th:text="#{aiInvoiceReader.uploadSection}">Invoice image</h2>
+                        <h2 th:text="#{aiInvoiceReader.uploadSection}">Invoice file</h2>
                         <p th:text="#{aiInvoiceReader.uploadDescription}">Upload a clear photo or scan of the receipt.</p>
                     </div>
                 </div>
 
                 <label class="drop-zone" id="aiInvoiceDropZone" for="aiInvoiceImage">
-                    <span th:text="#{aiInvoiceReader.dropTitle}">Drop an invoice image here</span>
-                    <small th:text="#{aiInvoiceReader.dropHint}">JPEG, PNG, or WebP up to 10 MB</small>
+                    <span th:text="#{aiInvoiceReader.dropTitle}">Drop an invoice file here</span>
+                    <small th:text="#{aiInvoiceReader.dropHint}">PDF, JPEG, PNG, or WebP up to 10 MB</small>
                 </label>
-                <input id="aiInvoiceImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" required>
+                <input id="aiInvoiceImage" name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" required>
 
                 <div class="invoice-preview" id="aiInvoicePreview" hidden></div>
 

@@ -4,5 +4,5 @@ import pt.finances.management.dto.AiInvoiceReaderResponseDTO;
 
 public interface InvoiceAnalyzer {
 
-    AiInvoiceReaderResponseDTO analyze(InvoiceImagePayload image);
+    AiInvoiceReaderResponseDTO analyze(InvoiceFilePayload file);
 }

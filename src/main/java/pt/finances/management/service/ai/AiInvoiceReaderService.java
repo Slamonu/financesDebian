@@ -16,49 +16,62 @@ import java.util.List;
 @Service
 public class AiInvoiceReaderService {
 
-    private static final List<String> SUPPORTED_TYPES = List.of("image/jpeg", "image/png", "image/webp");
+    private static final List<String> SUPPORTED_TYPES = List.of(
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+    );
 
     private final InvoiceAnalyzer invoiceAnalyzer;
-    private final long maxImageSizeBytes;
+    private final long maxFileSizeBytes;
 
     public AiInvoiceReaderService(InvoiceAnalyzer invoiceAnalyzer,
-                                  @Value("${ai.invoice.max-image-size-bytes:10485760}") long maxImageSizeBytes) {
+                                  @Value("${ai.invoice.max-file-size-bytes:${ai.invoice.max-image-size-bytes:10485760}}")
+                                  long maxFileSizeBytes) {
         this.invoiceAnalyzer = invoiceAnalyzer;
-        this.maxImageSizeBytes = maxImageSizeBytes;
+        this.maxFileSizeBytes = maxFileSizeBytes;
     }
 
-    public AiInvoiceReaderResponseDTO analyze(MultipartFile image) {
-        InvoiceImagePayload payload = readAndValidateImage(image);
+    public AiInvoiceReaderResponseDTO analyze(MultipartFile file) {
+        InvoiceFilePayload payload = readAndValidateFile(file);
         AiInvoiceReaderResponseDTO result = invoiceAnalyzer.analyze(payload);
         return new AiInvoiceReaderResponseDTO(normalizeItems(result.items()));
     }
 
-    private InvoiceImagePayload readAndValidateImage(MultipartFile image) {
-        if (image == null || image.isEmpty()) {
-            throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "Choose an invoice image to analyze");
+    private InvoiceFilePayload readAndValidateFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "Choose an invoice file to analyze");
         }
-        if (image.getSize() > maxImageSizeBytes) {
-            throw new InvoiceReaderException(HttpStatus.PAYLOAD_TOO_LARGE, "Invoice image must be 10 MB or smaller");
+        if (file.getSize() > maxFileSizeBytes) {
+            throw new InvoiceReaderException(HttpStatus.PAYLOAD_TOO_LARGE, "Invoice file must be 10 MB or smaller");
         }
 
         byte[] data;
         try {
-            data = image.getBytes();
+            data = file.getBytes();
         } catch (IOException exception) {
-            throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "Could not read the uploaded image", exception);
+            throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "Could not read the uploaded file", exception);
         }
 
         String detectedContentType = detectContentType(data);
         if (!SUPPORTED_TYPES.contains(detectedContentType)) {
-            throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "Only JPEG, PNG, and WebP invoice images are supported");
+            throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "Only PDF, JPEG, PNG, and WebP invoice files are supported");
         }
 
-        return new InvoiceImagePayload(normalizeFilename(image.getOriginalFilename()), detectedContentType, data);
+        return new InvoiceFilePayload(normalizeFilename(file.getOriginalFilename(), detectedContentType), detectedContentType, data);
     }
 
     private String detectContentType(byte[] data) {
         if (data == null || data.length < 12) {
             return "";
+        }
+        if (data[0] == 0x25
+                && data[1] == 0x50
+                && data[2] == 0x44
+                && data[3] == 0x46
+                && data[4] == 0x2d) {
+            return "application/pdf";
         }
         if ((data[0] & 0xff) == 0xff && (data[1] & 0xff) == 0xd8 && (data[2] & 0xff) == 0xff) {
             return "image/jpeg";
@@ -144,10 +157,20 @@ public class AiInvoiceReaderService {
         return normalized.isBlank() ? null : normalized;
     }
 
-    private String normalizeFilename(String filename) {
+    private String normalizeFilename(String filename, String contentType) {
         if (filename == null || filename.isBlank()) {
-            return "invoice-image";
+            return "invoice" + extensionFor(contentType);
         }
         return filename.replaceAll("[\\\\/]+", "_").trim();
+    }
+
+    private String extensionFor(String contentType) {
+        return switch (contentType) {
+            case "application/pdf" -> ".pdf";
+            case "image/jpeg" -> ".jpg";
+            case "image/png" -> ".png";
+            case "image/webp" -> ".webp";
+            default -> "";
+        };
     }
 }

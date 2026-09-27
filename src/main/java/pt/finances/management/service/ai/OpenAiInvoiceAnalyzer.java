@@ -64,13 +64,13 @@ public class OpenAiInvoiceAnalyzer implements InvoiceAnalyzer {
     }
 
     @Override
-    public AiInvoiceReaderResponseDTO analyze(InvoiceImagePayload image) {
+    public AiInvoiceReaderResponseDTO analyze(InvoiceFilePayload file) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new InvoiceReaderException(HttpStatus.SERVICE_UNAVAILABLE, "OpenAI API key is not configured");
         }
 
         try {
-            String requestBody = objectMapper.writeValueAsString(buildRequest(image));
+            String requestBody = objectMapper.writeValueAsString(buildRequest(file));
             HttpRequest request = HttpRequest.newBuilder(responsesEndpoint)
                     .timeout(timeout)
                     .header("Authorization", "Bearer " + apiKey)
@@ -93,8 +93,7 @@ public class OpenAiInvoiceAnalyzer implements InvoiceAnalyzer {
         }
     }
 
-    private Map<String, Object> buildRequest(InvoiceImagePayload image) {
-        String dataUrl = "data:" + image.contentType() + ";base64," + Base64.getEncoder().encodeToString(image.data());
+    Map<String, Object> buildRequest(InvoiceFilePayload file) {
         return orderedMap(
                 "model", model,
                 "store", false,
@@ -102,7 +101,7 @@ public class OpenAiInvoiceAnalyzer implements InvoiceAnalyzer {
                         "role", "user",
                         "content", List.of(
                                 orderedMap("type", "input_text", "text", extractionInstructions()),
-                                orderedMap("type", "input_image", "image_url", dataUrl)
+                                fileInput(file)
                         )
                 )),
                 "text", orderedMap(
@@ -116,10 +115,23 @@ public class OpenAiInvoiceAnalyzer implements InvoiceAnalyzer {
         );
     }
 
+    private Map<String, Object> fileInput(InvoiceFilePayload file) {
+        String encodedData = Base64.getEncoder().encodeToString(file.data());
+        if ("application/pdf".equals(file.contentType())) {
+            return orderedMap(
+                    "type", "input_file",
+                    "filename", file.filename(),
+                    "file_data", encodedData
+            );
+        }
+        String dataUrl = "data:" + file.contentType() + ";base64," + encodedData;
+        return orderedMap("type", "input_image", "image_url", dataUrl);
+    }
+
     private String extractionInstructions() {
         return """
                 You are an invoice and receipt line-item extractor.
-                Inspect the uploaded image and identify actual purchased product or service lines only.
+                Inspect the uploaded invoice file and identify actual purchased product or service lines only.
                 Preserve descriptions exactly as printed, including abbreviations.
                 Do not return store names, addresses, invoice numbers, NIF/VAT numbers, dates, payment methods, subtotal rows, VAT totals, invoice-level discounts, total amounts, change, loyalty information, card information, headers, or footers as products.
                 Return fewer items rather than hallucinating. If a field is unclear, use null.

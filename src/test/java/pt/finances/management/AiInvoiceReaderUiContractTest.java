@@ -34,12 +34,15 @@ class AiInvoiceReaderUiContractTest {
         assertThat(template).contains(
                 "id=\"aiInvoiceReaderForm\"",
                 "id=\"aiInvoiceDropZone\"",
-                "accept=\"image/jpeg,image/png,image/webp\"",
+                "accept=\"application/pdf,image/jpeg,image/png,image/webp\"",
                 "id=\"aiInvoicePreview\"",
                 "id=\"aiInvoiceReaderRows\""
         );
         assertThat(javascript).contains(
                 "new FormData()",
+                "formData.append(\"file\", file)",
+                "\"application/pdf\"",
+                "invoice-pdf-preview-frame",
                 "\"/api/ai/invoice-reader\"",
                 "renderItems(items)",
                 "aiInvoiceReaderNoReliableProducts",
