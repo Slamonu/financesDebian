@@ -9,7 +9,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
@@ -54,7 +53,6 @@ public class InvoiceProductDocument {
     @Column(name = "UPLOADED_AT", nullable = false)
     private Instant uploadedAt;
 
-    @Lob
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "DATA", nullable = false)
     private byte[] data;
