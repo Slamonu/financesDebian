@@ -8,8 +8,6 @@ import pt.finances.management.dto.AiInvoiceLineItemDTO;
 import pt.finances.management.dto.AiInvoiceReaderResponseDTO;
 import pt.finances.management.exception.InvoiceReaderException;
 
-import javax.imageio.ImageIO;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -54,7 +52,6 @@ public class AiInvoiceReaderService {
         if (!SUPPORTED_TYPES.contains(detectedContentType)) {
             throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "Only JPEG, PNG, and WebP invoice images are supported");
         }
-        validateImageData(data, detectedContentType);
 
         return new InvoiceImagePayload(normalizeFilename(image.getOriginalFilename()), detectedContentType, data);
     }
@@ -87,19 +84,6 @@ public class AiInvoiceReaderService {
             return "image/webp";
         }
         return "";
-    }
-
-    private void validateImageData(byte[] data, String contentType) {
-        if ("image/webp".equals(contentType)) {
-            return;
-        }
-        try {
-            if (ImageIO.read(new ByteArrayInputStream(data)) == null) {
-                throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "The uploaded image appears to be invalid or corrupt");
-            }
-        } catch (IOException exception) {
-            throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "The uploaded image appears to be invalid or corrupt", exception);
-        }
     }
 
     private List<AiInvoiceLineItemDTO> normalizeItems(List<AiInvoiceLineItemDTO> items) {
