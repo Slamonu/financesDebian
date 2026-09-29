@@ -58,4 +58,30 @@ class InvoiceProductPageContractTest {
         );
         assertThat(styles).contains(".invoice-product-grid .derived-input");
     }
+
+    @Test
+    void invoiceProductPageSupportsReviewFirstImportDrafts() throws IOException {
+        String template = Files.readString(Path.of("src/main/resources/templates/invoice-products.html"), StandardCharsets.UTF_8);
+        String javascript = Files.readString(JAVASCRIPT, StandardCharsets.UTF_8);
+        String styles = Files.readString(STYLES, StandardCharsets.UTF_8);
+
+        assertThat(template).contains(
+                "id=\"extractInvoiceImportDraft\"",
+                "id=\"invoiceImportDraftPanel\"",
+                "id=\"applyInvoiceImportDraft\"",
+                "id=\"invoiceImportDraftRaw\""
+        );
+        assertThat(javascript).contains(
+                "fetch(\"/api/invoices/import-draft\"",
+                "function renderImportDraft",
+                "function applyImportDraftProducts",
+                "function productFromDraftItem",
+                "draft.rawOcrText"
+        );
+        assertThat(styles).contains(
+                ".invoice-import-draft-panel",
+                ".invoice-import-field-list",
+                ".invoice-import-raw pre"
+        );
+    }
 }

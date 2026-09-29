@@ -7,6 +7,14 @@
     const preview = document.getElementById("invoiceProductPreview");
     const rows = document.getElementById("invoiceProductRows");
     const addRowButton = document.getElementById("addInvoiceProductRow");
+    const extractDraftButton = document.getElementById("extractInvoiceImportDraft");
+    const applyDraftButton = document.getElementById("applyInvoiceImportDraft");
+    const draftPanel = document.getElementById("invoiceImportDraftPanel");
+    const draftSummary = document.getElementById("invoiceImportDraftSummary");
+    const draftFields = document.getElementById("invoiceImportDraftFields");
+    const draftWarnings = document.getElementById("invoiceImportDraftWarnings");
+    const draftRows = document.getElementById("invoiceImportDraftRows");
+    const draftRaw = document.getElementById("invoiceImportDraftRaw");
     const statusText = document.getElementById("invoiceProductsStatus");
     const tableBody = document.getElementById("invoiceProductsTableBody");
     const listSummary = document.getElementById("invoiceProductsListSummary");
@@ -18,13 +26,24 @@
     let previewUrl = null;
     let savedPreviewUrl = null;
     let availableUnits = [];
+    let currentDraft = null;
 
     if (!form || !rowsForm) {
         return;
     }
 
-    fileInput.addEventListener("change", () => renderPreview(fileInput.files && fileInput.files[0]));
+    fileInput.addEventListener("change", () => {
+        currentDraft = null;
+        hideDraftPanel();
+        renderPreview(fileInput.files && fileInput.files[0]);
+    });
     addRowButton.addEventListener("click", () => addProductRow());
+    if (extractDraftButton) {
+        extractDraftButton.addEventListener("click", extractImportDraft);
+    }
+    if (applyDraftButton) {
+        applyDraftButton.addEventListener("click", applyImportDraftProducts);
+    }
     rowsForm.addEventListener("submit", saveInvoiceProducts);
     initialize();
 
@@ -119,6 +138,154 @@
         row.querySelector('[data-product-field="unitPrice"]').addEventListener("input", () => updateRowTotal(row));
         rows.appendChild(row);
         updateRowTotal(row);
+    }
+
+    async function extractImportDraft() {
+        const token = tokenOrRedirect();
+        if (!token) {
+            return;
+        }
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) {
+            setStatus(t("invoiceProductsChooseFile", "Choose a PDF or image to upload."), "error");
+            return;
+        }
+        const formData = new FormData();
+        formData.append("file", file);
+        setStatus(t("invoiceImportDraftExtracting", "Extracting invoice draft..."), "success");
+        setSaving(true);
+
+        try {
+            const response = await fetch("/api/invoices/import-draft", {
+                method: "POST",
+                headers: {"Authorization": `Bearer ${token}`},
+                body: formData
+            });
+            const body = await readResponseBody(response);
+            if (response.status === 401 && window.financeAuth) {
+                window.financeAuth.handleUnauthorized();
+                return;
+            }
+            if (!response.ok) {
+                throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
+            }
+            currentDraft = body;
+            renderImportDraft(body);
+            setStatus(t("invoiceImportDraftReady", "Invoice draft extracted. Review values before saving."), "success");
+        } catch (error) {
+            currentDraft = null;
+            hideDraftPanel();
+            setStatus(error.message || t("requestFailed", "Request failed"), "error");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    function renderImportDraft(draft) {
+        if (!draftPanel || !draftFields || !draftWarnings || !draftRows || !draftRaw) {
+            return;
+        }
+        const lineItems = Array.isArray(draft.lineItems) ? draft.lineItems : [];
+        draftSummary.textContent = [
+            draft.reviewRequired ? t("invoiceImportDraftNeedsReview", "Needs review") : t("invoiceImportDraftLooksGood", "Looks good"),
+            lineItems.length ? `${lineItems.length} ${t("invoiceImportDraftLineItems", "line item(s)")}` : t("invoiceImportDraftNoLineItems", "no line items"),
+            draft.overallConfidence ? `${Math.round(Number(draft.overallConfidence) * 100)}% ${t("invoiceImportDraftConfidence", "confidence")}` : ""
+        ].filter(Boolean).join(" | ");
+
+        draftFields.innerHTML = `
+            <dl class="invoice-import-field-list">
+                ${draftField("Merchant", draft.merchant)}
+                ${draftField("Merchant NIF", draft.merchantNif)}
+                ${draftField("Invoice number", draft.invoiceNumber)}
+                ${draftField("Invoice date", draft.invoiceDate || draft.transactionDate)}
+                ${draftField("Subtotal", moneyValue(draft.subtotal, draft.currency))}
+                ${draftField("VAT", moneyValue(draft.taxTotal, draft.currency))}
+                ${draftField("Total", moneyValue(draft.total, draft.currency))}
+                ${draftField("Paid", moneyValue(draft.amountPaid, draft.currency))}
+            </dl>
+        `;
+
+        const warnings = [
+            ...(Array.isArray(draft.reviewReasons) ? draft.reviewReasons : []),
+            ...(Array.isArray(draft.validationMessages) ? draft.validationMessages : []),
+            ...(Array.isArray(draft.warnings) ? draft.warnings : [])
+        ].filter(Boolean);
+        draftWarnings.innerHTML = warnings.length
+                ? `<ul class="invoice-import-warning-list">${warnings.map(warning => `<li>${escapeHtml(warning)}</li>`).join("")}</ul>`
+                : `<p class="status-text is-success">${escapeHtml(t("invoiceImportDraftNoWarnings", "No extraction warnings reported."))}</p>`;
+
+        draftRows.replaceChildren();
+        if (!lineItems.length) {
+            const row = document.createElement("tr");
+            row.innerHTML = `<td colspan="6">${escapeHtml(t("invoiceImportDraftNoProducts", "No product rows were extracted."))}</td>`;
+            draftRows.appendChild(row);
+        } else {
+            lineItems.forEach(item => {
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>
+                        <strong>${escapeHtml(item.productName || "-")}</strong>
+                        ${item.productCode ? `<small>${escapeHtml(item.productCode)}</small>` : ""}
+                    </td>
+                    <td>${escapeHtml(item.quantity == null ? "-" : item.quantity)}</td>
+                    <td>${escapeHtml(item.unitPrice == null ? "-" : item.unitPrice)}</td>
+                    <td>${escapeHtml(item.discountAmount == null ? "-" : item.discountAmount)}</td>
+                    <td>${escapeHtml(item.finalAmount == null ? "-" : item.finalAmount)}</td>
+                    <td>${escapeHtml(itemReviewText(item))}</td>
+                `;
+                draftRows.appendChild(row);
+            });
+        }
+        draftRaw.textContent = draft.rawOcrText || "";
+        draftPanel.hidden = false;
+    }
+
+    function applyImportDraftProducts() {
+        const lineItems = currentDraft && Array.isArray(currentDraft.lineItems) ? currentDraft.lineItems : [];
+        if (!lineItems.length) {
+            setStatus(t("invoiceImportDraftNoProducts", "No product rows were extracted."), "error");
+            return;
+        }
+        rows.replaceChildren();
+        lineItems.forEach(item => addProductRow(productFromDraftItem(item)));
+        setStatus(t("invoiceImportDraftApplied", "Extracted products copied into editable rows. Review before saving."), "success");
+    }
+
+    function productFromDraftItem(item) {
+        const quantity = numberOrNull(item.quantity);
+        const unitPrice = numberOrNull(item.unitPrice);
+        const finalAmount = numberOrNull(item.finalAmount);
+        const notes = [
+            item.needsReview ? "OCR review needed" : "OCR draft",
+            item.confidence ? `confidence ${Math.round(Number(item.confidence) * 100)}%` : "",
+            item.productCode ? `code ${item.productCode}` : ""
+        ].filter(Boolean).join(" | ");
+        return {
+            name: item.productName || "",
+            quantity: quantity,
+            unit: matchingUnit(item.unit),
+            unitPrice: unitPrice != null ? unitPrice : (quantity && finalAmount != null ? Math.round((finalAmount / quantity + Number.EPSILON) * 10000) / 10000 : null),
+            totalPrice: null,
+            notes: notes.slice(0, 255)
+        };
+    }
+
+    function hideDraftPanel() {
+        if (draftPanel) {
+            draftPanel.hidden = true;
+        }
+        if (draftFields) {
+            draftFields.replaceChildren();
+        }
+        if (draftWarnings) {
+            draftWarnings.replaceChildren();
+        }
+        if (draftRows) {
+            draftRows.replaceChildren();
+        }
+        if (draftRaw) {
+            draftRaw.textContent = "";
+        }
     }
 
     async function saveInvoiceProducts(event) {
@@ -498,6 +665,9 @@
             element.disabled = saving;
         });
         fileInput.disabled = saving;
+        if (extractDraftButton) {
+            extractDraftButton.disabled = saving;
+        }
     }
 
     function setProductEditingEnabled(enabled) {
@@ -550,6 +720,47 @@
             parts.push(product.notes);
         }
         return parts.join(" | ");
+    }
+
+    function draftField(label, value) {
+        return `
+            <div>
+                <dt>${escapeHtml(label)}</dt>
+                <dd>${escapeHtml(value == null || value === "" ? "-" : value)}</dd>
+            </div>
+        `;
+    }
+
+    function moneyValue(value, currency) {
+        if (value == null || value === "") {
+            return null;
+        }
+        return `${currency || "EUR"} ${value}`;
+    }
+
+    function itemReviewText(item) {
+        const reasons = Array.isArray(item.reviewReasons) ? item.reviewReasons.filter(Boolean) : [];
+        if (item.needsReview || reasons.length) {
+            return reasons.length ? reasons.join("; ") : t("invoiceImportDraftNeedsReview", "Needs review");
+        }
+        return t("invoiceImportDraftLooksGood", "Looks good");
+    }
+
+    function numberOrNull(value) {
+        if (value == null || value === "") {
+            return null;
+        }
+        const number = Number(String(value).replace(",", "."));
+        return Number.isFinite(number) ? number : null;
+    }
+
+    function matchingUnit(value) {
+        const normalized = normalizeUnitName(value);
+        if (!normalized) {
+            return "";
+        }
+        const match = availableUnits.find(unit => normalizeUnitName(unit.name) === normalized);
+        return match ? match.name : "";
     }
 
     function formatDate(value) {

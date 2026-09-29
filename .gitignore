@@ -1,6 +1,7 @@
 HELP.md
 TODO.md
 invoices/
+benchmark-results/
 target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/

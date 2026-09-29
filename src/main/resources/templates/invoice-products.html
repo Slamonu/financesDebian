@@ -31,6 +31,10 @@
                 <label for="invoiceProductFile" th:text="#{invoiceProducts.fileLabel}">PDF or image</label>
                 <input id="invoiceProductFile" name="file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" required>
 
+                <div class="button-row">
+                    <button class="secondary-action" id="extractInvoiceImportDraft" type="button">Extract draft</button>
+                </div>
+
                 <div class="invoice-preview" id="invoiceProductPreview" hidden></div>
             </form>
         </section>
@@ -52,6 +56,39 @@
                 </div>
             </form>
             <p class="status-text" id="invoiceProductsStatus"></p>
+        </section>
+
+        <section class="panel span-3 invoice-import-draft-panel" id="invoiceImportDraftPanel" hidden>
+            <div class="table-header">
+                <div>
+                    <h2>Import draft</h2>
+                    <p id="invoiceImportDraftSummary">Review extracted invoice details before saving.</p>
+                </div>
+                <button class="secondary-action compact-action" id="applyInvoiceImportDraft" type="button">Use extracted products</button>
+            </div>
+            <div class="invoice-import-draft-grid">
+                <div id="invoiceImportDraftFields"></div>
+                <div id="invoiceImportDraftWarnings"></div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Qty</th>
+                        <th>Unit price</th>
+                        <th>Discount</th>
+                        <th>Total</th>
+                        <th>Review</th>
+                    </tr>
+                    </thead>
+                    <tbody id="invoiceImportDraftRows"></tbody>
+                </table>
+            </div>
+            <details class="invoice-import-raw">
+                <summary>Raw OCR text</summary>
+                <pre id="invoiceImportDraftRaw"></pre>
+            </details>
         </section>
 
         <section class="panel span-3">

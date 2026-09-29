@@ -11,7 +11,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Dashboard totals for income, spending, and savings.
 - Chart views for income, expenses, savings, and date-based grouping.
 - Search and filter controls for transaction history.
-- AI invoice image reader for extracting receipt product lines without creating records.
+- Invoice PDF reader for local Tesseract OCR and raw text review.
 - Portuguese and English UI localization.
 - PWA manifest, service worker, app icons, and offline fallback page.
 - H2-backed local development profile and PostgreSQL/Flyway production profile.
@@ -134,13 +134,15 @@ Optional environment variables:
 SERVER_PORT=8080
 SERVER_ADDRESS=127.0.0.1
 JWT_EXPIRATION_SECONDS=3600
-OPENAI_API_KEY
-OPENAI_INVOICE_MODEL=gpt-5.6-luna
-OPENAI_TIMEOUT_SECONDS=60
-AI_INVOICE_MAX_IMAGE_SIZE_BYTES=10485760
+INVOICE_OCR_TESSERACT_COMMAND=tesseract
+INVOICE_OCR_TESSERACT_LANGUAGES=por+eng
+INVOICE_OCR_PDF_DPI=300
+INVOICE_OCR_RAW_PDF_MAX_PAGES=10
+INVOICE_OCR_RAW_MAX_FILE_SIZE_BYTES=10485760
+INVOICE_OCR_TIMEOUT_SECONDS=60
 ```
 
-`OPENAI_API_KEY` is required to use the AI Invoice Reader page. The key is read only by the Spring Boot backend and must not be committed to source control or exposed to the browser.
+The Invoice Reader page runs local PDF OCR through Tesseract and does not require `OPENAI_API_KEY`. Install the Tesseract command line package and the configured language data on the server before using it.
 
 Run with:
 
@@ -199,7 +201,7 @@ DELETE /api/categories/{categoryId}
 AI invoice reader:
 
 ```text
-POST /api/ai/invoice-reader
+POST /api/ai/invoice-reader multipart/form-data file=<PDF>
 ```
 
 Example login request:

@@ -11,21 +11,16 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
-import pt.finances.management.dto.AiInvoiceLineItemDTO;
-import pt.finances.management.dto.AiInvoiceReaderResponseDTO;
+import pt.finances.management.dto.InvoiceOcrResponseDTO;
 import pt.finances.management.entity.User;
 import pt.finances.management.exception.InvoiceReaderException;
 import pt.finances.management.repository.UserRepository;
 import pt.finances.management.security.JwtService;
-import pt.finances.management.service.ai.InvoiceFilePayload;
-import pt.finances.management.service.ai.InvoiceAnalyzer;
+import pt.finances.management.service.ocr.InvoiceOcrService;
 
-import java.math.BigDecimal;
 import java.util.Base64;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,7 +44,7 @@ class AiInvoiceReaderApiIntegrationTests {
     private JwtService jwtService;
 
     @Autowired
-    private StubInvoiceAnalyzer invoiceAnalyzer;
+    private StubInvoiceOcrService invoiceOcrService;
 
     private String token;
 
@@ -62,86 +57,69 @@ class AiInvoiceReaderApiIntegrationTests {
                 .name("Reader User")
                 .build());
         token = jwtService.generateToken(user.getEmail());
-        invoiceAnalyzer.reset();
+        invoiceOcrService.reset();
     }
 
     @Test
-    void analyzesInvoiceImageWithMultipleProducts() throws Exception {
-        invoiceAnalyzer.response = new AiInvoiceReaderResponseDTO(List.of(
-                new AiInvoiceLineItemDTO("LEITE MG UHT", bd("2"), bd("0.89"), bd("1.78"), bd("6"), null, null, bd("0.95")),
-                new AiInvoiceLineItemDTO("ARROZ AGULH 1KG", bd("1"), bd("1.29"), bd("1.29"), null, null, "A123", bd("0.91"))
-        ));
+    void extractsRawOcrTextFromInvoicePdf() throws Exception {
+        invoiceOcrService.response = new InvoiceOcrResponseDTO("""
+                --- Page 1 ---
 
-        mockMvc.perform(multipart("/api/ai/invoice-reader")
-                        .file(file("receipt.png", MediaType.IMAGE_PNG_VALUE, PNG_BYTES))
-                        .header("Authorization", bearer(token)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items", hasSize(2)))
-                .andExpect(jsonPath("$.items[0].description").value("LEITE MG UHT"))
-                .andExpect(jsonPath("$.items[0].quantity").value(2))
-                .andExpect(jsonPath("$.items[0].unitPrice").value(0.89))
-                .andExpect(jsonPath("$.items[0].lineTotal").value(1.78))
-                        .andExpect(jsonPath("$.items[1].description").value("ARROZ AGULH 1KG"))
-                .andExpect(jsonPath("$.items[1].productCode").value("A123"));
-    }
-
-    @Test
-    void analyzesInvoicePdfThroughExternalAnalyzer() throws Exception {
-        invoiceAnalyzer.response = new AiInvoiceReaderResponseDTO(List.of(
-                new AiInvoiceLineItemDTO("SERVICO", bd("1"), bd("12.50"), null, null, null, null, bd("0.88"))
-        ));
+                SUPERMERCADO EXEMPLO
+                TOTAL 12,50
+                """);
 
         mockMvc.perform(multipart("/api/ai/invoice-reader")
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, PDF_BYTES))
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items", hasSize(1)))
-                .andExpect(jsonPath("$.items[0].description").value("SERVICO"))
-                .andExpect(jsonPath("$.items[0].lineTotal").value(12.50));
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString("SUPERMERCADO EXEMPLO")))
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString("TOTAL 12,50")));
 
-        assertThat(invoiceAnalyzer.lastPayload.contentType()).isEqualTo(MediaType.APPLICATION_PDF_VALUE);
-        assertThat(invoiceAnalyzer.lastPayload.filename()).isEqualTo("receipt.pdf");
-        assertThat(invoiceAnalyzer.lastPayload.data()).isEqualTo(PDF_BYTES);
+        assertThat(invoiceOcrService.lastFile.getOriginalFilename()).isEqualTo("receipt.pdf");
     }
 
     @Test
-    void emptyProductResultIsSuccessful() throws Exception {
-        invoiceAnalyzer.response = new AiInvoiceReaderResponseDTO(List.of());
+    void emptyOcrTextResultIsSuccessful() throws Exception {
+        invoiceOcrService.response = new InvoiceOcrResponseDTO("");
 
         mockMvc.perform(multipart("/api/ai/invoice-reader")
-                        .file(file("receipt.png", MediaType.IMAGE_PNG_VALUE, PNG_BYTES))
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, PDF_BYTES))
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items", hasSize(0)));
+                .andExpect(jsonPath("$.text").value(""));
     }
 
     @Test
-    void invalidUploadIsRejectedBeforeAnalyzerRuns() throws Exception {
+    void ocrServiceRejectsInvalidUpload() throws Exception {
+        invoiceOcrService.exception = new InvoiceReaderException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                "Only PDF invoice files are supported for OCR");
+
         mockMvc.perform(multipart("/api/ai/invoice-reader")
                         .file(file("receipt.png", MediaType.IMAGE_PNG_VALUE, "not an image".getBytes()))
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Only PDF, JPEG, PNG, and WebP invoice files are supported"));
+                .andExpect(jsonPath("$.message").value("Only PDF invoice files are supported for OCR"));
 
+        invoiceOcrService.reset();
+        invoiceOcrService.exception = new InvoiceReaderException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                "Choose a PDF invoice to run OCR");
         mockMvc.perform(multipart("/api/ai/invoice-reader")
                         .header("Authorization", bearer(token)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Choose a PDF invoice to run OCR"));
     }
 
     @Test
-    void aiApiFailureReturnsUserFriendlyError() throws Exception {
-        invoiceAnalyzer.exception = new InvoiceReaderException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
-                "OpenAI is unavailable. Try again in a moment.");
+    void ocrFailureReturnsUserFriendlyError() throws Exception {
+        invoiceOcrService.exception = new InvoiceReaderException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+                "Tesseract language data is not installed for: por");
 
         mockMvc.perform(multipart("/api/ai/invoice-reader")
-                        .file(file("receipt.png", MediaType.IMAGE_PNG_VALUE, PNG_BYTES))
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, PDF_BYTES))
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.message").value("OpenAI is unavailable. Try again in a moment."));
-    }
-
-    private BigDecimal bd(String value) {
-        return new BigDecimal(value);
+                .andExpect(jsonPath("$.message").value("Tesseract language data is not installed for: por"));
     }
 
     private MockMultipartFile file(String filename, String contentType, byte[] data) {
@@ -157,30 +135,30 @@ class AiInvoiceReaderApiIntegrationTests {
 
         @Bean
         @Primary
-        StubInvoiceAnalyzer stubInvoiceAnalyzer() {
-            return new StubInvoiceAnalyzer();
+        StubInvoiceOcrService stubInvoiceOcrService() {
+            return new StubInvoiceOcrService();
         }
     }
 
-    static class StubInvoiceAnalyzer implements InvoiceAnalyzer {
+    static class StubInvoiceOcrService implements InvoiceOcrService {
 
-        AiInvoiceReaderResponseDTO response = new AiInvoiceReaderResponseDTO(List.of());
+        InvoiceOcrResponseDTO response = new InvoiceOcrResponseDTO("");
         InvoiceReaderException exception;
-        InvoiceFilePayload lastPayload;
+        MockMultipartFile lastFile;
 
         @Override
-        public AiInvoiceReaderResponseDTO analyze(InvoiceFilePayload file) {
+        public InvoiceOcrResponseDTO extractText(org.springframework.web.multipart.MultipartFile file) {
             if (exception != null) {
                 throw exception;
             }
-            lastPayload = file;
+            lastFile = (MockMultipartFile) file;
             return response;
         }
 
         void reset() {
-            response = new AiInvoiceReaderResponseDTO(List.of());
+            response = new InvoiceOcrResponseDTO("");
             exception = null;
-            lastPayload = null;
+            lastFile = null;
         }
     }
 }

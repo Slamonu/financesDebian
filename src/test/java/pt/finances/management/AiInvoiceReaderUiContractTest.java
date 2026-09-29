@@ -27,7 +27,7 @@ class AiInvoiceReaderUiContractTest {
     }
 
     @Test
-    void invoiceReaderPageSupportsUploadPreviewAndStructuredResults() throws IOException {
+    void invoiceReaderPageSupportsLocalInvoiceProcessingResultAndDebugText() throws IOException {
         String template = Files.readString(TEMPLATE);
         String javascript = Files.readString(JAVASCRIPT);
 
@@ -36,18 +36,23 @@ class AiInvoiceReaderUiContractTest {
                 "id=\"aiInvoiceDropZone\"",
                 "accept=\"application/pdf,image/jpeg,image/png,image/webp\"",
                 "id=\"aiInvoicePreview\"",
-                "id=\"aiInvoiceReaderRows\""
+                "id=\"aiInvoiceProcessingResult\"",
+                "id=\"aiInvoiceOcrText\"",
+                "readonly"
         );
         assertThat(javascript).contains(
                 "new FormData()",
                 "formData.append(\"file\", file)",
                 "\"application/pdf\"",
+                "\"image/jpeg\"",
                 "invoice-pdf-preview-frame",
-                "\"/api/ai/invoice-reader\"",
-                "renderItems(items)",
-                "aiInvoiceReaderNoReliableProducts",
+                "\"/api/invoices/process\"",
+                "renderProcessingResult",
+                "renderOcrText",
+                "body.draft.sourceText",
+                "aiInvoiceReaderOcrCharacters",
                 "Authorization"
-        );
+        ).doesNotContain("renderItems(items)");
     }
 
     @Test

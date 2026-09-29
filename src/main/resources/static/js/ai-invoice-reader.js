@@ -7,7 +7,8 @@
     const preview = document.getElementById("aiInvoicePreview");
     const statusText = document.getElementById("aiInvoiceReaderStatus");
     const summary = document.getElementById("aiInvoiceReaderSummary");
-    const rows = document.getElementById("aiInvoiceReaderRows");
+    const ocrText = document.getElementById("aiInvoiceOcrText");
+    const processingResult = document.getElementById("aiInvoiceProcessingResult");
     const analyzeButton = document.getElementById("aiInvoiceAnalyzeButton");
     let previewUrl = null;
 
@@ -54,17 +55,27 @@
             return;
         }
         if (!isSupportedFile(file)) {
-            setStatus(t("aiInvoiceReaderUnsupported", "Only PDF, JPEG, PNG, and WebP files are supported."), "error");
+            setStatus(t("aiInvoiceReaderUnsupported", "Only PDF and image invoice files are supported."), "error");
             return;
         }
 
         const formData = new FormData();
         formData.append("file", file);
         setLoading(true);
-        setStatus(t("aiInvoiceReaderAnalyzing", "Analyzing invoice..."), "success");
+        setStatus(t("aiInvoiceReaderAnalyzing", "Processing invoice locally..."), "success");
+        if (summary) {
+            summary.textContent = t("aiInvoiceReaderAnalyzing", "Processing invoice locally...");
+        }
+        if (ocrText) {
+            ocrText.value = "";
+        }
+        if (processingResult) {
+            processingResult.hidden = true;
+            processingResult.replaceChildren();
+        }
 
         try {
-            const response = await fetch("/api/ai/invoice-reader", {
+            const response = await fetch("/api/invoices/process", {
                 method: "POST",
                 headers: {"Authorization": `Bearer ${token}`},
                 body: formData
@@ -77,11 +88,14 @@
             if (!response.ok) {
                 throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
             }
-            const items = body && Array.isArray(body.items) ? body.items : [];
-            renderItems(items);
-            setStatus(t("aiInvoiceReaderAnalyzed", "Invoice analyzed."), "success");
+            renderProcessingResult(body || {});
+            renderOcrText(body && body.draft && typeof body.draft.sourceText === "string" ? body.draft.sourceText : "");
+            setStatus(t("aiInvoiceReaderAnalyzed", "Invoice processing complete."), "success");
         } catch (error) {
             setStatus(error.message || t("requestFailed", "Request failed"), "error");
+            if (summary) {
+                summary.textContent = t("aiInvoiceReaderOcrFailed", "Invoice processing failed.");
+            }
         } finally {
             setLoading(false);
         }
@@ -103,17 +117,18 @@
         }
         previewUrl = URL.createObjectURL(file);
         preview.appendChild(previewHeader(file.name || t("aiInvoiceReaderPreview", "Preview"), previewUrl));
-        if (file.type === "application/pdf") {
+        if (file.type && file.type.startsWith("image/")) {
+            const image = document.createElement("img");
+            image.className = "invoice-image-preview";
+            image.alt = file.name || t("aiInvoiceReaderPreview", "Preview");
+            image.src = previewUrl;
+            preview.appendChild(image);
+        } else {
             const frame = document.createElement("iframe");
             frame.className = "invoice-pdf-preview-frame";
             frame.title = file.name || t("aiInvoiceReaderPdf", "PDF document");
             frame.src = previewUrl;
             preview.appendChild(frame);
-        } else {
-            const image = document.createElement("img");
-            image.alt = "";
-            image.src = previewUrl;
-            preview.appendChild(image);
         }
         preview.hidden = false;
     }
@@ -128,36 +143,133 @@
         return header;
     }
 
-    function renderItems(items) {
-        rows.replaceChildren();
-        if (!items.length) {
-            summary.textContent = t("aiInvoiceReaderNoReliableProducts", "No reliable products were detected. You can try another image.");
-            const row = document.createElement("tr");
-            row.innerHTML = `<td colspan="8">${escapeHtml(summary.textContent)}</td>`;
-            rows.appendChild(row);
+    function renderOcrText(text) {
+        if (!ocrText) {
             return;
         }
+        ocrText.value = text || "";
+        const characterCount = ocrText.value.length;
+        if (!processingResult || processingResult.hidden) {
+            summary.textContent = characterCount
+                    ? t("aiInvoiceReaderOcrCharacters", "{count} character(s) extracted.").replace("{count}", characterCount)
+                    : t("aiInvoiceReaderNoText", "No text was extracted.");
+        }
+    }
 
-        summary.textContent = t("aiInvoiceReaderDetectedCount", "{count} product line(s) detected.")
-                .replace("{count}", items.length);
-        items.forEach(item => {
-            const row = document.createElement("tr");
-            row.innerHTML = `
-                <td><strong>${escapeHtml(item.description || "-")}</strong></td>
-                <td>${escapeHtml(formatValue(item.quantity))}</td>
-                <td>${escapeHtml(formatMoney(item.unitPrice))}</td>
-                <td>${escapeHtml(formatMoney(item.lineTotal))}</td>
-                <td>${escapeHtml(formatPercent(item.vatRate))}</td>
-                <td>${escapeHtml(formatMoney(item.discount))}</td>
-                <td>${escapeHtml(item.productCode || "-")}</td>
-                <td>${escapeHtml(formatConfidence(item.confidence))}</td>
-            `;
-            rows.appendChild(row);
-        });
+    function renderProcessingResult(result) {
+        if (!processingResult) {
+            return;
+        }
+        const draft = result.draft || {};
+        const validation = result.validation || {};
+        const status = result.status || validation.decision || "MANUAL_REVIEW";
+        summary.textContent = `${status.replaceAll("_", " ")} · ${fieldText(draft.merchantName) || "Unknown merchant"} · ${moneyText(draft.total) || "No total"}`;
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "invoice-result-stack";
+        wrapper.innerHTML = `
+            <div class="invoice-status-banner ${statusClass(status)}">
+                <strong>${escapeHtml(status.replaceAll("_", " "))}</strong>
+                <span>${escapeHtml((validation.decisionReasons || [])[0] || "Deterministic validation completed.")}</span>
+            </div>
+            <div class="invoice-result-grid">
+                ${fieldCard("Merchant", fieldText(draft.merchantName), draft.merchantName)}
+                ${fieldCard("Invoice", fieldText(draft.invoiceNumber), draft.invoiceNumber)}
+                ${fieldCard("Date", fieldText(draft.invoiceDate), draft.invoiceDate)}
+                ${fieldCard("Total", moneyText(draft.total), draft.total)}
+                ${fieldCard("VAT", moneyText(draft.vatTotal), draft.vatTotal)}
+                ${fieldCard("Payment", fieldText(draft.paymentMethod), draft.paymentMethod)}
+            </div>
+            <div class="invoice-section">
+                <h3>Validation</h3>
+                ${validationList(validation)}
+            </div>
+            <div class="invoice-section">
+                <h3>Line items</h3>
+                ${lineItemsTable(draft.lineItems || [])}
+            </div>
+            <details class="debug-details">
+                <summary>Advanced/debug</summary>
+                <dl class="debug-list">
+                    <dt>Extraction method</dt><dd>${escapeHtml(draft.textExtractionMethod || "UNKNOWN")}</dd>
+                    <dt>Preprocessing</dt><dd>${escapeHtml((draft.preprocessing || []).join(", ") || "None recorded")}</dd>
+                    <dt>QR status</dt><dd>${escapeHtml(result.fiscal && result.fiscal.qrStatus || "NOT_RUN")}</dd>
+                    <dt>ATCUD</dt><dd>${escapeHtml(fieldText(draft.atcud) || "Not detected")}</dd>
+                    <dt>Merchant template</dt><dd>${escapeHtml(draft.merchantTemplate || "GENERIC")}</dd>
+                    <dt>Local LLM</dt><dd>${escapeHtml(draft.localLlmStatus || "DISABLED")}</dd>
+                </dl>
+            </details>
+        `;
+        processingResult.replaceChildren(wrapper);
+        processingResult.hidden = false;
+    }
+
+    function fieldCard(label, value, field) {
+        const confidence = field && field.confidence ? field.confidence : "UNKNOWN";
+        const sources = field && Array.isArray(field.sources) ? field.sources.join(", ") : "";
+        return `
+            <div class="invoice-field-card">
+                <span>${escapeHtml(label)}</span>
+                <strong>${escapeHtml(value || "Not detected")}</strong>
+                <small>${escapeHtml(confidence)}${sources ? ` · ${escapeHtml(sources)}` : ""}</small>
+            </div>
+        `;
+    }
+
+    function validationList(validation) {
+        const issues = validation.issues || [];
+        const passed = validation.passedChecks || [];
+        const issueRows = issues.map(issue => `<li class="${severityClass(issue.severity)}"><strong>${escapeHtml(issue.severity || "INFO")}</strong> ${escapeHtml(issue.message || issue.code || "")}</li>`).join("");
+        const passedRows = passed.map(item => `<li class="validation-pass"><strong>PASS</strong> ${escapeHtml(item)}</li>`).join("");
+        return `<ul class="validation-list">${passedRows}${issueRows || (!passedRows ? "<li>No validation details returned.</li>" : "")}</ul>`;
+    }
+
+    function lineItemsTable(items) {
+        if (!items.length) {
+            return `<p class="muted">No line items detected.</p>`;
+        }
+        const rows = items.map(item => `
+            <tr>
+                <td>${escapeHtml(fieldText(item.description) || "")}</td>
+                <td>${escapeHtml(fieldText(item.quantity) || "")}</td>
+                <td>${escapeHtml(moneyText(item.unitPrice) || "")}</td>
+                <td>${escapeHtml(moneyText(item.lineTotal) || "")}</td>
+            </tr>
+        `).join("");
+        return `<div class="responsive-table"><table><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+
+    function fieldText(field) {
+        if (!field || field.value === null || field.value === undefined || field.value === "") {
+            return "";
+        }
+        return String(field.value);
+    }
+
+    function moneyText(field) {
+        const value = fieldText(field);
+        return value ? `€${value}` : "";
+    }
+
+    function statusClass(status) {
+        if (status === "AUTO_IMPORT") return "is-auto";
+        if (status === "IMPORT_DRAFT") return "is-draft";
+        return "is-review";
+    }
+
+    function severityClass(severity) {
+        if (severity === "CRITICAL" || severity === "ERROR") return "validation-error";
+        if (severity === "WARNING") return "validation-warning";
+        return "validation-info";
     }
 
     function isSupportedFile(file) {
-        return ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(file.type);
+        const name = (file.name || "").toLowerCase();
+        return file.type === "application/pdf"
+                || file.type === "image/jpeg"
+                || file.type === "image/png"
+                || file.type === "image/webp"
+                || [".pdf", ".jpg", ".jpeg", ".png", ".webp"].some(ext => name.endsWith(ext));
     }
 
     async function readResponseBody(response) {
@@ -191,38 +303,16 @@
         statusText.classList.toggle("is-success", type === "success");
     }
 
-    function formatValue(value) {
-        return value == null ? "-" : value;
-    }
-
-    function formatMoney(value) {
-        return value == null ? "-" : Number(value).toLocaleString(i18n.locale || undefined, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 4
-        });
-    }
-
-    function formatPercent(value) {
-        return value == null ? "-" : `${value}%`;
-    }
-
-    function formatConfidence(value) {
-        if (value == null) {
-            return "-";
-        }
-        return `${Math.round(Number(value) * 100)}%`;
-    }
-
     function t(key, fallback) {
         return messages[key] || fallback;
     }
 
     function escapeHtml(value) {
-        return String(value == null ? "" : value)
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
+        return String(value || "")
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll("\"", "&quot;")
+                .replaceAll("'", "&#039;");
     }
 })();

@@ -27,20 +27,20 @@
                 <div class="form-header">
                     <div>
                         <h2 th:text="#{aiInvoiceReader.uploadSection}">Invoice file</h2>
-                        <p th:text="#{aiInvoiceReader.uploadDescription}">Upload a clear photo or scan of the receipt.</p>
+                        <p th:text="#{aiInvoiceReader.uploadDescription}">Upload a PDF or image invoice to run local processing.</p>
                     </div>
                 </div>
 
                 <label class="drop-zone" id="aiInvoiceDropZone" for="aiInvoiceImage">
                     <span th:text="#{aiInvoiceReader.dropTitle}">Drop an invoice file here</span>
-                    <small th:text="#{aiInvoiceReader.dropHint}">PDF, JPEG, PNG, or WebP up to 10 MB</small>
+                    <small th:text="#{aiInvoiceReader.dropHint}">PDF or image up to 20 MB</small>
                 </label>
                 <input id="aiInvoiceImage" name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" required>
 
                 <div class="invoice-preview" id="aiInvoicePreview" hidden></div>
 
                 <div class="button-row">
-                    <button id="aiInvoiceAnalyzeButton" type="submit" th:text="#{aiInvoiceReader.analyze}">Analyze invoice</button>
+                    <button id="aiInvoiceAnalyzeButton" type="submit" th:text="#{aiInvoiceReader.analyze}">Process invoice</button>
                 </div>
             </form>
             <p class="status-text" id="aiInvoiceReaderStatus"></p>
@@ -49,31 +49,19 @@
         <section class="panel span-2">
             <div class="table-header">
                 <div>
-                    <h2 th:text="#{aiInvoiceReader.resultsSection}">Detected products</h2>
+                    <h2 th:text="#{aiInvoiceReader.resultsSection}">Processing result</h2>
                     <p id="aiInvoiceReaderSummary" th:text="#{aiInvoiceReader.noAnalysisYet}">No invoice has been analyzed yet.</p>
                 </div>
             </div>
-            <div class="table-scroll">
-                <table>
-                    <thead>
-                    <tr>
-                        <th th:text="#{aiInvoiceReader.description}">Description</th>
-                        <th th:text="#{aiInvoiceReader.quantity}">Quantity</th>
-                        <th th:text="#{aiInvoiceReader.unitPrice}">Unit price</th>
-                        <th th:text="#{aiInvoiceReader.lineTotal}">Line total</th>
-                        <th th:text="#{aiInvoiceReader.vatRate}">VAT</th>
-                        <th th:text="#{aiInvoiceReader.discount}">Discount</th>
-                        <th th:text="#{aiInvoiceReader.productCode}">Code</th>
-                        <th th:text="#{aiInvoiceReader.confidence}">Confidence</th>
-                    </tr>
-                    </thead>
-                    <tbody id="aiInvoiceReaderRows">
-                    <tr>
-                        <td colspan="8" th:text="#{aiInvoiceReader.waiting}">Upload an invoice image to begin.</td>
-                    </tr>
-                    </tbody>
-                </table>
-            </div>
+            <div id="aiInvoiceProcessingResult" class="invoice-processing-result" hidden></div>
+            <details class="debug-details">
+                <summary>Debug extraction text</summary>
+                <textarea id="aiInvoiceOcrText"
+                          class="ocr-output"
+                          readonly
+                          spellcheck="false"
+                          th:placeholder="#{aiInvoiceReader.waiting}">Upload an invoice to begin.</textarea>
+            </details>
         </section>
     </article>
 </div>
