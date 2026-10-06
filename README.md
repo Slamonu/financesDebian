@@ -41,6 +41,10 @@ Screenshots are not committed yet. Suggested files:
 - JUnit, Spring MockMvc, Spring Security Test, and Testcontainers
 - Vanilla JavaScript, CSS, and PWA APIs
 
+## Architecture
+
+For a deeper technical overview, see [`docs/architecture.md`](docs/architecture.md). It covers the request lifecycle, security model, domain model, invoice extraction pipeline, persistence strategy, PWA/offline behavior, testing approach, and design tradeoffs.
+
 ## Project Structure
 
 ```text
