@@ -83,6 +83,7 @@ public class InvoiceProductDocumentService {
                 product.setQuantity(request.getQuantity());
                 product.setUnit(request.getUnit());
                 product.setUnitPrice(request.getUnitPrice());
+                product.setDiscountAmount(request.getDiscountAmount());
                 product.setTotalPrice(request.getTotalPrice());
                 product.setNotes(request.getNotes());
                 productEntities.add(product);
@@ -144,6 +145,7 @@ public class InvoiceProductDocumentService {
             product.setNotes(normalizeOptionalText(product.getNotes(), 255, "Product notes must be 255 characters or fewer"));
             product.setQuantity(requirePositive(product.getQuantity(), "Product quantity is required", "Product quantity must be greater than zero"));
             product.setUnitPrice(requirePositive(product.getUnitPrice(), "Product unit price is required", "Product unit price must be greater than zero"));
+            product.setDiscountAmount(normalizeDiscountAmount(product));
             product.setTotalPrice(normalizeDerivedTotalPrice(product));
             normalizedProducts.add(product);
         }
@@ -153,17 +155,48 @@ public class InvoiceProductDocumentService {
         return normalizedProducts;
     }
 
+    /**
+     * A line discount is an amount (not a percentage) taken off quantity x unit price.
+     * Missing or zero means no discount; it may not be negative or larger than the gross line amount.
+     */
+    private BigDecimal normalizeDiscountAmount(InvoiceProductLineRequestDTO product) {
+        BigDecimal discountAmount = product.getDiscountAmount();
+        if (discountAmount == null) {
+            return null;
+        }
+        if (discountAmount.signum() < 0) {
+            throw new IllegalArgumentException("Product discount cannot be negative");
+        }
+        BigDecimal normalizedDiscount = discountAmount.setScale(2, RoundingMode.HALF_UP);
+        if (normalizedDiscount.signum() == 0) {
+            return null;
+        }
+        if (normalizedDiscount.compareTo(grossLineAmount(product)) > 0) {
+            throw new IllegalArgumentException("Product discount cannot be greater than quantity multiplied by unit price");
+        }
+        return normalizedDiscount;
+    }
+
     private BigDecimal normalizeDerivedTotalPrice(InvoiceProductLineRequestDTO product) {
-        BigDecimal expectedTotalPrice = product.getQuantity()
-                .multiply(product.getUnitPrice())
-                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal expectedTotalPrice = grossLineAmount(product);
+        if (product.getDiscountAmount() != null) {
+            expectedTotalPrice = expectedTotalPrice.subtract(product.getDiscountAmount());
+        }
         if (product.getTotalPrice() != null) {
             BigDecimal submittedTotalPrice = product.getTotalPrice().setScale(2, RoundingMode.HALF_UP);
             if (submittedTotalPrice.compareTo(expectedTotalPrice) != 0) {
-                throw new IllegalArgumentException("Product total price must equal quantity multiplied by unit price");
+                throw new IllegalArgumentException(product.getDiscountAmount() == null
+                        ? "Product total price must equal quantity multiplied by unit price"
+                        : "Product total price must equal quantity multiplied by unit price minus discount");
             }
         }
         return expectedTotalPrice;
+    }
+
+    private BigDecimal grossLineAmount(InvoiceProductLineRequestDTO product) {
+        return product.getQuantity()
+                .multiply(product.getUnitPrice())
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private Map<String, String> currentUserUnitsByNormalizedName() {
@@ -256,6 +289,7 @@ public class InvoiceProductDocumentService {
                 product.getQuantity(),
                 product.getUnit(),
                 product.getUnitPrice(),
+                product.getDiscountAmount(),
                 product.getTotalPrice(),
                 product.getNotes()
         );

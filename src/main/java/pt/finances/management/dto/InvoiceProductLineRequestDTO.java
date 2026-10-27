@@ -25,7 +25,10 @@ public class InvoiceProductLineRequestDTO {
     @DecimalMin(value = "0.0000", inclusive = false)
     private BigDecimal unitPrice;
 
-    @DecimalMin(value = "0.00", inclusive = false)
+    @DecimalMin(value = "0.00")
+    private BigDecimal discountAmount;
+
+    @DecimalMin(value = "0.00")
     private BigDecimal totalPrice;
 
     @Size(max = 255)

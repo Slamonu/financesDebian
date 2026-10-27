@@ -49,6 +49,9 @@ public class InvoiceProduct {
     @Column(name = "UNIT_PRICE", precision = 19, scale = 4)
     private BigDecimal unitPrice;
 
+    @Column(name = "DISCOUNT_AMOUNT", precision = 19, scale = 2)
+    private BigDecimal discountAmount;
+
     @Column(name = "TOTAL_PRICE", precision = 19, scale = 2)
     private BigDecimal totalPrice;
 

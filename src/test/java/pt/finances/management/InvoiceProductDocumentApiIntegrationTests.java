@@ -203,6 +203,58 @@ class InvoiceProductDocumentApiIntegrationTests {
     }
 
     @Test
+    void invoiceProductDiscountIsStoredAndSubtractedFromLineTotal() throws Exception {
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                        .file(products("""
+                                [
+                                  {"name": "Yogurt", "quantity": 2, "unit": "un.", "unitPrice": 1.99, "discountAmount": 1.00, "totalPrice": 2.98},
+                                  {"name": "Bread", "quantity": 1, "unit": "un.", "unitPrice": 0.75, "discountAmount": 0},
+                                  {"name": "Free sample", "quantity": 1, "unit": "un.", "unitPrice": 0.50, "discountAmount": 0.50}
+                                ]
+                                """))
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.products[0].unitPrice").value(1.99))
+                .andExpect(jsonPath("$.products[0].discountAmount").value(1.00))
+                .andExpect(jsonPath("$.products[0].totalPrice").value(2.98))
+                .andExpect(jsonPath("$.products[1].discountAmount").doesNotExist())
+                .andExpect(jsonPath("$.products[1].totalPrice").value(0.75))
+                .andExpect(jsonPath("$.products[2].discountAmount").value(0.50))
+                .andExpect(jsonPath("$.products[2].totalPrice").value(0.00));
+
+        assertThat(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(currentUser.getId())).singleElement()
+                .satisfies(document -> assertThat(document.getProducts().getFirst().getDiscountAmount())
+                        .isEqualByComparingTo("1.00"));
+    }
+
+    @Test
+    void invalidInvoiceProductDiscountsAreRejected() throws Exception {
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                        .file(products("[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"kg\",\"unitPrice\":2.30,\"discountAmount\":-0.10}]"))
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Product discount cannot be negative"));
+
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                        .file(products("[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"kg\",\"unitPrice\":2.30,\"discountAmount\":2.31}]"))
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Product discount cannot be greater than quantity multiplied by unit price"));
+
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                        .file(products("[{\"name\":\"Coffee\",\"quantity\":2,\"unit\":\"kg\",\"unitPrice\":1.25,\"discountAmount\":0.50,\"totalPrice\":2.50}]"))
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Product total price must equal quantity multiplied by unit price minus discount"));
+
+        assertThat(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(currentUser.getId())).isEmpty();
+    }
+
+    @Test
     void invoiceProductUnitMustBelongToCurrentUser() throws Exception {
         unitRepository.save(FinanceUnit.builder()
                 .name("box")

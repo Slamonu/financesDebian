@@ -60,6 +60,23 @@ class InvoiceProductPageContractTest {
     }
 
     @Test
+    void invoiceProductLinesAcceptAnOptionalDiscount() throws IOException {
+        String javascript = Files.readString(JAVASCRIPT, StandardCharsets.UTF_8);
+        String i18nFragment = Files.readString(I18N_FRAGMENT, StandardCharsets.UTF_8);
+        String template = Files.readString(Path.of("src/main/resources/templates/invoice-products.html"), StandardCharsets.UTF_8);
+
+        assertThat(javascript).contains(
+                "data-product-field=\"discountAmount\" type=\"number\" min=\"0\" step=\"0.01\"",
+                "discountAmount: numberValue(row, \"discountAmount\")",
+                "product.discountAmount",
+                "invoiceProductsDiscountInvalid"
+        );
+        assertThat(javascript).doesNotContain("data-product-field=\"discountAmount\" type=\"number\" min=\"0\" step=\"0.01\" required");
+        assertThat(i18nFragment).contains("invoiceProductsDiscount", "invoiceProductsDiscountInvalid");
+        assertThat(template).contains("#{invoiceProducts.discount}");
+    }
+
+    @Test
     void invoiceProductPageSupportsReviewFirstImportDrafts() throws IOException {
         String template = Files.readString(Path.of("src/main/resources/templates/invoice-products.html"), StandardCharsets.UTF_8);
         String javascript = Files.readString(JAVASCRIPT, StandardCharsets.UTF_8);

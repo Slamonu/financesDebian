@@ -119,6 +119,10 @@
                     <input data-product-field="unitPrice" type="number" min="0.0001" step="0.0001" required value="${escapeHtml(product && product.unitPrice || "")}">
                 </div>
                 <div>
+                    <label>${escapeHtml(t("invoiceProductsDiscount", "Discount"))}</label>
+                    <input data-product-field="discountAmount" type="number" min="0" step="0.01" placeholder="0.00" value="${escapeHtml(product && product.discountAmount || "")}">
+                </div>
+                <div>
                     <label>${escapeHtml(t("invoiceProductsTotalPrice", "Total price"))}</label>
                     <input class="derived-input" data-product-field="totalPrice" type="number" min="0.01" step="0.01" readonly value="${escapeHtml(product && product.totalPrice || "")}">
                 </div>
@@ -136,6 +140,7 @@
         });
         row.querySelector('[data-product-field="quantity"]').addEventListener("input", () => updateRowTotal(row));
         row.querySelector('[data-product-field="unitPrice"]').addEventListener("input", () => updateRowTotal(row));
+        row.querySelector('[data-product-field="discountAmount"]').addEventListener("input", () => updateRowTotal(row));
         rows.appendChild(row);
         updateRowTotal(row);
     }
@@ -255,6 +260,8 @@
         const quantity = numberOrNull(item.quantity);
         const unitPrice = numberOrNull(item.unitPrice);
         const finalAmount = numberOrNull(item.finalAmount);
+        const discountAmount = numberOrNull(item.discountAmount);
+        const grossAmount = finalAmount != null ? finalAmount + (discountAmount || 0) : null;
         const notes = [
             item.needsReview ? "OCR review needed" : "OCR draft",
             item.confidence ? `confidence ${Math.round(Number(item.confidence) * 100)}%` : "",
@@ -264,7 +271,8 @@
             name: item.productName || "",
             quantity: quantity,
             unit: matchingUnit(item.unit),
-            unitPrice: unitPrice != null ? unitPrice : (quantity && finalAmount != null ? Math.round((finalAmount / quantity + Number.EPSILON) * 10000) / 10000 : null),
+            unitPrice: unitPrice != null ? unitPrice : (quantity && grossAmount != null ? Math.round((grossAmount / quantity + Number.EPSILON) * 10000) / 10000 : null),
+            discountAmount: discountAmount != null && discountAmount > 0 ? discountAmount : null,
             totalPrice: null,
             notes: notes.slice(0, 255)
         };
@@ -314,6 +322,11 @@
         }
         if (products.some(product => product.quantity == null || product.unitPrice == null)) {
             setStatus(t("invoiceProductsQuantityUnitPriceRequired", "Enter quantity and unit price for each product."), "error");
+            return;
+        }
+        if (products.some(product => product.totalPrice == null || product.totalPrice < 0
+                || (product.discountAmount != null && product.discountAmount < 0))) {
+            setStatus(t("invoiceProductsDiscountInvalid", "Discount cannot be negative or greater than quantity multiplied by unit price."), "error");
             return;
         }
 
@@ -381,6 +394,7 @@
                     quantity: numberValue(row, "quantity"),
                     unit: stringValue(row, "unit"),
                     unitPrice: numberValue(row, "unitPrice"),
+                    discountAmount: numberValue(row, "discountAmount"),
                     totalPrice: calculatedRowTotal(row),
                     notes: stringValue(row, "notes")
                 }))
@@ -524,7 +538,7 @@
         detailRows.replaceChildren();
         if (!products.length) {
             const row = document.createElement("tr");
-            row.innerHTML = `<td colspan="6">${escapeHtml(t("invoiceProductsNoProducts", "No products stored for this invoice."))}</td>`;
+            row.innerHTML = `<td colspan="7">${escapeHtml(t("invoiceProductsNoProducts", "No products stored for this invoice."))}</td>`;
             detailRows.appendChild(row);
             return;
         }
@@ -535,6 +549,7 @@
                 <td>${escapeHtml(product.quantity == null ? "-" : product.quantity)}</td>
                 <td>${escapeHtml(product.unit || "-")}</td>
                 <td>${escapeHtml(product.unitPrice == null ? "-" : product.unitPrice)}</td>
+                <td>${escapeHtml(product.discountAmount == null ? "-" : product.discountAmount)}</td>
                 <td>${escapeHtml(product.totalPrice == null ? "-" : product.totalPrice)}</td>
                 <td>${escapeHtml(product.notes || "-")}</td>
             `;
@@ -640,7 +655,12 @@
         if (quantity == null || unitPrice == null) {
             return null;
         }
-        return Math.round((quantity * unitPrice + Number.EPSILON) * 100) / 100;
+        const grossAmount = Math.round((quantity * unitPrice + Number.EPSILON) * 100) / 100;
+        const discountAmount = numberValue(row, "discountAmount");
+        if (discountAmount == null) {
+            return grossAmount;
+        }
+        return Math.round((grossAmount - discountAmount + Number.EPSILON) * 100) / 100;
     }
 
     async function readResponseBody(response) {
@@ -712,6 +732,9 @@
         }
         if (product.unitPrice != null) {
             parts.push(`${t("invoiceProductsUnitPrice", "Unit price")}: ${product.unitPrice}`);
+        }
+        if (product.discountAmount != null) {
+            parts.push(`${t("invoiceProductsDiscount", "Discount")}: -${product.discountAmount}`);
         }
         if (product.totalPrice != null) {
             parts.push(`${t("invoiceProductsTotalPrice", "Total price")}: ${product.totalPrice}`);

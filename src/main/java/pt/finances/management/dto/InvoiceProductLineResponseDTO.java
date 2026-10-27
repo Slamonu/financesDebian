@@ -8,6 +8,7 @@ public record InvoiceProductLineResponseDTO(
         BigDecimal quantity,
         String unit,
         BigDecimal unitPrice,
+        BigDecimal discountAmount,
         BigDecimal totalPrice,
         String notes
 ) {
