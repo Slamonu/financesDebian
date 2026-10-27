@@ -1,0 +1,34 @@
+@startuml dynamic-authentication
+!include <C4/C4_Dynamic>
+
+title FinancesDebian — C4 Dynamic view: log in and call a protected API
+
+Person(user, "User")
+Container(webui, "Web UI / PWA", "auth-page.js, auth-guard.js")
+ComponentDb(local, "localStorage", "Browser")
+
+Container_Boundary(app, "Spring Boot application") {
+  Component(authCtl, "AuthenticationController", "REST /api/auth")
+  Component(authSvc, "AuthenticationService", "Application service")
+  Component(jwt, "JwtService", "HS256")
+  Component(filter, "JwtAuthenticationFilter", "Spring Security")
+  Component(currentUser, "CurrentUserService", "Owner resolution")
+  Component(ledger, "ExpenseController / ExpenseService", "Ledger")
+}
+ContainerDb(db, "Database", "PostgreSQL")
+
+Rel(user, webui, "Enters email + password")
+Rel(webui, authCtl, "POST /api/auth/login → returns 200 {accessToken, user} after steps 3–5")
+Rel(authCtl, authSvc, "login(request)")
+Rel(authSvc, db, "find user by normalised email; verify bcrypt hash")
+Rel(authSvc, jwt, "generateToken(email), exp = now + 1 h")
+Rel(webui, local, "store token + user")
+Rel(webui, filter, "GET /api/expenses, Authorization: Bearer <token>")
+Rel(filter, jwt, "isValid(token): signature + exp")
+Rel(filter, ledger, "request with authenticated principal")
+Rel(ledger, currentUser, "getCurrentUser() → owner")
+Rel(ledger, db, "SELECT … WHERE user_id = owner")
+
+SHOW_LEGEND()
+
+@enduml

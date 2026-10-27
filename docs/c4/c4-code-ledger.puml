@@ -1,0 +1,146 @@
+@startuml c4-code-ledger
+title FinancesDebian — C4 Level 4: Code view of the Ledger context (as implemented at 48f38a4)
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+hide circle
+
+skinparam class {
+  BackgroundColor<<Entity>> #FFF3E0
+  BackgroundColor<<Service>> #E8F5E9
+  BackgroundColor<<Repository>> #E3F2FD
+  BackgroundColor<<Controller>> #F3E5F5
+  BackgroundColor<<DTO>> #FAFAFA
+}
+
+package "controller" {
+  class ExpenseController <<Controller>> {
+    GET/POST /api/expenses
+    GET/PUT/DELETE /api/expenses/{id}
+    POST/GET /api/expenses/{id}/invoice-attachment
+  }
+  class ProfitController <<Controller>> {
+    /api/profits ...
+  }
+  class CategoryController <<Controller>> {
+    /api/categories ...
+  }
+}
+
+package "dto" {
+  class CreateExpenseRequestDTO <<DTO>> {
+    {field} @NotNull @DecimalMin(0,excl) amount
+    @NotNull date
+    {field} @NotBlank @Size(100) category
+    {field} @Size(255) description
+    invoiceReviewMetadata
+    categoryId : Long?
+    rejects ownership fields
+  }
+  class CategoryRequestDTO <<DTO>> {
+    {field} @NotBlank @Size(100) name
+    @NotNull type
+    parentCategoryId
+  }
+}
+
+package "service" {
+  class ExpenseService <<Service>> {
+    +createExpenseForCurrentUser(dto)
+    +updateExpenseForCurrentUser(id, dto)
+    +deleteExpenseForCurrentUser(id)
+    +saveInvoiceAttachmentForCurrentUser(id, file)
+    -validateInvoiceAttachment(file) <<20 MB, declared type>>
+  }
+  class ProfitService <<Service>>
+  class CategoryService <<Service>> {
+    +createCategoryForCurrentUser(dto)
+    +updateCategoryForCurrentUser(id, dto) <<rewrites names by string, DEV-02>>
+    +deleteCategoryForCurrentUser(id) <<no Product check, DEV-06>>
+    +resolveCategoryForTransaction(user, type, id, name) <<creates category if id null, DEV-03>>
+    -resolveParentCategory() <<depth 2, same type>>
+  }
+  class CurrentUserService <<Service>> {
+    +getCurrentUser() : User
+  }
+}
+
+package "entity" {
+  class Expense <<Entity>> {
+    -id : Long
+    {field} -amount : BigDecimal (19,2)
+    -date : LocalDate
+    -category : String <<duplicate name, DEV-02>>
+    -description : String
+    {field} -invoiceReviewMetadata : String (TEXT)
+    -financeCategory : FinanceCategory <<nullable, DEV-03>>
+    -user : User
+    -invoiceAttachment : ExpenseInvoiceAttachment
+    + getters / setters (Lombok)
+  }
+  class Profit <<Entity>> {
+    -id, amount, date, category, description
+    -financeCategory : FinanceCategory
+    -user : User
+    + getters / setters (Lombok)
+  }
+  class FinanceCategory <<Entity>> {
+    -id : Long
+    -name : String
+    -type : CategoryType
+    -parentCategory : FinanceCategory
+    -user : User
+    + getters / setters (Lombok)
+  }
+  class ExpenseInvoiceAttachment <<Entity>> {
+    -originalFilename, contentType
+    -sizeBytes, uploadedAt
+    {field} -data : byte[] (BYTEA)
+  }
+  enum CategoryType {
+    EXPENSE
+    INCOME
+  }
+}
+
+package "repository" {
+  interface ExpenseRepository <<Repository>> {
+    findAllByUserIdOrderByDateDescIdDesc()
+    findByIdAndUserId()
+    updateCategoryByUserId(userId, prev, next)
+    updateCategoryByUserIdAndCategoryId()
+  }
+  interface ProfitRepository <<Repository>>
+  interface FinanceCategoryRepository <<Repository>>
+  interface ExpenseInvoiceAttachmentRepository <<Repository>>
+}
+
+ExpenseController --> ExpenseService
+ExpenseController ..> CreateExpenseRequestDTO
+ProfitController --> ProfitService
+CategoryController --> CategoryService
+CategoryController ..> CategoryRequestDTO
+
+ExpenseService --> CategoryService
+ProfitService --> CategoryService
+ExpenseService --> CurrentUserService
+ExpenseService --> ExpenseRepository
+ExpenseService --> ExpenseInvoiceAttachmentRepository
+ProfitService --> ProfitRepository
+CategoryService --> FinanceCategoryRepository
+CategoryService --> ExpenseRepository
+CategoryService --> ProfitRepository
+
+Expense "1" o-- "0..1" ExpenseInvoiceAttachment
+Expense --> "0..1" FinanceCategory
+Profit --> "0..1" FinanceCategory
+FinanceCategory --> "0..1" FinanceCategory : parent
+FinanceCategory --> CategoryType
+
+note bottom of Expense
+  Model vs code: rules live in services, not in the entity (DEV-01).
+  Target model: docs/domain/domain-model.md §5.2
+end note
+
+@enduml

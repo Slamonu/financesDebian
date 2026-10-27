@@ -1,0 +1,50 @@
+@startuml dynamic-capture-to-expense
+!include <C4/C4_Dynamic>
+
+title FinancesDebian — C4 Dynamic view: capture an invoice and record it as an Expense
+
+AddRelTag("target", $textColor="#B26A00", $lineColor="#F9A825", $lineStyle=DashedLine(), $legendText="target flow: API exists, UI does not wire it yet (DEV-18)")
+
+Person(user, "User")
+Container(webui, "Web UI / PWA", "ai-invoice-reader.js, finance-records.js")
+
+Container_Boundary(app, "Spring Boot application") {
+  Component(security, "JwtAuthenticationFilter", "Spring Security")
+  Component(invoiceCtl, "InvoiceController", "REST")
+  Component(processing, "InvoiceProcessingService", "Application service")
+  Component(listing, "InvoiceProductListingService", "Extraction orchestrator")
+  Component(fiscal, "FiscalDataExtractionService", "QR decoder")
+  Component(validation, "InvoiceValidationService", "Domain service")
+  Component(expenseCtl, "ExpenseController", "REST")
+  Component(expenseSvc, "ExpenseService", "Application service")
+  Component(categorySvc, "CategoryService", "Application service")
+}
+Container_Ext(ocr, "OCR toolchain", "pdftotext, pdftoppm, tesseract")
+ContainerDb(db, "Database", "PostgreSQL")
+
+Rel(user, webui, "Selects invoice PDF / photo")
+Rel(webui, security, "POST /api/invoices/process (multipart, Bearer)")
+Rel(security, invoiceCtl, "authenticated request")
+Rel(invoiceCtl, processing, "process(file)")
+Rel(processing, listing, "extract text and line items")
+Rel(listing, ocr, "pdftotext; if no text: pdftoppm + tesseract attempts")
+Rel(processing, fiscal, "decode AT fiscal QR (PDFBox + ZXing)")
+Rel(processing, validation, "validate draft → AutomationDecision")
+Rel(invoiceCtl, webui, "InvoiceProcessingResult: draft, issues, decision (nothing stored)")
+Rel(user, webui, "Reviews flagged fields, picks EXPENSE category, confirms", $tags="target")
+Rel(webui, expenseCtl, "POST /api/expenses {amount, date, categoryId, description, invoiceReviewMetadata}", $tags="target")
+Rel(expenseCtl, expenseSvc, "createExpenseForCurrentUser")
+Rel(expenseSvc, categorySvc, "resolveCategoryForTransaction (owner + type check)")
+Rel(expenseSvc, db, "INSERT expense")
+Rel(webui, expenseCtl, "POST /api/expenses/{id}/invoice-attachment (optional)", $tags="target")
+Rel(expenseSvc, db, "INSERT/UPDATE expense_invoice_attachment")
+
+note as N1
+  Steps 10–16: the REST API supports them today, but the
+  invoice capture page only displays the result. The User
+  re-types the Expense on the Expenses page (DEV-18).
+end note
+
+SHOW_LEGEND()
+
+@enduml

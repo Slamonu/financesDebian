@@ -1,0 +1,24 @@
+@startuml c1-system-context
+!include <C4/C4_Context>
+
+title FinancesDebian — C4 Level 1: System Context
+
+AddElementTag("optional", $bgColor="#9E9E9E", $borderColor="#616161", $legendText="optional / not wired today")
+AddRelTag("optional", $textColor="#757575", $lineColor="#9E9E9E", $lineStyle=DashedLine(), $legendText="optional / not used today")
+
+Person(user, "User", "A person or household member who records income and expenses and captures invoices from their phone or computer.")
+Person(operator, "Server operator", "Runs the Debian server: deploys releases, manages secrets, backups and OCR tooling (today: the developer).")
+
+System(wallet, "FinancesDebian (My Wallet)", "Self-hosted personal finance app: ledger of expenses and income, categories, product catalog, itemised purchases, and local invoice capture with OCR and fiscal QR validation.")
+
+System_Ext(localLlm, "Self-hosted LLM server", "Optional OpenAI-compatible endpoint (llama.cpp / Ollama / vLLM / LM Studio) that proposes invoice fields. Disabled by default (invoice.ai.enabled=false).", $tags="optional")
+System_Ext(openai, "OpenAI Responses API", "Cloud invoice extraction. Code still present but no longer called by any controller (see DEV-15, #26).", $tags="optional")
+
+Rel(user, wallet, "Records transactions, manages categories and products, uploads invoices, reviews drafts", "HTTPS, browser / installed PWA")
+Rel(operator, wallet, "Deploys, configures, backs up, monitors", "SSH, systemd, psql")
+Rel(wallet, localLlm, "Sends OCR text, receives JSON field proposals", "HTTP, OpenAI-compatible /v1/chat/completions", $tags="optional")
+Rel(wallet, openai, "Would send invoice file for extraction", "HTTPS, Responses API", $tags="optional")
+
+SHOW_LEGEND()
+
+@enduml

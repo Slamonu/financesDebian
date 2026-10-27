@@ -1,0 +1,66 @@
+@startuml c3-components-invoice-capture
+!include <C4/C4_Component>
+
+title FinancesDebian — C4 Level 3: Invoice Capture components (inside the Spring Boot application)
+
+AddElementTag("dead", $bgColor="#BDBDBD", $fontColor="#424242", $borderColor="#757575", $legendText="unused code (DEV-15)")
+AddElementTag("stub", $bgColor="#F9A825", $fontColor="#212121", $borderColor="#F57F17", $legendText="stub: response discarded (DEV-14)")
+AddElementTag("lib", $bgColor="#7E57C2", $legendText="pure domain library (no I/O)")
+AddRelTag("optional", $textColor="#757575", $lineColor="#9E9E9E", $lineStyle=DashedLine(), $legendText="optional")
+
+Container(webui, "Web UI / PWA", "ai-invoice-reader.js, invoice-products.js")
+Container_Ext(ocr, "OCR toolchain", "pdftotext, pdftoppm, tesseract")
+System_Ext(localLlm, "Self-hosted LLM server", "OpenAI-compatible")
+System_Ext(openai, "OpenAI Responses API")
+
+Container_Boundary(capture, "Invoice Capture (stateless; nothing persisted)") {
+
+  Component(invoiceCtl, "InvoiceController", "REST", "POST /api/invoices/process · /import-draft · /product-listing; maps tool failures to 503.")
+  Component(rawCtl, "AiInvoiceReaderController", "REST", "POST /api/ai/invoice-reader → raw OCR text (name kept from the OpenAI era, #26).")
+
+  Component(processing, "InvoiceProcessingService", "Application service", "Orchestrates the full pipeline and returns InvoiceProcessingResult (draft, validation, decision, evidence).")
+  Component(importDraft, "InvoiceImportDraftService", "Application service", "Shapes an extraction into an Expense draft or purchase lines (import-draft).")
+
+  Component(listing, "InvoiceProductListingService", "Service (1,386 lines)", "Upload checks, embedded text first, page rendering, multi-attempt OCR with preprocessing and semantic regions, then parsing. Main extraction orchestrator.")
+  Component(rawOcr, "LocalTesseractInvoiceOcrService", "Service", "Raw multi-page OCR text with PDF signature check, page and pixel limits.")
+  Component(fiscal, "FiscalDataExtractionService", "Service (PDFBox + ZXing)", "Renders pages, decodes the AT fiscal QR, extracts NIFs, ATCUD and totals.")
+  Component(llm, "LocalOpenAiCompatibleInvoiceExtractionClient", "HTTP client", "Optional LLM field proposals; disabled by default.", $tags="stub")
+  Component(mapper, "InvoiceDraftMapper", "Mapper", "Fuses extraction, QR and LLM evidence into InvoiceDraft with FieldValue confidence.")
+  Component(merchant, "MerchantRecognitionService", "Domain service", "Identifies the merchant by NIF or name.")
+  Component(validation, "InvoiceValidationService", "Domain service", "Required fields, NIF, QR-vs-text conflicts, reconciliation → AutomationDecision (INV-CAP-5..9).")
+
+  Component(ocrLib, "invoice/ocr", "Library", "OcrImagePreprocessor, OcrAttemptScorer, SemanticOcrRegionPlanner, OcrRegionCropper, TesseractTsvParser.", $tags="lib")
+  Component(parserLib, "invoice/parser", "Library", "InvoiceExtractionParser, LineItemExtractor, RowReconstructor, Portuguese number/date parsers, PortugueseNifValidator, ReconciliationService, ConfidenceEngine.", $tags="lib")
+  Component(procRunner, "ExternalProcessRunner", "Infrastructure", "Runs CLI tools in temp directories with timeouts; captures stdout/stderr.")
+
+  Component(openaiSvc, "AiInvoiceReaderService / OpenAiInvoiceAnalyzer", "Service", "Magic-byte detection + OpenAI call.", $tags="dead")
+}
+
+Rel(webui, invoiceCtl, "upload", "multipart, Bearer")
+Rel(webui, rawCtl, "upload", "multipart, Bearer")
+
+Rel(invoiceCtl, processing, "process")
+Rel(invoiceCtl, importDraft, "import-draft")
+Rel(invoiceCtl, listing, "product-listing")
+Rel(rawCtl, rawOcr, "extractText")
+
+Rel(processing, listing, "1. extract text + items")
+Rel(processing, fiscal, "2. fiscal QR")
+Rel(processing, llm, "3. propose fields", $tags="optional")
+Rel(processing, mapper, "4. build draft")
+Rel(processing, merchant, "5. recognise merchant")
+Rel(processing, validation, "6. validate + decide")
+Rel(importDraft, listing, "extract")
+
+Rel(listing, ocrLib, "uses")
+Rel(listing, parserLib, "uses")
+Rel(listing, procRunner, "uses")
+Rel(rawOcr, procRunner, "uses")
+Rel(validation, parserLib, "NIF validator")
+Rel(procRunner, ocr, "child processes", "ProcessBuilder")
+Rel(llm, localLlm, "POST /v1/chat/completions", "HTTP JSON", $tags="optional")
+Rel(openaiSvc, openai, "Responses API", "HTTPS", $tags="optional")
+
+SHOW_LEGEND()
+
+@enduml

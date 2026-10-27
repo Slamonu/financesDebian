@@ -1,0 +1,95 @@
+@startuml c3-components-backend
+!include <C4/C4_Component>
+
+title FinancesDebian — C4 Level 3: Components of the Spring Boot application (grouped by bounded context)
+
+LAYOUT_TOP_DOWN()
+
+AddElementTag("dead", $bgColor="#BDBDBD", $fontColor="#424242", $borderColor="#757575", $legendText="unused code (DEV-15)")
+AddElementTag("repo", $bgColor="#5C7CA6", $legendText="Spring Data repository")
+
+Container(webui, "Web UI / PWA", "HTML + vanilla JS", "See c3-components-web-ui")
+ContainerDb(db, "Relational database", "PostgreSQL / H2")
+Container_Ext(ocr, "OCR toolchain", "Tesseract, Poppler")
+
+Container_Boundary(app, "Spring Boot application") {
+
+  Boundary(web, "Web & cross-cutting") {
+    Component(pages, "PageController", "Spring MVC @Controller", "Serves Thymeleaf pages (/, /login, /dashboard, /expenses, /incomes, /categories, /products, /invoice-products, /ai/invoice-reader).")
+    Component(errors, "GlobalExceptionHandler", "@ControllerAdvice", "Maps domain exceptions to JSON errors (400/401/404/409/413) or the error page.")
+  }
+
+  Boundary(iam, "Identity & Access") {
+    Component(authCtl, "AuthenticationController", "REST /api/auth", "register, login, me")
+    Component(authSvc, "AuthenticationService", "Application service", "Registers users (normalised email, bcrypt), verifies credentials, issues tokens.")
+    Component(jwtFilter, "JwtAuthenticationFilter + SecurityConfig", "Spring Security", "Stateless filter chain; /api/** requires a valid Bearer token.")
+    Component(jwt, "JwtService", "Hand-written HS256", "Signs and validates tokens (#9).")
+    Component(currentUser, "CurrentUserService", "Service", "Resolves the owner from the security context (INV-OWN-2).")
+    Component(userRepo, "UserRepository", "Spring Data JPA", "", $tags="repo")
+  }
+
+  Boundary(ledger, "Ledger") {
+    Component(ledgerCtl, "ExpenseController / ProfitController / CategoryController", "REST /api/expenses, /api/profits, /api/categories", "CRUD; expense invoice attachment upload/download.")
+    Component(expenseSvc, "ExpenseService / ProfitService", "Application services", "Record, correct, delete transactions; attach invoice files.")
+    Component(categorySvc, "CategoryService", "Application service", "Category hierarchy rules, rename, delete-if-unused, transaction category resolution.")
+    Component(ledgerRepo, "ExpenseRepository / ProfitRepository / FinanceCategoryRepository / ExpenseInvoiceAttachmentRepository", "Spring Data JPA", "", $tags="repo")
+  }
+
+  Boundary(catalog, "Catalog") {
+    Component(catalogCtl, "ProductController / UnitController", "REST /api/products, /api/units", "CRUD")
+    Component(catalogSvc, "ProductService / UnitService", "Application services", "Product validation (expense category, unit), unit normalisation, default units.")
+    Component(catalogRepo, "ProductRepository / FinanceUnitRepository", "Spring Data JPA", "", $tags="repo")
+  }
+
+  Boundary(purchases, "Purchases") {
+    Component(purchaseCtl, "InvoiceProductDocumentController", "REST /api/invoice-products", "Save, list, download, delete purchase invoices.")
+    Component(purchaseSvc, "InvoiceProductDocumentService", "Application service", "File + lines validation, line totals, unit snapshot.")
+    Component(purchaseRepo, "InvoiceProductDocumentRepository", "Spring Data JPA", "", $tags="repo")
+  }
+
+  Boundary(capture, "Invoice Capture (stateless)") {
+    Component(captureCtl, "InvoiceController / AiInvoiceReaderController", "REST /api/invoices/{process,import-draft,product-listing}, /api/ai/invoice-reader", "Upload → draft / raw OCR text.")
+    Component(captureCore, "Invoice capture pipeline", "invoice/** + service/ocr", "Text extraction, OCR attempts, fiscal QR, parsing, merchant recognition, validation, decision. Detailed in c3-components-invoice-capture.")
+    Component(openaiSvc, "AiInvoiceReaderService / OpenAiInvoiceAnalyzer", "Service", "OpenAI Responses integration.", $tags="dead")
+  }
+}
+
+Rel(webui, pages, "GET pages", "HTTPS")
+Rel(webui, authCtl, "JSON", "HTTPS")
+Rel(webui, ledgerCtl, "JSON / multipart", "HTTPS + Bearer")
+Rel(webui, catalogCtl, "JSON", "HTTPS + Bearer")
+Rel(webui, purchaseCtl, "multipart", "HTTPS + Bearer")
+Rel(webui, captureCtl, "multipart", "HTTPS + Bearer")
+
+Rel(jwtFilter, jwt, "validates token")
+Rel(authCtl, authSvc, "uses")
+Rel(authSvc, jwt, "issues token")
+Rel(authSvc, userRepo, "uses")
+Rel(currentUser, userRepo, "loads owner")
+
+Rel(ledgerCtl, expenseSvc, "uses")
+Rel(ledgerCtl, categorySvc, "uses")
+Rel(expenseSvc, categorySvc, "resolves category")
+Rel(expenseSvc, ledgerRepo, "uses")
+Rel(categorySvc, ledgerRepo, "uses (also rewrites transaction names, DEV-02)")
+Rel(expenseSvc, currentUser, "owner")
+
+Rel(catalogCtl, catalogSvc, "uses")
+Rel(catalogSvc, ledgerRepo, "reads categories")
+Rel(catalogSvc, catalogRepo, "uses")
+
+Rel(purchaseCtl, purchaseSvc, "uses")
+Rel(purchaseSvc, catalogSvc, "reads units")
+Rel(purchaseSvc, purchaseRepo, "uses")
+
+Rel(captureCtl, captureCore, "uses")
+Rel(captureCore, ocr, "child processes")
+
+Rel(userRepo, db, "JDBC")
+Rel(ledgerRepo, db, "JDBC")
+Rel(catalogRepo, db, "JDBC")
+Rel(purchaseRepo, db, "JDBC")
+
+SHOW_LEGEND()
+
+@enduml

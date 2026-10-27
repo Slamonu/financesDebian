@@ -1,0 +1,42 @@
+@startuml c2-containers
+!include <C4/C4_Container>
+
+title FinancesDebian — C4 Level 2: Containers
+
+AddElementTag("optional", $bgColor="#9E9E9E", $borderColor="#616161", $legendText="optional / not wired today")
+AddElementTag("tool", $bgColor="#6D8FB3", $borderColor="#3F5F80", $legendText="local CLI tool (child process)")
+AddRelTag("optional", $textColor="#757575", $lineColor="#9E9E9E", $lineStyle=DashedLine(), $legendText="optional / not used today")
+
+Person(user, "User", "Records finances and captures invoices.")
+
+System_Boundary(wallet, "FinancesDebian (My Wallet)") {
+
+  Container(webui, "Web UI / PWA", "Thymeleaf-rendered HTML, vanilla JavaScript, CSS, Service Worker", "Pages for dashboard, expenses, incomes, categories, products, purchase invoices and invoice capture. Stores the JWT in localStorage; caches the app shell and API GET responses (network-first) for offline use.")
+
+  Container(app, "Spring Boot application", "Java 21, Spring Boot 4, Spring MVC, Spring Security, Spring Data JPA", "Modular monolith: serves pages and static assets, exposes the JSON REST API (/api/**), enforces authentication and per-user ownership, runs the invoice capture pipeline.")
+
+  ContainerDb(db, "Relational database", "PostgreSQL (prod, Flyway V1–V8) / H2 in-memory (dev, schema.sql + data.sql)", "Users, categories, expenses, income, units, products, purchase invoices and lines, and invoice file bytes (BYTEA).")
+
+  Container(ocr, "OCR toolchain", "Tesseract (por+eng), Poppler pdftotext / pdftoppm", "Invoked as child processes in per-request temp directories; embedded-text extraction, page rendering and OCR.", $tags="tool")
+}
+
+System_Ext(localLlm, "Self-hosted LLM server", "OpenAI-compatible HTTP endpoint (optional, disabled by default).", $tags="optional")
+System_Ext(openai, "OpenAI Responses API", "Cloud extraction; code present, unused.", $tags="optional")
+
+Rel(user, webui, "Uses", "HTTPS via browser")
+Rel(webui, app, "Loads pages and assets", "HTTPS, HTML/CSS/JS")
+Rel(webui, app, "Calls REST API with Bearer token", "HTTPS, JSON / multipart")
+Rel(app, db, "Reads and writes", "JDBC, JPA/Hibernate")
+Rel(app, ocr, "Runs pdftotext, pdftoppm, tesseract", "ProcessBuilder, temp files, 60 s timeout")
+Rel(app, localLlm, "POST /v1/chat/completions", "HTTP, JSON", $tags="optional")
+Rel(app, openai, "Responses API", "HTTPS", $tags="optional")
+
+note right of app
+  In-process libraries (not containers):
+  PDFBox (PDF rendering), ZXing (fiscal QR),
+  hand-written JWT (HS256) — see #9
+end note
+
+SHOW_LEGEND()
+
+@enduml
