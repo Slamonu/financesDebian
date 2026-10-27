@@ -1,0 +1,249 @@
+# Domain Model
+
+This is the DDD model of FinancesDebian. Business rules are referenced by ID (`INV-…`) and defined in [invariants.md](invariants.md); assumptions (`ASM-…`) are in [assumptions.md](assumptions.md); known gaps between this model and the code (`DEV-…`) are in [deviations.md](deviations.md).
+
+## 1. Domain vision
+
+> A private, self-hosted ledger where a person records what they earn and spend, and where invoices, including scanned Portuguese receipts, can be turned into accurate records with as little typing as possible, without the data leaving their own server.
+
+Two things make the product worth having:
+
+1. **A trustworthy personal ledger**: correct amounts, sensible categories, private per user.
+2. **Low-effort, trustworthy invoice capture**: extracting invoice data locally and validating it so the User only checks what is uncertain.
+
+## 2. Subdomains
+
+| Subdomain | Type | Why |
+| --- | --- | --- |
+| Personal ledger (expenses, income, categories) | **Core** | It is the product. Its rules (categorisation, ownership, amounts) define correctness. |
+| Invoice capture (OCR, fiscal QR, parsing, validation) | **Core** | The differentiator, and where most of the complexity and investment is (about 13,300 of the 17,100 lines of main Java code, ≈ 78 %). |
+| Purchases (itemised purchase invoices) | Supporting | Adds detail (what was bought) on top of the ledger. Needed, but not unique. |
+| Catalog (products, units) | Supporting | Reference data that makes purchases and future price tracking consistent. |
+| Reporting (dashboard totals, charts, savings) | Supporting | Read-only views over the ledger. |
+| Identity and access | Generic | Registration, login, tokens. Could be replaced by an off-the-shelf solution (see #9). |
+
+## 3. Bounded contexts
+
+| Context | Responsibility | Aggregates | Code today |
+| --- | --- | --- | --- |
+| **Identity & Access** | Accounts, credentials, authentication, the identity of the current caller | `User` | `entity/User`, `security/*`, `AuthenticationService`, `CurrentUserService` |
+| **Ledger** | Recording and classifying money in and out | `Category`, `Expense`, `Income` | `entity/Expense`, `entity/Profit`, `entity/FinanceCategory`, `entity/ExpenseInvoiceAttachment`, `ExpenseService`, `ProfitService`, `CategoryService` |
+| **Catalog** | Products and units of measure a User buys | `Product`, `Unit` | `entity/Product`, `entity/FinanceUnit`, `ProductService`, `UnitService` |
+| **Purchases** | Itemised records of what was bought on an invoice | `PurchaseInvoice` | `entity/InvoiceProductDocument`, `entity/InvoiceProduct`, `InvoiceProductDocumentService` |
+| **Invoice Capture** | Turning a source document into a validated invoice draft; stateless | none persisted (process model, see §5.5) | `invoice/**`, `service/ocr/*`, `InvoiceProductListingService`, `InvoiceImportDraftService` |
+| **Reporting** | Totals, savings and charts for a period | none (read model) | `static/js/chart/*`, `finance-records.js` (computed in the browser) |
+
+All contexts live in **one deployable** (a modular monolith, see the [C4 container view](../c4/README.md#level-2--containers)). The boundaries are logical. Today the Java packages are organised by technical layer (`controller/`, `service/`, `entity/`) rather than by context ([DEV-11](deviations.md#dev-11)).
+
+## 4. Context map
+
+Diagram: [diagrams/context-map.puml](diagrams/context-map.puml)
+
+| Upstream → Downstream | Relationship | What crosses the boundary |
+| --- | --- | --- |
+| Identity & Access → every other context | **Open Host Service**; downstream contexts are **Conformist** | `OwnerId` (the authenticated user's id), obtained only from the access token through `CurrentUserService`, never from a request body (INV-OWN-2) |
+| Ledger → Catalog | **Customer / Supplier** | A Product references a `CategoryId` that must be an EXPENSE category of the same owner (INV-CAT-5). The Ledger must not delete a Category a Product uses (INV-LED-8). |
+| Catalog → Purchases | **Conformist** | A Purchase line takes a **snapshot of the unit name** from the owner's Units (INV-PUR-4). Later renames or deletes of a Unit do not change past lines. |
+| Invoice Capture → Ledger | **Published Language** + **Anti-Corruption Layer** on the Ledger side | Capture publishes an `InvoiceDraft` / import-draft JSON. The UI (an application-level translator) turns it into a `CreateExpense` command after the User confirms. The Ledger never imports Capture's types. |
+| Invoice Capture → Purchases | **Published Language** | Draft line items become Purchase lines only after the User confirms them in the Purchases screen. |
+| External OCR and AI tools → Invoice Capture | **Anti-Corruption Layer** in Capture | Tesseract TSV, `pdftotext` text, ZXing QR text and LLM JSON are translated into Capture's own model (`OcrAttempt`, `FiscalData`, `FieldValue<T>`) and never leak out. |
+| Ledger → Reporting | **Conformist** (read model) | Reporting reads Transaction lists and Category paths and computes totals; it never writes. |
+
+**Shared kernel (small and stable):** `OwnerId`, `Money` (target, see [DEV-05](deviations.md#dev-05)) and `StoredFile` (an uploaded file's metadata and content, used by Expense attachments and Purchase invoices).
+
+## 5. Aggregates by context
+
+Notation: **(R)** aggregate root · **(E)** entity inside the aggregate · **(VO)** value object · `→ XId` reference to another aggregate by identity only.
+
+Diagram of everything below: [diagrams/domain-model.puml](diagrams/domain-model.puml)
+
+### 5.1 Identity & Access
+
+**User (R)**
+
+| Element | Kind | Notes |
+| --- | --- | --- |
+| `UserId` | VO (identity) | Database identity |
+| `Email` | VO | Trimmed and lowercased; unique across the system (INV-ID-1) |
+| `PasswordHash` | VO | Delegating encoder, bcrypt by default; the raw password is never stored (INV-ID-2) |
+| `DisplayName` | VO | 1–255 characters (INV-ID-4) |
+| `Role` | VO | Always `ROLE_USER`; can't be set by the client (INV-ID-3) |
+| `createdAt`, `updatedAt` | attributes | Set by the aggregate |
+
+Domain services: `PasswordPolicy` (8–128 characters), `TokenIssuer` (JWT). Repository: `UserRepository`.
+
+### 5.2 Ledger
+
+**Category (R)**
+
+| Element | Kind | Notes |
+| --- | --- | --- |
+| `CategoryId` | VO (identity) | |
+| `→ OwnerId` | reference | |
+| `CategoryName` | VO | Trimmed, 1–100 characters (INV-LED-1) |
+| `CategoryType` | VO (enum) | `EXPENSE` or `INCOME`; immutable (INV-LED-5) |
+| `→ parent: CategoryId?` | reference | Optional; only a root category can be a parent (INV-LED-3); same type as the child (INV-LED-4); immutable (INV-LED-5) |
+
+Behaviour: `create(owner, name, type, parent?)`, `rename(name)`, `delete()`, which is only allowed when no subcategories, transactions or products use it (INV-LED-6, INV-LED-7, INV-LED-8).
+
+Why a separate aggregate: Categories change on their own lifecycle and are referenced by many Transactions and Products. Putting them inside a Transaction would duplicate them.
+
+**Expense (R)**
+
+| Element | Kind | Notes |
+| --- | --- | --- |
+| `ExpenseId` | VO (identity) | |
+| `→ OwnerId` | reference | |
+| `Money amount` | VO | Greater than 0, EUR, scale 2 (INV-LED-9) |
+| `TransactionDate` | VO | Calendar date, required (INV-LED-10) |
+| `→ CategoryId` | reference | Required; EXPENSE type; same owner (INV-LED-11) |
+| `Description` | VO | Optional, trimmed, up to 255 characters, empty means none (INV-LED-12) |
+| `InvoiceReviewRecord` | VO | Optional; what the User confirmed from Invoice Capture (INV-LED-15) |
+| `InvoiceAttachment` | E | 0..1 (INV-LED-13); wraps a `StoredFile` (INV-FILE-1, INV-FILE-2); deleted with the Expense (INV-LED-14) |
+
+Behaviour: `record(...)`, `correct(amount, date, category, description)`, `attachInvoice(file)` (replaces any existing attachment), `delete()`.
+
+**Income (R)**: the same as Expense but without `InvoiceAttachment` and `InvoiceReviewRecord`; its category must be of type INCOME (INV-LED-11).
+
+> Expense and Income are separate aggregates on purpose: different rules apply (only Expenses carry invoices) and the UI treats them separately. A shared `Transaction` abstraction is a modelling concept, not a required class.
+
+Repositories: `CategoryRepository`, `ExpenseRepository`, `IncomeRepository` (code: `ProfitRepository`).
+
+Domain services:
+
+- `CategoryUsagePolicy`: answers "is this Category in use?" across Expenses, Incomes and Products (INV-LED-7, INV-LED-8).
+- `TransactionCategoryResolver`: checks that a CategoryId belongs to the owner and matches the Transaction type (INV-LED-11).
+
+### 5.3 Catalog
+
+**Unit (R)**
+
+| Element | Kind | Notes |
+| --- | --- | --- |
+| `UnitId` | VO (identity) | |
+| `→ OwnerId` | reference | |
+| `UnitName` | VO | Trimmed, lowercased, 1–50 characters, unique per owner (INV-CAT-1, INV-CAT-2) |
+
+Every User starts with the default units `un.`, `kg` and `g` (INV-CAT-3). They are created once, when the User registers or first opens the units list, and after that they can be renamed or deleted like any other unit.
+
+**Product (R)**
+
+| Element | Kind | Notes |
+| --- | --- | --- |
+| `ProductId` | VO (identity) | |
+| `→ OwnerId` | reference | |
+| `ProductName` | VO | Trimmed, 1–255 characters, unique per owner ignoring case (INV-CAT-4) |
+| `→ CategoryId` | reference | Required; EXPENSE category of the same owner (INV-CAT-5) |
+| `→ UnitId` | reference | Required; a Unit of the same owner (INV-CAT-6) |
+| `UnitPrice defaultUnitPrice` | VO | Optional, greater than 0, scale 4 (INV-CAT-7) |
+| `Notes` | VO | Optional, up to 255 characters |
+
+A Unit can't be deleted while a Product uses it (INV-CAT-8).
+
+### 5.4 Purchases
+
+**PurchaseInvoice (R)** (code: `InvoiceProductDocument`)
+
+| Element | Kind | Notes |
+| --- | --- | --- |
+| `PurchaseInvoiceId` | VO (identity) | |
+| `→ OwnerId` | reference | |
+| `StoredFile source` | VO | Required; at most 20 MB; PDF/JPEG/PNG/WebP verified by content (INV-FILE-1, INV-FILE-2) |
+| `PurchaseLine[1..*]` | E | At least one (INV-PUR-1); numbered 1..n with no gaps (INV-PUR-2) |
+
+**PurchaseLine (E)**: `name` (1–255 characters), `Quantity` (> 0, scale 4), `UnitName` snapshot (must exist among the owner's Units at the time of saving, INV-PUR-4), `UnitPrice` (> 0, scale 4), `lineTotal` (= round(quantity × unitPrice, 2, HALF_UP), INV-PUR-3), `notes` (up to 255 characters).
+
+> A Purchase invoice does **not** create or change ledger money. If the same purchase should appear in the Ledger, the User records an Expense (optionally from the same captured draft). Linking the two is future work ([DEV-09](deviations.md#dev-09)).
+
+### 5.5 Invoice Capture (stateless process model)
+
+Invoice Capture persists nothing. Each request is a **process**: `SourceDocument → ExtractedText → Evidence → InvoiceDraft → ValidationSummary → AutomationDecision`. Its building blocks are value objects and domain services. Diagram: [diagrams/invoice-capture-model.puml](diagrams/invoice-capture-model.puml)
+
+| Building block | Kind | Code |
+| --- | --- | --- |
+| `SourceDocument` | VO | `MultipartFile` + detected type (INV-CAP-1) |
+| `ExtractedText` (method: embedded text / OCR) | VO | `textExtractionMethod`, `rawText` |
+| `OcrAttempt` (strategy, PSM, quality score) | VO | `invoice/ocr/OcrAttempt`, `OcrAttemptSummary` |
+| `FiscalQrData` (issuer NIF, customer NIF, ATCUD, totals) | VO | `FiscalData`, `FiscalExtractionResult` |
+| `MerchantIdentity` (name, NIF, confidence, basis) | VO | `MerchantIdentity` |
+| `FieldValue<T>` (value, confidence, source, warnings) | VO | `FieldValue` |
+| `InvoiceDraft` (header fields + `DraftLineItem[]`) | VO | `InvoiceDraft`, `InvoiceDraftLineItem` |
+| `ValidationIssue` (severity, code, field, message) | VO | `InvoiceValidationIssue` |
+| `ValidationSummary` (decision, issues, passed checks, reasons) | VO | `InvoiceValidationSummary` |
+| `AutomationDecision` | VO (enum) | `AUTO_IMPORT`, `IMPORT_DRAFT`, `MANUAL_REVIEW` |
+
+Domain services (the pipeline):
+
+1. `TextExtractionService`: embedded text first, OCR otherwise (INV-CAP-3); `LocalTesseractInvoiceOcrService`, `InvoiceProductListingService`.
+2. `OcrStrategySelector`: runs several OCR attempts and keeps the best (INV-CAP-4); `OcrAttemptScorer`, `OcrImagePreprocessor`, `SemanticOcrRegionPlanner`.
+3. `FiscalQrDecoder`: `FiscalDataExtractionService` (ZXing).
+4. `InvoiceParser`: header fields, line items, Portuguese numbers and dates; `invoice/parser/*`.
+5. `MerchantRecognition`: `MerchantRecognitionService`.
+6. `LlmFieldProposer` (optional, never authoritative; INV-CAP-11): `LocalOpenAiCompatibleInvoiceExtractionClient`.
+7. `DraftValidator`: required fields, NIF, source conflicts, reconciliation, decision (INV-CAP-5 … INV-CAP-10); `InvoiceValidationService`, `ReconciliationService`.
+8. `ImportDraftTranslator`: shapes a draft for the Ledger (Expense) or Purchases (lines); `InvoiceImportDraftService`, `InvoiceDraftMapper`.
+
+### 5.6 Reporting (read model)
+
+There is no aggregate. Views:
+
+- **Period totals**: Σ Income, Σ Expenses and Savings (= Income − Expenses) for a period.
+- **Overview chart**: stacked income vs expense by day, month or year, filtered by year and month.
+- **Monthly charts**: income and expenses per month.
+
+Today these are computed in the browser from the full Transaction lists ([DEV-10](deviations.md#dev-10)). That is acceptable while ASM-01 (few users, modest volumes) holds.
+
+## 6. Domain events
+
+No domain events are implemented today. Cross-aggregate effects happen synchronously inside application services. The events below are the model's vocabulary for those effects. They are worth introducing (as in-process Spring events) when a second consumer appears:
+
+| Event | Raised by | Consumers (future) |
+| --- | --- | --- |
+| `UserRegistered` | User | Catalog: create default units (INV-CAT-3) |
+| `CategoryRenamed` | Category | Reporting caches; would remove the need for denormalised names ([DEV-02](deviations.md#dev-02)) |
+| `ExpenseRecorded` / `ExpenseCorrected` / `ExpenseDeleted` | Expense | Reporting; future budgets |
+| `IncomeRecorded` / `IncomeCorrected` / `IncomeDeleted` | Income | Reporting |
+| `InvoiceAttached` | Expense | Duplicate-invoice detection (#17) |
+| `PurchaseInvoiceSaved` | PurchaseInvoice | Future price history per Product |
+| `InvoiceCaptured` | Invoice Capture | Audit and metrics for the benchmark (#22) |
+
+## 7. Application services (use cases)
+
+Application services orchestrate; aggregates decide. The table maps use cases to today's classes.
+
+| Use case | Application service today | Aggregates touched |
+| --- | --- | --- |
+| Register, log in, who am I | `AuthenticationService` | User |
+| Record / correct / delete an Expense | `ExpenseService` | Expense (reads Category) |
+| Attach / download an invoice on an Expense | `ExpenseService` | Expense |
+| Record / correct / delete an Income | `ProfitService` | Income (reads Category) |
+| Create / rename / delete a Category | `CategoryService` | Category (reads Expense, Income; should also read Product) |
+| Manage Units | `UnitService` | Unit |
+| Manage Products | `ProductService` | Product (reads Category, Unit) |
+| Save / download / delete a Purchase invoice | `InvoiceProductDocumentService` | PurchaseInvoice (reads Units) |
+| Capture an invoice (full pipeline) | `InvoiceProcessingService` | none (stateless) |
+| Product-listing extraction / import draft / raw OCR | `InvoiceProductListingService`, `InvoiceImportDraftService`, `InvoiceOcrService` | none (stateless) |
+
+**Transaction rule:** one aggregate is changed per database transaction. The single accepted exception today is a Category rename, which also rewrites the denormalised category name on Transactions ([DEV-02](deviations.md#dev-02)). Once DEV-02 is fixed, that exception disappears.
+
+## 8. Key cross-context flows
+
+### 8.1 Capture an invoice into an Expense
+
+> ⚠️ **Target flow.** The REST API supports every step below, but today the invoice capture page stops after step 2. It shows the draft and there is no "create Expense from this draft" action, so the User re-types the Expense on the Expenses page and `invoiceReviewMetadata` is never filled by the UI ([DEV-18](deviations.md#dev-18)).
+
+1. The User uploads a file on the invoice capture page; `POST /api/invoices/process` returns an `InvoiceProcessingResult` (draft, validation, decision, evidence).
+2. The UI shows the draft and highlights issues. `MANUAL_REVIEW` means every field must be checked; `IMPORT_DRAFT` means only the flagged fields; `AUTO_IMPORT` means nothing is flagged, but the User still confirms (INV-CAP-12).
+3. The User picks an EXPENSE Category and confirms. The UI sends `POST /api/expenses` with amount, date, categoryId, description and the invoice review record.
+4. Optionally the UI uploads the same file with `POST /api/expenses/{id}/invoice-attachment`.
+
+### 8.2 Capture an invoice into a Purchase invoice
+
+1. `POST /api/invoices/import-draft` returns draft lines.
+2. The User edits the lines; each unit must be one of their Units.
+3. `POST /api/invoice-products` saves the file and the confirmed lines as one PurchaseInvoice.
+
+### 8.3 Rename a Category
+
+1. `PUT /api/categories/{id}`: the name is validated and must stay unique among its siblings (INV-LED-1, INV-LED-2). Type and parent can't change (INV-LED-5).
+2. Target: nothing else changes, because Transactions reference the Category by id. Today the denormalised names are rewritten too ([DEV-02](deviations.md#dev-02)).

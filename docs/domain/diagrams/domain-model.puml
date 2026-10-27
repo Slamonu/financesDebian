@@ -1,0 +1,180 @@
+@startuml domain-model
+title FinancesDebian — Domain Model (aggregates, entities, value objects)
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+hide empty members
+hide circle
+
+skinparam class {
+  BackgroundColor<<Root>> #FFE0B2
+  BorderColor<<Root>> #E65100
+  BackgroundColor<<Entity>> #FFF3E0
+  BackgroundColor<<VO>> #E3F2FD
+  BackgroundColor<<Enum>> #EDE7F6
+}
+
+' ===================== Shared kernel =====================
+package "Shared kernel" #FAFAFA {
+  class OwnerId <<VO>> {
+    value : Long
+  }
+  class Money <<VO>> {
+    {field} amount : Decimal(19,2) > 0
+    currency : EUR
+  }
+  class StoredFile <<VO>> {
+    originalFilename : 1..255
+    detectedType : PDF|JPEG|PNG|WebP
+    sizeBytes : 1..20 MB
+    uploadedAt : Instant
+    content : bytes
+  }
+}
+
+' ===================== Identity & Access =====================
+package "Identity & Access" #F5F5F5 {
+  class User <<Root>> {
+    id : UserId
+    email : Email
+    passwordHash : PasswordHash
+    name : DisplayName
+    role : Role
+    createdAt / updatedAt
+  }
+  class Email <<VO>> {
+    value : lowercase, unique
+  }
+  class PasswordHash <<VO>>
+  class Role <<Enum>> {
+    ROLE_USER
+  }
+  User *-- Email
+  User *-- PasswordHash
+  User *-- Role
+}
+
+' ===================== Ledger =====================
+package "Ledger (core)" #FFF8E1 {
+  class Category <<Root>> {
+    id : CategoryId
+    owner : OwnerId
+    {field} name : CategoryName (1..100)
+    type : CategoryType {immutable}
+    parent : CategoryId? {immutable, root only}
+    --
+    rename(name)
+    delete() {only if unused}
+  }
+  class CategoryType <<Enum>> {
+    EXPENSE
+    INCOME
+  }
+  class Expense <<Root>> {
+    id : ExpenseId
+    owner : OwnerId
+    amount : Money
+    date : LocalDate
+    category : CategoryId {EXPENSE}
+    description : 0..255
+    reviewRecord : InvoiceReviewRecord?
+    --
+    correct(...)
+    attachInvoice(file)
+  }
+  class InvoiceAttachment <<Entity>> {
+    file : StoredFile
+  }
+  class InvoiceReviewRecord <<VO>> {
+    confirmed fields + decision
+  }
+  class Income <<Root>> {
+    id : IncomeId
+    owner : OwnerId
+    amount : Money
+    date : LocalDate
+    category : CategoryId {INCOME}
+    description : 0..255
+  }
+
+  Category *-- CategoryType
+  Category ..> Category : parent\n(by id, max depth 2)
+  Expense *-- "0..1" InvoiceAttachment
+  Expense *-- "0..1" InvoiceReviewRecord
+  Expense ..> Category : categoryId
+  Income ..> Category : categoryId
+}
+
+' ===================== Catalog =====================
+package "Catalog" #F1F8E9 {
+  class Unit <<Root>> {
+    id : UnitId
+    owner : OwnerId
+    {field} name : UnitName (lowercase, 1..50)
+  }
+  class Product <<Root>> {
+    id : ProductId
+    owner : OwnerId
+    {field} name : ProductName (1..255, unique ci)
+    category : CategoryId {EXPENSE}
+    unit : UnitId
+    {field} defaultUnitPrice : Decimal(19,4)? > 0
+    notes : 0..255
+  }
+  Product ..> Unit : unitId
+}
+
+' ===================== Purchases =====================
+package "Purchases" #F1F8E9 {
+  class PurchaseInvoice <<Root>> {
+    id : PurchaseInvoiceId
+    owner : OwnerId
+    source : StoredFile
+    --
+    lines : 1..*
+  }
+  class PurchaseLine <<Entity>> {
+    lineNumber : 1..n, no gaps
+    name : 1..255
+    {field} quantity : Decimal(19,4) > 0
+    unitName : snapshot
+    {field} unitPrice : Decimal(19,4) > 0
+    {field} lineTotal = round(q × p, 2)
+    notes : 0..255
+  }
+  PurchaseInvoice *-- "1..*" PurchaseLine
+}
+
+' ===================== cross-context references (by id) =====================
+Product ..> Category : categoryId\n(Customer/Supplier)
+PurchaseLine ..> Unit : unit name\nsnapshot
+Expense --> Money
+Income --> Money
+InvoiceAttachment --> StoredFile
+PurchaseInvoice --> StoredFile
+
+User ..> OwnerId : identity\nbecomes owner
+
+note bottom of PurchaseInvoice
+  Not linked to Expense or Product yet
+  (ASM-13, DEV-09)
+end note
+
+note right of Expense
+  Code: Expense also stores a duplicate
+  category name and a nullable category_id
+  (DEV-02, DEV-03)
+end note
+
+legend left
+  Solid diamond = part of the same aggregate
+  Dashed arrow = reference by identity (another aggregate)
+  Orange = aggregate root · light orange = entity
+  Blue = value object · purple = enumeration
+  Code names: Income = Profit, PurchaseInvoice = InvoiceProductDocument,
+  PurchaseLine = InvoiceProduct, Category = FinanceCategory, Unit = FinanceUnit
+endlegend
+
+@enduml

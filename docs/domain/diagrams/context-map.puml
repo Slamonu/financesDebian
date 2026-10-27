@@ -1,0 +1,50 @@
+@startuml context-map
+title FinancesDebian — Context Map (DDD)
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam rectangle {
+  RoundCorner 18
+  BorderThickness 2
+}
+skinparam legend {
+  BackgroundColor #FFFFFF
+  BorderColor #999999
+}
+
+rectangle "**Identity & Access**\n<size:11>Generic subdomain</size>\n\nUser" as IAM #E8E8E8
+rectangle "**Ledger**\n<size:11>Core subdomain</size>\n\nCategory · Expense · Income" as LED #FFE0B2
+rectangle "**Invoice Capture**\n<size:11>Core subdomain · stateless</size>\n\nSourceDocument → InvoiceDraft\n→ ValidationSummary → Decision" as CAP #FFE0B2
+rectangle "**Catalog**\n<size:11>Supporting subdomain</size>\n\nProduct · Unit" as CAT #C8E6C9
+rectangle "**Purchases**\n<size:11>Supporting subdomain</size>\n\nPurchaseInvoice (PurchaseLine)" as PUR #C8E6C9
+rectangle "**Reporting**\n<size:11>Supporting subdomain · read model</size>\n\nTotals · Savings · Charts" as REP #C8E6C9
+
+rectangle "**External tools**\nTesseract · Poppler (pdftotext, pdftoppm)\nZXing · local LLM · OpenAI (optional)" as EXT #FFFFFF
+
+IAM -down-> LED : "U: OHS / D: CF\nOwnerId"
+IAM -down-> CAT : "U: OHS / D: CF\nOwnerId"
+IAM -down-> PUR : "U: OHS / D: CF\nOwnerId"
+
+LED -right-> CAT : "U: Supplier / D: Customer\nCategoryId (EXPENSE only)"
+CAT -down-> PUR : "U / D: CF\nunit-name snapshot"
+
+CAP -down-> LED : "U: PL (InvoiceDraft JSON)\nD: ACL (UI translator)"
+CAP -down-> PUR : "U: PL (draft lines)\nD: confirm in UI"
+EXT -right-> CAP : "U / D: ACL\nTSV, text, QR, LLM JSON"
+
+LED -down-> REP : "U / D: CF\ntransaction lists"
+
+legend right
+  |= Abbrev. |= Meaning |
+  | U / D | Upstream / Downstream |
+  | OHS | Open Host Service |
+  | CF | Conformist |
+  | PL | Published Language |
+  | ACL | Anti-Corruption Layer |
+  | Shared kernel | OwnerId, Money (target), StoredFile |
+  |<#FFE0B2> | Core |
+  |<#C8E6C9> | Supporting |
+  |<#E8E8E8> | Generic |
+endlegend
+
+@enduml

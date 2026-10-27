@@ -1,0 +1,110 @@
+# Invariants
+
+An **invariant** is a business rule that must hold **every time an aggregate is saved**, whatever path the change took (API, UI, migration, test fixture or future code). In DDD the aggregate root is responsible for its own invariants. Rules that span aggregates are enforced by a domain service inside a single application-service transaction.
+
+**Status legend**
+
+| Status | Meaning |
+| --- | --- |
+| ✅ Enforced | Enforced on every write path the code has today |
+| ⚠️ Partial | Enforced on the main path but bypassable (only in DTO/service, case-sensitive in the database, race window, or similar) |
+| ❌ Missing | Not enforced; see the linked deviation |
+
+**Where** says which layer enforces the rule today: `DTO` = Bean Validation on the request · `Svc` = application service · `DB` = database constraint · `Agg` = aggregate method. Because the entities have no behaviour today ([DEV-01](deviations.md#dev-01)), **no rule is marked `Agg` yet**. That is the main structural gap between the model and the code.
+
+---
+
+## Cross-cutting: ownership and files
+
+| ID | Invariant | Where today | Status |
+| --- | --- | --- | --- |
+| **INV-OWN-1** | Every persisted aggregate (User excepted) has exactly one owner, and only that owner can read, change or delete it. | `Svc` (`findByIdAndUserId`, `findAllByUserId…`) + `DB` (`user_id NOT NULL`) | ✅ |
+| **INV-OWN-2** | The owner always comes from the authenticated access token, never from request data. | `Svc` (`CurrentUserService`); `DTO` also rejects ownership fields on Expense/Income DTOs and role fields on registration | ✅ |
+| **INV-OWN-3** | Every cross-aggregate reference (Expense→Category, Income→Category, Product→Category, Product→Unit, PurchaseLine→Unit) points to an aggregate of the **same owner**. | `Svc` (lookups scoped by user) | ⚠️ Not checked by the database; a direct SQL or fixture write can break it |
+| **INV-FILE-1** | A stored file (Expense attachment or Purchase invoice) is at most **20 MB** and is not empty. | `Svc` + multipart limit 20 MB | ✅ |
+| **INV-FILE-2** | A stored file is a PDF, JPEG, PNG or WebP, **detected from its content (magic bytes)**, and the detected type is the one stored and served. | `Svc` checks the *client-declared* type | ❌ [DEV-08](deviations.md#dev-08) (#15) |
+
+## Identity & Access
+
+| ID | Invariant | Where today | Status |
+| --- | --- | --- | --- |
+| **INV-ID-1** | Email is unique across all Users, ignoring case; it is stored trimmed and lowercase. | `Svc` (normalise + `existsByEmailIgnoreCase`) + `DB` unique on the stored lowercase value | ✅ |
+| **INV-ID-2** | The password is 8–128 characters when set and is stored only as a one-way hash. | `DTO` (`@Size(min=8,max=128)`) + `Svc` (`PasswordEncoder`) | ✅ |
+| **INV-ID-3** | A new User always gets `ROLE_USER`; the role can't be supplied by the client. | `Svc` (`DEFAULT_ROLE`) + `DTO` (rejects `role`/`authorities` fields) | ✅ |
+| **INV-ID-4** | Display name is not blank after trimming and is at most 255 characters. | `DTO` + `Svc` (trim) + `DB` | ✅ |
+| **INV-ID-5** | An access token is accepted only if its signature is valid and it has not expired. | `Svc` (`JwtService`) | ✅ (hand-written, see #9) |
+
+## Ledger — Category
+
+| ID | Invariant | Where today | Status |
+| --- | --- | --- | --- |
+| **INV-LED-1** | A category name is trimmed, not blank and at most 100 characters. | `DTO` + `Svc` | ⚠️ Entity setter accepts anything ([DEV-01](deviations.md#dev-01)) |
+| **INV-LED-2** | Category names are unique per (owner, type, parent), **ignoring case**. | `Svc` (`…IgnoreCase`) + `DB` partial unique indexes, which are **case-sensitive** | ⚠️ Race between check and insert can create `Food` and `food` ([DEV-07](deviations.md#dev-07)) |
+| **INV-LED-3** | The hierarchy is at most two levels: a subcategory's parent must be a root category. | `Svc` | ⚠️ Service only |
+| **INV-LED-4** | A subcategory has the same type as its parent. | `Svc` | ⚠️ Service only |
+| **INV-LED-5** | A category's type and parent can't change after creation. | `Svc` | ⚠️ Service only (setters exist) |
+| **INV-LED-6** | A category with subcategories can't be deleted. | `Svc` + `DB` (self-FK) | ✅ |
+| **INV-LED-7** | A category used by any Expense or Income can't be deleted. | `Svc` + `DB` FK | ⚠️ The check also matches by *name*, so a category can be blocked by an unrelated record with the same name ([DEV-02](deviations.md#dev-02)) |
+| **INV-LED-8** | A category used by any Product can't be deleted. | `DB` FK only, which returns a generic 409 | ❌ [DEV-06](deviations.md#dev-06) |
+
+## Ledger — Expense and Income
+
+| ID | Invariant | Where today | Status |
+| --- | --- | --- | --- |
+| **INV-LED-9** | Amount is greater than 0, in EUR, with at most 2 decimal places. The direction comes from the type (Expense/Income), never from the sign. | `DTO` (`@DecimalMin(0, exclusive)`) + `DB` `NUMERIC(19,2)` | ⚠️ More than 2 decimals is **rounded silently** by the database instead of rejected; no currency ([DEV-05](deviations.md#dev-05)) |
+| **INV-LED-10** | A transaction date is required (a calendar date). | `DTO` + `DB` | ✅ |
+| **INV-LED-11** | Every Transaction references **exactly one** Category of the same owner whose type matches (EXPENSE for Expense, INCOME for Income). | `Svc` (`resolveCategoryForTransaction`) | ⚠️ `category_id` is nullable in the database, a duplicate name string is kept, and a missing id silently **creates** a root category ([DEV-02](deviations.md#dev-02), [DEV-03](deviations.md#dev-03)) |
+| **INV-LED-12** | Description is optional, trimmed, at most 255 characters; blank means none. | `DTO` + `Svc` | ✅ |
+| **INV-LED-13** | An Expense has at most one invoice attachment; attaching a new file replaces the old one. | `Svc` + `DB` unique `expense_id` | ✅ |
+| **INV-LED-14** | Deleting an Expense deletes its attachment. | JPA `orphanRemoval` + `DB` `ON DELETE CASCADE` | ✅ |
+| **INV-LED-15** | The invoice review record, when present, is a bounded, well-formed record of what the User confirmed (not arbitrary text). | `Svc` trims only; unbounded `TEXT` | ❌ [DEV-12](deviations.md#dev-12) |
+
+## Catalog
+
+| ID | Invariant | Where today | Status |
+| --- | --- | --- | --- |
+| **INV-CAT-1** | A unit name is trimmed, lowercased, not blank and at most 50 characters. | `DTO` + `Svc` | ⚠️ Service only |
+| **INV-CAT-2** | Unit names are unique per owner. | `Svc` + `DB` unique (values are stored lowercase, so effectively case-insensitive) | ✅ |
+| **INV-CAT-3** | Each User gets the default units `un.`, `kg` and `g` once. After that they behave like any other unit (can be renamed or deleted). | `Svc` re-creates them on **every** units list call | ❌ Deleted defaults come back; a GET request writes data ([DEV-04](deviations.md#dev-04)) |
+| **INV-CAT-4** | Product names are unique per owner, ignoring case; trimmed, 1–255 characters. | `Svc` (`IgnoreCase`) + `DB` unique (case-sensitive) | ⚠️ Same race as INV-LED-2 ([DEV-07](deviations.md#dev-07)) |
+| **INV-CAT-5** | A Product's category is an **EXPENSE** category of the same owner. | `Svc` | ⚠️ Service only |
+| **INV-CAT-6** | A Product's unit is a Unit of the same owner. | `Svc` + `DB` FK | ✅ |
+| **INV-CAT-7** | The default unit price, when present, is greater than 0, with at most 4 decimal places. | `DTO` + `Svc` + `DB` `NUMERIC(19,4)` | ⚠️ Extra decimals are rounded, not rejected |
+| **INV-CAT-8** | A Unit used by a Product can't be deleted. | `DB` FK only, which returns a generic 409 | ❌ [DEV-06](deviations.md#dev-06) |
+
+## Purchases
+
+| ID | Invariant | Where today | Status |
+| --- | --- | --- | --- |
+| **INV-PUR-1** | A Purchase invoice has a source file and **at least one** line. | `Svc` | ⚠️ Service only |
+| **INV-PUR-2** | Lines are numbered 1..n in order, with no gaps or duplicates. | `Svc` (`index + 1`) | ⚠️ Service only; no unique `(document_id, line_number)` in the database |
+| **INV-PUR-3** | For each line, `lineTotal = round(quantity × unitPrice, 2, HALF_UP)`; a submitted total that differs is rejected. | `Svc` | ✅ (on the only write path) |
+| **INV-PUR-4** | Each line's unit is the name of one of the owner's Units **at the time of saving** (a snapshot; later Unit changes don't rewrite history). | `Svc` | ✅ |
+| **INV-PUR-5** | Quantity and unit price are greater than 0; name is 1–255 characters; notes are at most 255 characters. | `DTO` + `Svc` | ✅ |
+| **INV-PUR-6** | Deleting a Purchase invoice deletes its lines and file. | JPA cascade + `DB` `ON DELETE CASCADE` | ✅ |
+
+## Invoice Capture (process rules)
+
+Capture persists nothing, so these are **rules every capture result must satisfy** rather than storage invariants.
+
+| ID | Rule | Where today | Status |
+| --- | --- | --- | --- |
+| **INV-CAP-1** | Source documents are untrusted. The type is detected from content, size is limited (raw OCR ≤ 10 MB configurable; product listing / processing ≤ 20 MB) and nothing in the document can change system behaviour (prompt or command injection). | `Svc` | ⚠️ PDF signature is checked on raw OCR, but other paths trust the declared type (#15); limits differ per endpoint ([DEV-13](deviations.md#dev-13)) |
+| **INV-CAP-2** | Processing is bounded: at most `invoice.ocr.pdf-max-pages` (3) pages for the pipeline and 10 for raw OCR, at most 40 M rendered pixels per page, a 60 s timeout per external tool, and a fixed number of OCR attempts per page. | `Svc` (config) | ✅ |
+| **INV-CAP-3** | Embedded PDF text is used when present; OCR runs only when it is missing or unusable. | `Svc` (`pdftotext` first) | ✅ |
+| **INV-CAP-4** | When OCR runs, several attempts are scored and the best one wins; the choice and its diagnostics are reported. | `Svc` (`OcrAttemptScorer`) | ✅ |
+| **INV-CAP-5** | Total, invoice date and invoice number are required. If one is missing or has LOW/UNKNOWN confidence, that is a **CRITICAL** issue. | `InvoiceValidationService` | ✅ |
+| **INV-CAP-6** | The merchant must be identified (valid NIF → HIGH; NIF pattern or name → MEDIUM); otherwise **CRITICAL**. | `InvoiceValidationService` | ✅ |
+| **INV-CAP-7** | A NIF is 9 digits with a valid mod-11 check digit; otherwise **WARNING**. | `PortugueseNifValidator` | ✅ |
+| **INV-CAP-8** | If the QR total and the text total differ by more than €0.01: **CRITICAL**. If `subtotal + VAT ≠ total` (beyond €0.01): **CRITICAL**. If `paid ≠ total` (beyond €0.01): **ERROR**. | `InvoiceValidationService` | ✅ |
+| **INV-CAP-9** | Decision: any CRITICAL or ERROR → `MANUAL_REVIEW`. `AUTO_IMPORT` only when total is HIGH, date and number are ≥ MEDIUM, merchant name or NIF is ≥ MEDIUM and at least one reconciliation passed. Anything else → `IMPORT_DRAFT`. | `InvoiceValidationService` | ✅ |
+| **INV-CAP-10** | Every draft field carries its confidence, source and warnings so the UI can show *why*. | `FieldValue<T>` | ✅ |
+| **INV-CAP-11** | LLM output is only a proposal: it is parsed into typed values, validated against a schema and reconciled, and it never overrides deterministic validation. | Prompt says so, but the response is discarded today | ❌ (stub) [DEV-14](deviations.md#dev-14) (#18) |
+| **INV-CAP-12** | Capture **never** writes to the Ledger or Purchases. A human confirms every import, including `AUTO_IMPORT` drafts. | Holds by construction: capture endpoints are stateless | ✅ (the `AUTO_IMPORT` name is misleading, see [DEV-15](deviations.md#dev-15)) |
+| **INV-CAP-13** | Invoice contents and extracted financial data are not written to application logs. | No log statement prints extracted text today, but a Tesseract failure logs a summary of the tool output (`LocalTesseractInvoiceOcrService`) and unhandled exceptions log full stack traces | ⚠️ Holds by convention; nothing tests it |
+
+## Keeping this list honest
+
+- Add a new rule here **before** implementing it, with status ❌, then update the status in the same PR that enforces it.
+- An invariant becomes ✅ only when it holds on **every** write path. The target is enforcement inside the aggregate, with database constraints as the safety net.
+- Each ⚠️/❌ item links to a deviation, and each deviation links to a board issue.

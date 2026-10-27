@@ -1,0 +1,157 @@
+@startuml invoice-capture-model
+title Invoice Capture — process model (stateless, nothing persisted)
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+hide empty members
+hide circle
+
+skinparam class {
+  BackgroundColor<<VO>> #E3F2FD
+  BackgroundColor<<Enum>> #EDE7F6
+  BackgroundColor<<Service>> #E8F5E9
+  BackgroundColor<<Result>> #FFE0B2
+}
+
+class SourceDocument <<VO>> {
+  filename
+  detectedType : PDF | image
+  {field} sizeBytes (limit: INV-CAP-1)
+}
+
+class ExtractedText <<VO>> {
+  method : EMBEDDED_TEXT | OCR
+  rawText
+  pages
+}
+
+class OcrAttempt <<VO>> {
+  page
+  strategy : OcrPreprocessingStrategy
+  psm : 4 | 6
+  qualityScore
+}
+
+class OcrPreprocessingStrategy <<Enum>> {
+  ORIGINAL
+  GRAYSCALE
+  HIGH_CONTRAST
+  BINARIZED
+  UPSCALED_GRAYSCALE
+}
+
+class FiscalQrData <<VO>> {
+  issuerNif
+  customerNif
+  atcud
+  totals / VAT
+  decodeStatus
+}
+
+class MerchantIdentity <<VO>> {
+  name
+  nif
+  confidence
+  basis : VALID_PORTUGUESE_NIF | NIF_PATTERN | MERCHANT_NAME | NOT_RECOGNIZED
+}
+
+class "FieldValue<T>" as FieldValue <<VO>> {
+  value : T
+  confidence : FieldConfidence
+  source
+  warnings
+}
+
+class FieldConfidence <<Enum>> {
+  HIGH
+  MEDIUM
+  LOW
+  UNKNOWN
+}
+
+class InvoiceDraft <<VO>> {
+  merchantName, merchantNif
+  customerName, customerNif
+  invoiceNumber, atcud
+  invoiceDate, invoiceTime
+  currency
+  subtotal, vatTotal, total
+  paidAmount, paymentMethod
+  lineItems : DraftLineItem[*]
+  textExtractionMethod
+  localLlmStatus
+}
+
+class DraftLineItem <<VO>> {
+  description
+  quantity, unit
+  unitPrice, total
+}
+
+class ValidationIssue <<VO>> {
+  severity : CRITICAL | ERROR | WARNING
+  code
+  field
+  message
+}
+
+class ValidationSummary <<Result>> {
+  decision : AutomationDecision
+  issues : ValidationIssue[*]
+  passedChecks
+  reasons
+}
+
+class AutomationDecision <<Enum>> {
+  {field} AUTO_IMPORT (advisory)
+  IMPORT_DRAFT
+  MANUAL_REVIEW
+}
+
+class TextExtraction <<Service>>
+class OcrStrategySelector <<Service>>
+class FiscalQrDecoder <<Service>>
+class InvoiceParser <<Service>>
+class MerchantRecognition <<Service>>
+class LlmFieldProposer <<Service>> {
+  optional, never authoritative
+}
+class DraftValidator <<Service>> {
+  INV-CAP-5 .. INV-CAP-9
+}
+class ImportDraftTranslator <<Service>> {
+  → Expense draft | Purchase lines
+}
+
+SourceDocument --> TextExtraction
+TextExtraction --> ExtractedText
+TextExtraction ..> OcrStrategySelector : no embedded text
+OcrStrategySelector --> "1..*" OcrAttempt
+OcrAttempt --> OcrPreprocessingStrategy
+SourceDocument --> FiscalQrDecoder
+FiscalQrDecoder --> FiscalQrData
+ExtractedText --> InvoiceParser
+FiscalQrData --> InvoiceParser
+LlmFieldProposer ..> InvoiceParser : candidate values
+InvoiceParser --> InvoiceDraft
+InvoiceDraft *-- "0..*" DraftLineItem
+InvoiceDraft *-- "*" FieldValue
+FieldValue --> FieldConfidence
+InvoiceDraft --> MerchantRecognition
+MerchantRecognition --> MerchantIdentity
+InvoiceDraft --> DraftValidator
+MerchantIdentity --> DraftValidator
+FiscalQrData --> DraftValidator
+DraftValidator --> ValidationSummary
+ValidationSummary *-- "*" ValidationIssue
+ValidationSummary --> AutomationDecision
+InvoiceDraft --> ImportDraftTranslator
+
+note bottom of ValidationSummary
+  Returned to the UI. A human confirms before
+  any Expense or PurchaseInvoice is created
+  (INV-CAP-12).
+end note
+
+@enduml
