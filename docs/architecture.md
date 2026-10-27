@@ -251,6 +251,8 @@ This is not database-level row security, but it is consistently modeled in the s
 
 ## 10. Domain Model
 
+> The DDD domain model (bounded contexts, aggregates, invariants, assumptions) is in [`domain/`](domain/README.md) and the C4 views are in [`c4/`](c4/README.md). Where this section and the code disagree with that model, see [`domain/deviations.md`](domain/deviations.md).
+
 The central domain is a personal finance ledger with invoice support.
 
 ```mermaid

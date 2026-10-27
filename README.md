@@ -45,6 +45,8 @@ Screenshots are not committed yet. Suggested files:
 
 For a deeper technical overview, see [`docs/architecture.md`](docs/architecture.md). It covers the request lifecycle, security model, domain model, invoice extraction pipeline, persistence strategy, PWA/offline behavior, testing approach, and design tradeoffs.
 
+The Domain-Driven Design model lives in [`docs/domain/`](docs/domain/README.md) (ubiquitous language, bounded contexts, aggregates, invariants, assumptions and known deviations). The C4 architecture views (PlantUML) are in [`docs/c4/`](docs/c4/README.md).
+
 ## Project Structure
 
 ```text
