@@ -9,6 +9,7 @@
     const searchForm = document.getElementById("productSearchForm");
     const searchInput = document.getElementById("productSearchQuery");
     const filterUnitSelect = document.getElementById("productFilterUnitSelect");
+    const filterVendorSelect = document.getElementById("productFilterVendorSelect");
     const statusText = document.getElementById("productsStatus");
     const summary = document.getElementById("productsSummary");
     const unitSelect = document.getElementById("productUnitSelect");
@@ -43,6 +44,7 @@
     searchForm.addEventListener("submit", event => event.preventDefault());
     searchInput.addEventListener("input", renderProducts);
     filterUnitSelect.addEventListener("change", renderProducts);
+    filterVendorSelect.addEventListener("change", renderProducts);
     searchForm.addEventListener("reset", () => {
         filterCategoryPicker.setValue("");
         window.setTimeout(renderProducts, 0);
@@ -104,9 +106,13 @@
         const query = pickerFactory.normalize(searchInput.value);
         const categoryId = filterCategoryPicker.getValue();
         const unitId = filterUnitSelect.value;
+        const vendorFilter = filterVendorSelect.value;
         const categoriesById = new Map(categories.map(category => [String(category.id), category]));
         return products.filter(product => {
             if (unitId && String(product.unitId) !== unitId) {
+                return false;
+            }
+            if (vendorFilter && !purchasesOf(product).some(purchase => vendorKey(purchase) === vendorFilter)) {
                 return false;
             }
             if (categoryId) {
@@ -118,7 +124,8 @@
                 }
             }
             if (query) {
-                const haystack = pickerFactory.normalize([product.name, product.notes, product.categoryPath, product.unitName].join(" "));
+                const haystack = pickerFactory.normalize([product.name, product.notes, product.categoryPath, product.unitName,
+                    ...purchasesOf(product).map(purchase => purchase.vendorName)].join(" "));
                 return query.split(/\s+/).every(term => haystack.includes(term));
             }
             return true;
@@ -127,7 +134,7 @@
 
     function renderProducts() {
         if (!products.length) {
-            tableBody.innerHTML = `<tr><td colspan="6">${escapeHtml(t("productsNoProducts", "No products stored yet."))}</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="7">${escapeHtml(t("productsNoProducts", "No products stored yet."))}</td></tr>`;
             summary.textContent = t("productsNoProducts", "No products stored yet.");
             return;
         }
@@ -138,7 +145,7 @@
                         .replace("{shown}", visible.length)
                         .replace("{count}", products.length);
         if (!visible.length) {
-            tableBody.innerHTML = `<tr><td colspan="6">${escapeHtml(t("productsNoMatches", "No products match the search."))}</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="7">${escapeHtml(t("productsNoMatches", "No products match the search."))}</td></tr>`;
             return;
         }
         tableBody.innerHTML = visible.map(product => `
@@ -151,6 +158,7 @@
                 <td>
                     <input class="inline-input" data-product-edit="defaultUnitPrice" type="number" min="0.0001" step="0.0001" value="${escapeHtml(product.defaultUnitPrice == null ? "" : product.defaultUnitPrice)}" aria-label="${escapeHtml(t("productDefaultUnitPrice", "Default unit price"))}">
                 </td>
+                <td class="product-bought-at-cell">${boughtAtHtml(product)}</td>
                 <td>
                     <input class="inline-input" data-product-edit="notes" type="text" maxlength="255" value="${escapeHtml(product.notes || "")}" aria-label="${escapeHtml(t("productNotes", "Notes"))}">
                 </td>
@@ -253,6 +261,51 @@
     function populateReferenceSelects() {
         populateSelect(unitSelect, units, t("invoiceProductsSelectUnit", "Select unit"), unit => unit.name || "");
         populateSelect(filterUnitSelect, units, t("productsAllUnits", "All units"), unit => unit.name || "");
+        const vendors = new Map();
+        products.forEach(product => purchasesOf(product).forEach(purchase => {
+            vendors.set(vendorKey(purchase), {id: vendorKey(purchase), name: vendorName(purchase)});
+        }));
+        populateSelect(filterVendorSelect, [...vendors.values()], t("productsAllVendors", "All vendors"), vendor => vendor.name);
+    }
+
+    function purchasesOf(product) {
+        return Array.isArray(product.purchases) ? product.purchases : [];
+    }
+
+    function vendorKey(purchase) {
+        return purchase.vendorId == null ? "none" : String(purchase.vendorId);
+    }
+
+    function vendorName(purchase) {
+        return purchase.vendorName || t("productsUnknownVendor", "No vendor");
+    }
+
+    function boughtAtHtml(product) {
+        const purchases = purchasesOf(product);
+        if (!purchases.length) {
+            return `<span class="muted-text">${escapeHtml(t("productsNeverBought", "Not bought yet"))}</span>`;
+        }
+        return `<ul class="bought-at-list">${purchases.map(purchase => {
+            const price = purchase.lastPricePaidPerUnit != null ? purchase.lastPricePaidPerUnit : purchase.lastUnitPrice;
+            const unit = purchase.unit ? `/${purchase.unit}` : "";
+            const discounted = purchase.lastUnitPrice != null && price != null && Number(price) < Number(purchase.lastUnitPrice);
+            const details = [
+                price != null ? `${formatMoney(price)}${unit}` : null,
+                purchase.lastPurchaseDate || null,
+                purchase.purchaseCount > 1 ? t("productsPurchaseCount", "{count} purchases").replace("{count}", purchase.purchaseCount) : null
+            ].filter(Boolean).join(" · ");
+            const title = discounted ? ` title="${escapeHtml(t("productsPriceAfterDiscount", "Price paid after discount; shelf price {price}").replace("{price}", formatMoney(purchase.lastUnitPrice)))}"` : "";
+            return `<li${title}><strong>${escapeHtml(vendorName(purchase))}</strong><span>${escapeHtml(details)}</span></li>`;
+        }).join("")}</ul>`;
+    }
+
+    function formatMoney(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) {
+            return "";
+        }
+        const decimals = Math.round(number * 100) === number * 100 ? 2 : 3;
+        return new Intl.NumberFormat(i18n.locale || "pt", {style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: decimals}).format(number);
     }
 
     function populateSelect(select, values, placeholder, labelFactory) {

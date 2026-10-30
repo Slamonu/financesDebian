@@ -80,6 +80,12 @@
                         <div id="productFilterCategoryPicker"></div>
                     </div>
                     <div>
+                        <label for="productFilterVendorSelect" th:text="#{products.boughtAt}">Bought at</label>
+                        <select id="productFilterVendorSelect" name="vendorId">
+                            <option value="" th:text="#{products.allVendors}">All vendors</option>
+                        </select>
+                    </div>
+                    <div>
                         <label for="productFilterUnitSelect" th:text="#{products.unit}">Unit</label>
                         <select id="productFilterUnitSelect" name="unitId">
                             <option value="" th:text="#{products.allUnits}">All units</option>
@@ -107,6 +113,7 @@
                         <th th:text="#{dashboard.category}">Category</th>
                         <th th:text="#{products.unit}">Unit</th>
                         <th th:text="#{products.defaultUnitPrice}">Default unit price</th>
+                        <th th:text="#{products.boughtAt}">Bought at</th>
                         <th th:text="#{products.notes}">Notes</th>
                         <th class="actions-column" th:text="#{categories.actions}">Actions</th>
                     </tr>

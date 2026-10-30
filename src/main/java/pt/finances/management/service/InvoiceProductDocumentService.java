@@ -10,10 +10,12 @@ import pt.finances.management.dto.InvoiceProductLineResponseDTO;
 import pt.finances.management.dto.UnitResponseDTO;
 import pt.finances.management.entity.InvoiceProduct;
 import pt.finances.management.entity.InvoiceProductDocument;
+import pt.finances.management.entity.Product;
 import pt.finances.management.entity.User;
 import pt.finances.management.entity.Vendor;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
+import pt.finances.management.repository.ProductRepository;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -45,15 +47,18 @@ public class InvoiceProductDocumentService {
 
     private final UnitService unitService;
     private final VendorService vendorService;
+    private final ProductRepository productRepository;
 
     public InvoiceProductDocumentService(CurrentUserService currentUserService,
                                          InvoiceProductDocumentRepository documentRepository,
                                          UnitService unitService,
-                                         VendorService vendorService) {
+                                         VendorService vendorService,
+                                         ProductRepository productRepository) {
         this.currentUserService = currentUserService;
         this.documentRepository = documentRepository;
         this.unitService = unitService;
         this.vendorService = vendorService;
+        this.productRepository = productRepository;
     }
 
     @Transactional(readOnly = true)
@@ -93,6 +98,7 @@ public class InvoiceProductDocumentService {
                 InvoiceProductLineRequestDTO request = normalizedProducts.get(index);
                 InvoiceProduct product = new InvoiceProduct();
                 product.setDocument(document);
+                product.setProduct(resolveCatalogProduct(user, request));
                 product.setLineNumber(index + 1);
                 product.setName(request.getName());
                 product.setQuantity(request.getQuantity());
@@ -130,6 +136,18 @@ public class InvoiceProductDocumentService {
         InvoiceProductDocument document = documentRepository.findByIdAndUserId(documentId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice product document not found"));
         documentRepository.delete(document);
+    }
+
+    /**
+     * Links a purchase line to a catalog product: the explicit productId when given (must be the user's),
+     * otherwise the product whose name matches the line name, ignoring case. Unmatched lines stay unlinked.
+     */
+    private Product resolveCatalogProduct(User user, InvoiceProductLineRequestDTO line) {
+        if (line.getProductId() != null) {
+            return productRepository.findByIdAndUserId(line.getProductId(), user.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+        }
+        return productRepository.findByUserIdAndNameIgnoreCase(user.getId(), line.getName()).orElse(null);
     }
 
     private LocalDate parsePurchaseDate(String value) {
@@ -319,6 +337,7 @@ public class InvoiceProductDocumentService {
     private InvoiceProductLineResponseDTO toResponse(InvoiceProduct product) {
         return new InvoiceProductLineResponseDTO(
                 product.getId(),
+                product.getProduct() == null ? null : product.getProduct().getId(),
                 product.getName(),
                 product.getQuantity(),
                 product.getUnit(),

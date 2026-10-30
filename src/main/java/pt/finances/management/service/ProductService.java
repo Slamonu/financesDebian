@@ -2,6 +2,7 @@ package pt.finances.management.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.finances.management.dto.ProductPurchaseSummaryDTO;
 import pt.finances.management.dto.ProductRequestDTO;
 import pt.finances.management.dto.ProductResponseDTO;
 import pt.finances.management.entity.FinanceCategory;
@@ -13,10 +14,17 @@ import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.FinanceCategoryRepository;
 import pt.finances.management.repository.FinanceUnitRepository;
+import pt.finances.management.repository.InvoiceProductRepository;
 import pt.finances.management.repository.ProductRepository;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ProductService {
@@ -25,22 +33,26 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final FinanceCategoryRepository categoryRepository;
     private final FinanceUnitRepository unitRepository;
+    private final InvoiceProductRepository invoiceProductRepository;
 
     public ProductService(CurrentUserService currentUserService,
                           ProductRepository productRepository,
                           FinanceCategoryRepository categoryRepository,
-                          FinanceUnitRepository unitRepository) {
+                          FinanceUnitRepository unitRepository,
+                          InvoiceProductRepository invoiceProductRepository) {
         this.currentUserService = currentUserService;
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.unitRepository = unitRepository;
+        this.invoiceProductRepository = invoiceProductRepository;
     }
 
     @Transactional(readOnly = true)
     public List<ProductResponseDTO> getCurrentUserProducts() {
         User user = currentUserService.getCurrentUser();
+        Map<Long, List<ProductPurchaseSummaryDTO>> purchasesByProduct = purchaseSummariesByProduct(user.getId());
         return productRepository.findAllByUserIdOrderByNameAsc(user.getId()).stream()
-                .map(this::toResponse)
+                .map(product -> toResponse(product, purchasesByProduct.getOrDefault(product.getId(), List.of())))
                 .toList();
     }
 
@@ -61,7 +73,7 @@ public class ProductService {
                 .notes(normalizeOptionalText(request.getNotes(), 255, "Product notes must be 255 characters or fewer"))
                 .user(user)
                 .build());
-        return toResponse(product);
+        return toResponse(product, List.of());
     }
 
     @Transactional
@@ -81,7 +93,7 @@ public class ProductService {
         product.setUnit(resolveUnit(user, request.getUnitId()));
         product.setDefaultUnitPrice(normalizePositivePrice(request.getDefaultUnitPrice()));
         product.setNotes(normalizeOptionalText(request.getNotes(), 255, "Product notes must be 255 characters or fewer"));
-        return toResponse(product);
+        return toResponse(product, purchaseSummariesByProduct(user.getId()).getOrDefault(product.getId(), List.of()));
     }
 
     @Transactional
@@ -112,7 +124,47 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Unit not found"));
     }
 
-    private ProductResponseDTO toResponse(Product product) {
+    /**
+     * Groups the user's linked purchase lines per product and vendor. Rows arrive newest purchase first,
+     * so the first row seen for a (product, vendor) pair holds the latest price.
+     */
+    private Map<Long, List<ProductPurchaseSummaryDTO>> purchaseSummariesByProduct(Long userId) {
+        Map<Long, Map<Long, Object[]>> latestByProductAndVendor = new LinkedHashMap<>();
+        Map<String, Long> counts = new HashMap<>();
+        for (Object[] row : invoiceProductRepository.findLinkedPurchaseRows(userId)) {
+            Long productId = (Long) row[0];
+            Long vendorId = (Long) row[1];
+            Long vendorKey = vendorId == null ? -1L : vendorId;
+            counts.merge(productId + ":" + vendorKey, 1L, Long::sum);
+            latestByProductAndVendor
+                    .computeIfAbsent(productId, key -> new LinkedHashMap<>())
+                    .putIfAbsent(vendorKey, row);
+        }
+        Map<Long, List<ProductPurchaseSummaryDTO>> result = new HashMap<>();
+        latestByProductAndVendor.forEach((productId, byVendor) -> {
+            List<ProductPurchaseSummaryDTO> summaries = new ArrayList<>();
+            byVendor.forEach((vendorKey, row) -> summaries.add(new ProductPurchaseSummaryDTO(
+                    (Long) row[1],
+                    (String) row[2],
+                    counts.get(productId + ":" + vendorKey),
+                    (LocalDate) row[3],
+                    (BigDecimal) row[7],
+                    pricePaidPerUnit((BigDecimal) row[8], (BigDecimal) row[5]),
+                    (String) row[6]
+            )));
+            result.put(productId, summaries);
+        });
+        return result;
+    }
+
+    private BigDecimal pricePaidPerUnit(BigDecimal totalPrice, BigDecimal quantity) {
+        if (totalPrice == null || quantity == null || quantity.signum() <= 0) {
+            return null;
+        }
+        return totalPrice.divide(quantity, 4, RoundingMode.HALF_UP);
+    }
+
+    private ProductResponseDTO toResponse(Product product, List<ProductPurchaseSummaryDTO> purchases) {
         FinanceCategory category = product.getCategory();
         FinanceUnit unit = product.getUnit();
         return new ProductResponseDTO(
@@ -124,7 +176,8 @@ public class ProductService {
                 unit.getId(),
                 unit.getName(),
                 product.getDefaultUnitPrice(),
-                product.getNotes()
+                product.getNotes(),
+                purchases
         );
     }
 

@@ -1,6 +1,7 @@
 package pt.finances.management.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public record ProductResponseDTO(
         Long id,
@@ -11,6 +12,7 @@ public record ProductResponseDTO(
         Long unitId,
         String unitName,
         BigDecimal defaultUnitPrice,
-        String notes
+        String notes,
+        List<ProductPurchaseSummaryDTO> purchases
 ) {
 }

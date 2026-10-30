@@ -12,6 +12,8 @@ import java.math.BigDecimal;
 @Setter
 public class InvoiceProductLineRequestDTO {
 
+    private Long productId;
+
     @NotBlank
     @Size(max = 255)
     private String name;

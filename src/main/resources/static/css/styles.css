@@ -2646,3 +2646,32 @@ tfoot td {
 .quick-vendor-form[hidden] {
     display: none;
 }
+
+/* Products: where each product was bought */
+.product-bought-at-cell {
+    min-width: 220px;
+}
+
+.bought-at-list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bought-at-list li {
+    display: grid;
+    gap: 1px;
+    font-size: 13px;
+}
+
+.bought-at-list span,
+.muted-text {
+    color: #64748b;
+    font-size: 12px;
+}
+
+#productsTableBody select[data-product-edit="unitId"] {
+    min-width: 84px;
+}

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 public record InvoiceProductLineResponseDTO(
         Long id,
+        Long productId,
         String name,
         BigDecimal quantity,
         String unit,

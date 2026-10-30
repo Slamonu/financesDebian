@@ -97,6 +97,26 @@ class ProductPageContractTest {
         assertThat(read(Path.of("src/main/resources/static/sw.js"))).contains("\"/js/category-picker.js\"");
     }
 
+    @Test
+    void productListShowsWhereEachProductWasBought() throws IOException {
+        String template = read(TEMPLATE);
+        String javascript = read(JAVASCRIPT);
+        String i18nFragment = read(I18N_FRAGMENT);
+
+        assertThat(template).contains("#{products.boughtAt}", "id=\"productFilterVendorSelect\"");
+        assertThat(javascript).contains(
+                "function boughtAtHtml",
+                "product.purchases",
+                "lastPricePaidPerUnit",
+                "vendorFilter && !purchasesOf(product).some"
+        );
+        assertThat(i18nFragment).contains("productsAllVendors", "productsNeverBought", "productsPurchaseCount");
+        assertThat(read(Path.of("src/main/resources/static/js/invoice-products.js"))).contains(
+                "list=\"catalogProductOptions\"",
+                "function loadCatalogProducts"
+        );
+    }
+
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
     }

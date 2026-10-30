@@ -34,6 +34,13 @@ public class InvoiceProduct {
     @JoinColumn(name = "DOCUMENT_ID", nullable = false)
     private InvoiceProductDocument document;
 
+    /**
+     * The catalog product this line refers to, if any. Used to track prices per product and vendor.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "PRODUCT_ID")
+    private Product product;
+
     @Column(name = "LINE_NUMBER", nullable = false)
     private int lineNumber;
 

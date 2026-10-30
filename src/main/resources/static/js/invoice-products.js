@@ -64,6 +64,7 @@
         try {
             await loadUnits();
             await loadVendors();
+            await loadCatalogProducts();
             addProductRow();
             setProductEditingEnabled(true);
         } catch (error) {
@@ -115,7 +116,7 @@
             <div class="invoice-product-grid">
                 <div>
                     <label>${escapeHtml(t("invoiceProductsProductName", "Product name"))}</label>
-                    <input data-product-field="name" type="text" maxlength="255" required value="${escapeHtml(product && product.name || "")}">
+                    <input data-product-field="name" type="text" maxlength="255" required list="catalogProductOptions" autocomplete="off" value="${escapeHtml(product && product.name || "")}">
                 </div>
                 <div>
                     <label>${escapeHtml(t("invoiceProductsQuantity", "Quantity"))}</label>
@@ -409,6 +410,31 @@
         }
     }
 
+    async function loadCatalogProducts() {
+        const token = tokenOrRedirect();
+        if (!token) {
+            return;
+        }
+        try {
+            const response = await fetch("/api/products", {headers: {"Authorization": `Bearer ${token}`}});
+            const body = await readResponseBody(response);
+            if (!response.ok) {
+                return;
+            }
+            let list = document.getElementById("catalogProductOptions");
+            if (!list) {
+                list = document.createElement("datalist");
+                list.id = "catalogProductOptions";
+                rowsForm.appendChild(list);
+            }
+            list.innerHTML = (Array.isArray(body) ? body : [])
+                    .map(product => `<option value="${escapeHtml(product.name)}"></option>`)
+                    .join("");
+        } catch (error) {
+            // Suggestions are optional; saving still links lines by name on the server.
+        }
+    }
+
     function vendorLabel(vendor) {
         return vendor.location ? `${vendor.name} (${vendor.location})` : vendor.name;
     }
@@ -657,7 +683,7 @@
         products.forEach(product => {
             const row = document.createElement("tr");
             row.innerHTML = `
-                <td>${escapeHtml(product.name || "-")}</td>
+                <td>${escapeHtml(product.name || "-")}${product.productId ? "" : ` <small class="muted-text">(${escapeHtml(t("invoiceProductsNotInCatalog", "not in catalog"))})</small>`}</td>
                 <td>${escapeHtml(product.quantity == null ? "-" : product.quantity)}</td>
                 <td>${escapeHtml(product.unit || "-")}</td>
                 <td>${escapeHtml(product.unitPrice == null ? "-" : product.unitPrice)}</td>
