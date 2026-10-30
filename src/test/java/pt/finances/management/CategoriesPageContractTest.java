@@ -34,8 +34,8 @@ class CategoriesPageContractTest {
         assertThat(javascript).contains(
                 ": `<span data-category-name-text>",
                 ": `<span data-unit-name-text>",
-                ": `<button class=\"secondary-action\" type=\"button\" data-category-edit>",
-                ": `<button class=\"secondary-action\" type=\"button\" data-unit-edit>"
+                ": `<button class=\"secondary-action compact-action\" type=\"button\" data-category-edit>",
+                ": `<button class=\"secondary-action compact-action\" type=\"button\" data-unit-edit>"
         );
     }
 
@@ -47,6 +47,23 @@ class CategoriesPageContractTest {
                 "editingKeys.delete(categoryKey(row.dataset.categoryId));",
                 "editingKeys.delete(unitKey(row.dataset.unitId));",
                 "function stopEditing(key)"
+        );
+    }
+
+    @Test
+    void longCategoryNamesWrapSoActionsStayVisible() throws IOException {
+        String template = read("src/main/resources/templates/categories.html");
+        String css = read("src/main/resources/static/css/styles.css");
+        String javascript = read("src/main/resources/static/js/categories.js");
+
+        assertThat(template.split("<table class=\"reference-table\">", -1)).hasSize(4);
+        assertThat(template.split("<th class=\"actions-column\" th:text=\"#\\{categories.actions}\">", -1)).hasSize(4);
+        assertThat(javascript.split("<td class=\"actions-column\">", -1)).hasSize(3);
+        assertThat(css).contains(
+                ".reference-table {\n    table-layout: fixed;\n}",
+                ".reference-table th.actions-column {\n    width: 34%;\n}",
+                ".reference-table th,\n.reference-table td {\n    white-space: normal;\n    overflow-wrap: break-word;\n}",
+                ".reference-table .inline-input {\n    width: 100%;"
         );
     }
 }

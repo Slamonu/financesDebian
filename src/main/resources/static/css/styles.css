@@ -2722,3 +2722,34 @@ th[aria-sort="descending"] .sort-header::after {
 .sort-header:focus-visible {
     color: #1d4ed8;
 }
+
+/* Categories and units tables: fixed columns keep the table inside its panel, names wrap
+   between words (long words only break when they cannot fit) and the action buttons stack
+   when the panel is narrow, so the actions column always stays visible. */
+.reference-table {
+    table-layout: fixed;
+}
+
+.reference-table th.actions-column {
+    width: 34%;
+}
+
+/* Units table has a single text column, so its actions column can be wider. */
+.reference-table th.actions-column:nth-child(2) {
+    width: 40%;
+}
+
+.reference-table th,
+.reference-table td {
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+.reference-table .inline-input {
+    width: 100%;
+    min-width: 0;
+}
+
+.reference-table tr.is-editing td {
+    background: #f8fbff;
+}

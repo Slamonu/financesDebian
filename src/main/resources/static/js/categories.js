@@ -175,13 +175,13 @@
                         ? `<input class="inline-input" type="text" maxlength="100" value="${escapeHtml(category.name)}" aria-label="${escapeHtml(t("categoryName", "Category name"))}" data-category-name>`
                         : `<span data-category-name-text>${escapeHtml(category.name)}</span>`}
                 </td>
-                <td>
+                <td class="actions-column">
                     <div class="table-action-row">
                         ${editing
-                            ? `<button class="secondary-action" type="button" data-category-save>${escapeHtml(t("categorySave", "Save"))}</button>
-                        <button class="secondary-action" type="button" data-category-cancel>${escapeHtml(t("recordCancel", "Cancel"))}</button>`
-                            : `<button class="secondary-action" type="button" data-category-edit>${escapeHtml(t("recordEdit", "Edit"))}</button>`}
-                        <button class="danger-action" type="button" data-category-delete>${escapeHtml(t("categoryDelete", "Delete"))}</button>
+                            ? `<button class="secondary-action compact-action" type="button" data-category-save>${escapeHtml(t("categorySave", "Save"))}</button>
+                        <button class="secondary-action compact-action" type="button" data-category-cancel>${escapeHtml(t("recordCancel", "Cancel"))}</button>`
+                            : `<button class="secondary-action compact-action" type="button" data-category-edit>${escapeHtml(t("recordEdit", "Edit"))}</button>`}
+                        <button class="danger-action compact-action" type="button" data-category-delete>${escapeHtml(t("categoryDelete", "Delete"))}</button>
                     </div>
                 </td>
             </tr>
@@ -257,13 +257,13 @@
                         ? `<input class="inline-input" type="text" maxlength="50" value="${escapeHtml(unit.name)}" aria-label="${escapeHtml(t("unitName", "Unit"))}" data-unit-name>`
                         : `<span data-unit-name-text>${escapeHtml(unit.name)}</span>`}
                 </td>
-                <td>
+                <td class="actions-column">
                     <div class="table-action-row">
                         ${editing
-                            ? `<button class="secondary-action" type="button" data-unit-save>${escapeHtml(t("unitSave", "Save"))}</button>
-                        <button class="secondary-action" type="button" data-unit-cancel>${escapeHtml(t("recordCancel", "Cancel"))}</button>`
-                            : `<button class="secondary-action" type="button" data-unit-edit>${escapeHtml(t("recordEdit", "Edit"))}</button>`}
-                        <button class="danger-action" type="button" data-unit-delete>${escapeHtml(t("unitDelete", "Delete"))}</button>
+                            ? `<button class="secondary-action compact-action" type="button" data-unit-save>${escapeHtml(t("unitSave", "Save"))}</button>
+                        <button class="secondary-action compact-action" type="button" data-unit-cancel>${escapeHtml(t("recordCancel", "Cancel"))}</button>`
+                            : `<button class="secondary-action compact-action" type="button" data-unit-edit>${escapeHtml(t("recordEdit", "Edit"))}</button>`}
+                        <button class="danger-action compact-action" type="button" data-unit-delete>${escapeHtml(t("unitDelete", "Delete"))}</button>
                     </div>
                 </td>
             </tr>
