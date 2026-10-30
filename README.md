@@ -126,6 +126,31 @@ target/site/jacoco/jacoco.xml   (machine-readable, for CI or IDE plugins)
 
 There is no minimum coverage rule yet; use the report to find untested branches.
 
+### Browser tests
+
+Playwright tests in `src/test/e2e` open the real pages (Products, Categories, Vendors and Invoice products) in
+Chromium. Every `/api` call is answered by an in-memory mock, so they never read or change your database. They
+also fail on any uncaught JavaScript error in the page.
+
+They need Node.js 18+. First time only:
+
+```powershell
+cd src\test\e2e
+npm install
+npx playwright install chromium
+```
+
+Then run them:
+
+```powershell
+cd src\test\e2e
+npm test               # headless; uses the app already running on http://localhost:8080, or starts it with mvnw
+npm run test:headed    # watch the browser
+npm run report         # open the HTML report of the last run
+```
+
+Set `E2E_BASE_URL` to test another running instance (for example `http://192.168.1.78`).
+
 ## Production Profile
 
 The production profile is configured in `src/main/resources/application-prod.properties`.

@@ -34,3 +34,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Browser tests (src/test/e2e) ###
+src/test/e2e/node_modules/
+src/test/e2e/test-results/
+src/test/e2e/playwright-report/
