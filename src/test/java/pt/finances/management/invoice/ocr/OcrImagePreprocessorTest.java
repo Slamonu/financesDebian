@@ -8,12 +8,14 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.from;
 
 class OcrImagePreprocessorTest {
 
@@ -23,7 +25,84 @@ class OcrImagePreprocessorTest {
     Path tempDir;
 
     @Test
-    void cropsContentWithPaddingAndKeepsCoordinateTransformToOriginalImage() throws Exception {
+    void cropsContentWithPadding() throws Exception {
+        PreprocessedImage originalVariant = preprocessReceiptWithCenteredContent().getFirst();
+
+        assertThat(originalVariant)
+                .returns(true, from(PreprocessedImage::cropped))
+                .matches(image -> image.cropLeft() <= 120, "crop left <= 120 (content left edge)")
+                .matches(image -> image.cropTop() <= 70, "crop top <= 70 (content top edge)")
+                .matches(image -> image.cropWidth() < 400, "crop width < 400 (image width)");
+    }
+
+    @Test
+    void keepsCoordinateTransformToOriginalImage() throws Exception {
+        PreprocessedImage originalVariant = preprocessReceiptWithCenteredContent().getFirst();
+
+        assertThat(new double[]{originalVariant.toOriginalX(0.0), originalVariant.toOriginalY(0.0)})
+                .containsExactly(
+                        new double[]{originalVariant.cropLeft() / 400.0, originalVariant.cropTop() / 300.0},
+                        within(0.0001)
+                );
+    }
+
+    @Test
+    void writesEveryRequestedPreprocessingVariant() throws Exception {
+        List<PreprocessedImage> images = preprocessReceiptWithCenteredContent();
+
+        assertThat(Files.exists(images.get(1).imageFile())).isTrue();
+    }
+
+    @Test
+    void readsBinaryPpmRenderedByPdfToPpm() throws Exception {
+        assertThat(preprocessBinaryPpm())
+                .singleElement()
+                .returns(2, from(PreprocessedImage::imageWidth))
+                .returns(1, from(PreprocessedImage::imageHeight));
+    }
+
+    @Test
+    void writesPreprocessedImageForBinaryPpm() throws Exception {
+        List<PreprocessedImage> images = preprocessBinaryPpm();
+
+        assertThat(Files.exists(images.getFirst().imageFile())).isTrue();
+    }
+
+    @Test
+    void preprocessesSemanticRegionFromOriginalPage() throws Exception {
+        assertThat(preprocessQuantityRegion())
+                .returns(true, from(PreprocessedImage::cropped))
+                .returns(1000, from(PreprocessedImage::originalWidth))
+                .returns(2000, from(PreprocessedImage::originalHeight))
+                .returns(390, from(PreprocessedImage::cropLeft))
+                .returns(470, from(PreprocessedImage::cropTop))
+                .returns(100, from(PreprocessedImage::cropWidth))
+                .returns(100, from(PreprocessedImage::cropHeight));
+    }
+
+    @Test
+    void preprocessesSemanticRegionWithScale() throws Exception {
+        assertThat(preprocessQuantityRegion())
+                .returns(200, from(PreprocessedImage::imageWidth))
+                .returns(200, from(PreprocessedImage::imageHeight));
+    }
+
+    @Test
+    void preprocessesSemanticRegionWithTransformToOriginalPage() throws Exception {
+        PreprocessedImage crop = preprocessQuantityRegion();
+
+        assertThat(new double[]{crop.toOriginalX(0.0), crop.toOriginalY(0.0), crop.toOriginalWidth(1.0)})
+                .containsExactly(new double[]{0.39, 0.235, 0.10}, within(0.0001));
+    }
+
+    @Test
+    void preprocessesSemanticRegionIntoImageFile() throws Exception {
+        PreprocessedImage crop = preprocessQuantityRegion();
+
+        assertThat(Files.exists(crop.imageFile())).isTrue();
+    }
+
+    private List<PreprocessedImage> preprocessReceiptWithCenteredContent() throws IOException {
         Path imageFile = tempDir.resolve("receipt.png");
         BufferedImage image = new BufferedImage(400, 300, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
@@ -37,46 +116,30 @@ class OcrImagePreprocessorTest {
         }
         ImageIO.write(image, "png", imageFile.toFile());
 
-        List<PreprocessedImage> images = preprocessor.preprocess(
+        return preprocessor.preprocess(
                 imageFile,
                 List.of(OcrPreprocessingStrategy.ORIGINAL, OcrPreprocessingStrategy.GRAYSCALE),
                 tempDir.resolve("out"),
                 20
         );
-
-        PreprocessedImage originalVariant = images.getFirst();
-        assertThat(originalVariant.cropped()).isTrue();
-        assertThat(originalVariant.cropLeft()).isLessThanOrEqualTo(120);
-        assertThat(originalVariant.cropTop()).isLessThanOrEqualTo(70);
-        assertThat(originalVariant.cropWidth()).isLessThan(400);
-        assertThat(originalVariant.toOriginalX(0.0)).isCloseTo(originalVariant.cropLeft() / 400.0, within(0.0001));
-        assertThat(originalVariant.toOriginalY(0.0)).isCloseTo(originalVariant.cropTop() / 300.0, within(0.0001));
-        assertThat(Files.exists(images.get(1).imageFile())).isTrue();
     }
 
-    @Test
-    void readsBinaryPpmRenderedByPdfToPpm() throws Exception {
+    private List<PreprocessedImage> preprocessBinaryPpm() throws IOException {
         Path imageFile = tempDir.resolve("page.ppm");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         output.write("P6\n2 1\n255\n".getBytes(StandardCharsets.US_ASCII));
         output.write(new byte[]{0, 0, 0, (byte) 255, (byte) 255, (byte) 255});
         Files.write(imageFile, output.toByteArray());
 
-        List<PreprocessedImage> images = preprocessor.preprocess(
+        return preprocessor.preprocess(
                 imageFile,
                 List.of(OcrPreprocessingStrategy.GRAYSCALE),
                 tempDir.resolve("ppm-out"),
                 0
         );
-
-        assertThat(images).hasSize(1);
-        assertThat(images.getFirst().imageWidth()).isEqualTo(2);
-        assertThat(images.getFirst().imageHeight()).isEqualTo(1);
-        assertThat(Files.exists(images.getFirst().imageFile())).isTrue();
     }
 
-    @Test
-    void preprocessesSemanticRegionFromOriginalPageWithScaleAndTransform() throws Exception {
+    private PreprocessedImage preprocessQuantityRegion() throws IOException {
         Path imageFile = tempDir.resolve("page.png");
         BufferedImage image = new BufferedImage(1000, 2000, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
@@ -110,20 +173,7 @@ class OcrImagePreprocessorTest {
                 tempDir.resolve("roi-out")
         );
 
-        PreprocessedImage crop = images.getFirst();
-        assertThat(crop.cropped()).isTrue();
-        assertThat(crop.originalWidth()).isEqualTo(1000);
-        assertThat(crop.originalHeight()).isEqualTo(2000);
-        assertThat(crop.cropLeft()).isEqualTo(390);
-        assertThat(crop.cropTop()).isEqualTo(470);
-        assertThat(crop.cropWidth()).isEqualTo(100);
-        assertThat(crop.cropHeight()).isEqualTo(100);
-        assertThat(crop.imageWidth()).isEqualTo(200);
-        assertThat(crop.imageHeight()).isEqualTo(200);
-        assertThat(crop.toOriginalX(0.0)).isCloseTo(0.39, within(0.0001));
-        assertThat(crop.toOriginalY(0.0)).isCloseTo(0.235, within(0.0001));
-        assertThat(crop.toOriginalWidth(1.0)).isCloseTo(0.10, within(0.0001));
-        assertThat(Files.exists(crop.imageFile())).isTrue();
+        return images.getFirst();
     }
 
     private org.assertj.core.data.Offset<Double> within(double value) {

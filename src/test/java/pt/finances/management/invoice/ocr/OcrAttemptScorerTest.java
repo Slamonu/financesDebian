@@ -14,8 +14,22 @@ class OcrAttemptScorerTest {
     private final OcrAttemptScorer scorer = new OcrAttemptScorer();
 
     @Test
-    void givesBetterScoreToUsefulReceiptTextWithoutRewritingTokens() {
-        OcrAttemptScorer.Score poor = scorer.score(
+    void givesBetterQualityScoreToUsefulReceiptText() {
+        assertThat(strongScore().qualityScore()).isGreaterThan(poorScore().qualityScore());
+    }
+
+    @Test
+    void givesBetterMeanConfidenceToUsefulReceiptText() {
+        assertThat(strongScore().meanConfidence()).isGreaterThan(poorScore().meanConfidence());
+    }
+
+    @Test
+    void recognisesPortugueseReceiptVocabularyAndMoneyPatternsInUsefulReceiptText() {
+        assertThat(strongScore().reasons()).contains("PORTUGUESE_RECEIPT_VOCABULARY", "MONEY_PATTERNS");
+    }
+
+    private OcrAttemptScorer.Score poorScore() {
+        return scorer.score(
                 "TifAL EUROS 39,0)\n@@@ ///\n",
                 List.of(
                         token("TifAL", 0.18),
@@ -25,7 +39,10 @@ class OcrAttemptScorerTest {
                 ),
                 List.of(line("TifAL EUROS 39,0)", 0.26))
         );
-        OcrAttemptScorer.Score strong = scorer.score(
+    }
+
+    private OcrAttemptScorer.Score strongScore() {
+        return scorer.score(
                 "TOTAL EUROS 39,01\nCARTAO BANCARIO 39,01\nATCUD: J6XXHUNC-8813\n",
                 List.of(
                         token("TOTAL", 0.94),
@@ -38,10 +55,6 @@ class OcrAttemptScorerTest {
                 ),
                 List.of(line("TOTAL EUROS 39,01", 0.94), line("CARTAO BANCARIO 39,01", 0.91))
         );
-
-        assertThat(strong.qualityScore()).isGreaterThan(poor.qualityScore());
-        assertThat(strong.meanConfidence()).isGreaterThan(poor.meanConfidence());
-        assertThat(strong.reasons()).contains("PORTUGUESE_RECEIPT_VOCABULARY", "MONEY_PATTERNS");
     }
 
     private TextToken token(String text, double confidence) {

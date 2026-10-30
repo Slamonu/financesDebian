@@ -8,12 +8,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.from;
 
 class ReviewedInvoiceLineItemModelTest {
 
+    private static final List<LineItem> NO_EXTRACTED_LINE_ITEMS = List.of();
+
+    @Test
+    void manualReviewScenarioStartsWithoutExtractedLineItems() {
+        assertThat(NO_EXTRACTED_LINE_ITEMS).isEmpty();
+    }
+
     @Test
     void reviewedInvoiceOwnsLineItemsIndependentlyOfExtractionLineItems() {
-        List<LineItem> extractedLineItems = List.of();
         ReviewedLineItem manualItem = new ReviewedLineItem(
                 "review-item-1",
                 "Leite Mimosa",
@@ -40,13 +47,10 @@ class ReviewedInvoiceLineItemModelTest {
                 List.of(manualItem)
         );
 
-        assertThat(extractedLineItems).isEmpty();
         assertThat(reviewedInvoice.reviewedLineItems())
                 .singleElement()
-                .satisfies(item -> {
-                    assertThat(item.source()).isEqualTo(LineItemSource.MANUALLY_ENTERED);
-                    assertThat(item.extractedLineItemId()).isNull();
-                });
+                .returns(LineItemSource.MANUALLY_ENTERED, from(ReviewedLineItem::source))
+                .returns(null, from(ReviewedLineItem::extractedLineItemId));
     }
 
     @Test
@@ -80,8 +84,9 @@ class ReviewedInvoiceLineItemModelTest {
 
         mutableItems.clear();
 
-        assertThat(reviewedInvoice.reviewedLineItems()).hasSize(1);
-        assertThat(reviewedInvoice.reviewedLineItems().getFirst().source()).isEqualTo(LineItemSource.USER_CORRECTED);
-        assertThat(reviewedInvoice.reviewedLineItems().getFirst().extractedLineItemId()).isEqualTo("item-0001");
+        assertThat(reviewedInvoice.reviewedLineItems())
+                .singleElement()
+                .returns(LineItemSource.USER_CORRECTED, from(ReviewedLineItem::source))
+                .returns("item-0001", from(ReviewedLineItem::extractedLineItemId));
     }
 }

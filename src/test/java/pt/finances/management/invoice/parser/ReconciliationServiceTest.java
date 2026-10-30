@@ -15,10 +15,169 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ReconciliationServiceTest {
 
+    private static final String LINE_TOTALS_RULE = "LINE_TOTALS_RECONCILE_TO_GROSS";
+    private static final String PAYMENT_RULE = "PAYMENT_RECONCILES_TO_GROSS";
+
     private final ReconciliationService reconciliationService = new ReconciliationService();
 
     @Test
     void validatesLineTotalsAndGrossTotalsUsingBigDecimal() {
+        ValidationResult result = validateFuelLineMatchingGrossTotal();
+
+        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.VALID);
+    }
+
+    @Test
+    void bigDecimalLineAndGrossTotalsPassQuantityUnitPriceAndGrossRules() {
+        ValidationResult result = validateFuelLineMatchingGrossTotal();
+
+        assertThat(result.passedRules()).contains("LINE_QUANTITY_UNIT_PRICE_TOTAL", LINE_TOTALS_RULE);
+    }
+
+    @Test
+    void bigDecimalLineAndGrossTotalsFailNoRules() {
+        ValidationResult result = validateFuelLineMatchingGrossTotal();
+
+        assertThat(result.failedRules()).isEmpty();
+    }
+
+    @Test
+    void missingLineItemAmountsLeaveArithmeticStatusWithNotEnoughData() {
+        ValidationResult result = validateLineItemWithoutAmounts();
+
+        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.NOT_ENOUGH_DATA);
+    }
+
+    @Test
+    void missingLineItemAmountsLeaveLineTotalsCheckWithNotEnoughData() {
+        ValidationResult result = validateLineItemWithoutAmounts();
+
+        assertThat(statusFor(result, LINE_TOTALS_RULE)).isEqualTo(ReconciliationCheckStatus.NOT_ENOUGH_DATA);
+    }
+
+    @Test
+    void missingLineItemAmountsDoNotFailLineTotalsRule() {
+        ValidationResult result = validateLineItemWithoutAmounts();
+
+        assertThat(result.failedRules()).doesNotContain(LINE_TOTALS_RULE);
+    }
+
+    @Test
+    void missingLineItemAmountsAreNotTreatedAsZero() {
+        ValidationResult result = validateLineItemWithoutAmounts();
+
+        assertThat(result.differences()).noneMatch(difference ->
+                LINE_TOTALS_RULE.equals(difference.rule())
+                        && BigDecimal.ZERO.compareTo(difference.expected()) == 0
+        );
+    }
+
+    @Test
+    void knownZeroLineItemAmountCanReconcileToKnownZeroGrossTotal() {
+        ValidationResult result = validateKnownZeroAmounts();
+
+        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.VALID);
+    }
+
+    @Test
+    void knownZeroLineItemAmountPassesLineTotalsCheck() {
+        ValidationResult result = validateKnownZeroAmounts();
+
+        assertThat(statusFor(result, LINE_TOTALS_RULE)).isEqualTo(ReconciliationCheckStatus.PASSED);
+    }
+
+    @Test
+    void knownZeroLineItemAmountListsLineTotalsRuleAsPassed() {
+        ValidationResult result = validateKnownZeroAmounts();
+
+        assertThat(result.passedRules()).contains(LINE_TOTALS_RULE);
+    }
+
+    @Test
+    void knownZeroLineItemAmountFailsNoRules() {
+        ValidationResult result = validateKnownZeroAmounts();
+
+        assertThat(result.failedRules()).isEmpty();
+    }
+
+    @Test
+    void knownLineItemMismatchFailsWhenAllRequiredOperandsAreKnown() {
+        ValidationResult result = validateKnownLineItemMismatch();
+
+        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.FAILED);
+    }
+
+    @Test
+    void knownLineItemMismatchFailsLineTotalsCheck() {
+        ValidationResult result = validateKnownLineItemMismatch();
+
+        assertThat(statusFor(result, LINE_TOTALS_RULE)).isEqualTo(ReconciliationCheckStatus.FAILED);
+    }
+
+    @Test
+    void knownLineItemMismatchListsLineTotalsRuleAsFailed() {
+        ValidationResult result = validateKnownLineItemMismatch();
+
+        assertThat(result.failedRules()).contains(LINE_TOTALS_RULE);
+    }
+
+    @Test
+    void partialLineItemAmountsLeaveArithmeticStatusWithNotEnoughData() {
+        ValidationResult result = validatePartialLineItemAmounts();
+
+        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.NOT_ENOUGH_DATA);
+    }
+
+    @Test
+    void partialLineItemAmountsLeaveLineTotalsCheckWithNotEnoughData() {
+        ValidationResult result = validatePartialLineItemAmounts();
+
+        assertThat(statusFor(result, LINE_TOTALS_RULE)).isEqualTo(ReconciliationCheckStatus.NOT_ENOUGH_DATA);
+    }
+
+    @Test
+    void partialLineItemAmountsAreNotTreatedAsContradictions() {
+        ValidationResult result = validatePartialLineItemAmounts();
+
+        assertThat(result.failedRules()).doesNotContain(LINE_TOTALS_RULE);
+    }
+
+    @Test
+    void paymentsReconcileIndependentlyWhenLineItemAmountsAreUnavailable() {
+        ValidationResult result = validateCardPaymentWithoutLineItemAmounts();
+
+        assertThat(result.arithmeticStatus()).isNotEqualTo(ArithmeticStatus.FAILED);
+    }
+
+    @Test
+    void unavailableLineItemAmountsLeaveLineTotalsCheckWithNotEnoughDataWhenPaymentIsKnown() {
+        ValidationResult result = validateCardPaymentWithoutLineItemAmounts();
+
+        assertThat(statusFor(result, LINE_TOTALS_RULE)).isEqualTo(ReconciliationCheckStatus.NOT_ENOUGH_DATA);
+    }
+
+    @Test
+    void completedPaymentPassesPaymentReconciliationCheck() {
+        ValidationResult result = validateCardPaymentWithoutLineItemAmounts();
+
+        assertThat(statusFor(result, PAYMENT_RULE)).isEqualTo(ReconciliationCheckStatus.PASSED);
+    }
+
+    @Test
+    void unavailableLineItemAmountsDoNotFailLineTotalsRuleWhenPaymentIsKnown() {
+        ValidationResult result = validateCardPaymentWithoutLineItemAmounts();
+
+        assertThat(result.failedRules()).doesNotContain(LINE_TOTALS_RULE);
+    }
+
+    @Test
+    void completedPaymentListsPaymentRulesAsPassed() {
+        ValidationResult result = validateCardPaymentWithoutLineItemAmounts();
+
+        assertThat(result.passedRules()).contains("COMPLETED_PAYMENTS_EQUAL_AMOUNT_PAID", PAYMENT_RULE);
+    }
+
+    private ValidationResult validateFuelLineMatchingGrossTotal() {
         LineItem item = new LineItem(
                 "item-0001",
                 "PRODUCT",
@@ -49,69 +208,39 @@ class ReconciliationServiceTest {
                 null
         );
 
-        ValidationResult result = reconciliationService.validate(amounts, List.of(item), List.of());
-
-        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.VALID);
-        assertThat(result.passedRules()).contains("LINE_QUANTITY_UNIT_PRICE_TOTAL", "LINE_TOTALS_RECONCILE_TO_GROSS");
-        assertThat(result.failedRules()).isEmpty();
+        return reconciliationService.validate(amounts, List.of(item), List.of());
     }
 
-    @Test
-    void missingLineItemAmountsAreNotTreatedAsZero() {
+    private ValidationResult validateLineItemWithoutAmounts() {
         LineItem item = item("item-0001", null, null);
         Amounts amounts = amounts(new BigDecimal("39.01"), null);
 
-        ValidationResult result = reconciliationService.validate(amounts, List.of(item), List.of());
-
-        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.NOT_ENOUGH_DATA);
-        assertThat(statusFor(result, "LINE_TOTALS_RECONCILE_TO_GROSS")).isEqualTo(ReconciliationCheckStatus.NOT_ENOUGH_DATA);
-        assertThat(result.failedRules()).doesNotContain("LINE_TOTALS_RECONCILE_TO_GROSS");
-        assertThat(result.differences()).noneMatch(difference ->
-                "LINE_TOTALS_RECONCILE_TO_GROSS".equals(difference.rule())
-                        && BigDecimal.ZERO.compareTo(difference.expected()) == 0
-        );
+        return reconciliationService.validate(amounts, List.of(item), List.of());
     }
 
-    @Test
-    void knownZeroLineItemAmountCanReconcileToKnownZeroGrossTotal() {
+    private ValidationResult validateKnownZeroAmounts() {
         LineItem item = item("item-0001", BigDecimal.ZERO, BigDecimal.ZERO);
         Amounts amounts = new Amounts(null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, null, null);
 
-        ValidationResult result = reconciliationService.validate(amounts, List.of(item), List.of());
-
-        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.VALID);
-        assertThat(statusFor(result, "LINE_TOTALS_RECONCILE_TO_GROSS")).isEqualTo(ReconciliationCheckStatus.PASSED);
-        assertThat(result.passedRules()).contains("LINE_TOTALS_RECONCILE_TO_GROSS");
-        assertThat(result.failedRules()).isEmpty();
+        return reconciliationService.validate(amounts, List.of(item), List.of());
     }
 
-    @Test
-    void knownLineItemMismatchFailsWhenAllRequiredOperandsAreKnown() {
+    private ValidationResult validateKnownLineItemMismatch() {
         LineItem item = item("item-0001", new BigDecimal("42.00"), new BigDecimal("42.00"));
         Amounts amounts = amounts(new BigDecimal("39.01"), null);
 
-        ValidationResult result = reconciliationService.validate(amounts, List.of(item), List.of());
-
-        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.FAILED);
-        assertThat(statusFor(result, "LINE_TOTALS_RECONCILE_TO_GROSS")).isEqualTo(ReconciliationCheckStatus.FAILED);
-        assertThat(result.failedRules()).contains("LINE_TOTALS_RECONCILE_TO_GROSS");
+        return reconciliationService.validate(amounts, List.of(item), List.of());
     }
 
-    @Test
-    void partialLineItemAmountsAreNotTreatedAsContradictions() {
+    private ValidationResult validatePartialLineItemAmounts() {
         LineItem known = item("item-0001", new BigDecimal("20.00"), new BigDecimal("20.00"));
         LineItem unknown = item("item-0002", null, null);
         Amounts amounts = amounts(new BigDecimal("39.01"), null);
 
-        ValidationResult result = reconciliationService.validate(amounts, List.of(known, unknown), List.of());
-
-        assertThat(result.arithmeticStatus()).isEqualTo(ArithmeticStatus.NOT_ENOUGH_DATA);
-        assertThat(statusFor(result, "LINE_TOTALS_RECONCILE_TO_GROSS")).isEqualTo(ReconciliationCheckStatus.NOT_ENOUGH_DATA);
-        assertThat(result.failedRules()).doesNotContain("LINE_TOTALS_RECONCILE_TO_GROSS");
+        return reconciliationService.validate(amounts, List.of(known, unknown), List.of());
     }
 
-    @Test
-    void paymentsReconcileIndependentlyWhenLineItemAmountsAreUnavailable() {
+    private ValidationResult validateCardPaymentWithoutLineItemAmounts() {
         LineItem item = item("item-0001", null, null);
         Payment payment = new Payment(
                 "payment-0001",
@@ -126,13 +255,7 @@ class ReconciliationServiceTest {
         );
         Amounts amounts = amounts(new BigDecimal("39.01"), new BigDecimal("39.01"));
 
-        ValidationResult result = reconciliationService.validate(amounts, List.of(item), List.of(payment));
-
-        assertThat(result.arithmeticStatus()).isNotEqualTo(ArithmeticStatus.FAILED);
-        assertThat(statusFor(result, "LINE_TOTALS_RECONCILE_TO_GROSS")).isEqualTo(ReconciliationCheckStatus.NOT_ENOUGH_DATA);
-        assertThat(statusFor(result, "PAYMENT_RECONCILES_TO_GROSS")).isEqualTo(ReconciliationCheckStatus.PASSED);
-        assertThat(result.failedRules()).doesNotContain("LINE_TOTALS_RECONCILE_TO_GROSS");
-        assertThat(result.passedRules()).contains("COMPLETED_PAYMENTS_EQUAL_AMOUNT_PAID", "PAYMENT_RECONCILES_TO_GROSS");
+        return reconciliationService.validate(amounts, List.of(item), List.of(payment));
     }
 
     private Amounts amounts(BigDecimal grossTotal, BigDecimal amountPaid) {

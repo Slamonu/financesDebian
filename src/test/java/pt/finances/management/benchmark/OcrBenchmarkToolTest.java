@@ -4,6 +4,8 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import pt.finances.management.invoice.process.ExternalProcessResult;
 import pt.finances.management.invoice.process.ExternalProcessRunner;
 
@@ -12,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -20,24 +23,26 @@ class OcrBenchmarkToolTest {
     @TempDir
     Path tempDirectory;
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"REPORT.md", "results.csv"})
+    void stillWritesAggregateReportWhenInvoiceFails(String reportFile) throws Exception {
+        Path runDirectory = runBenchmarkOnFailingInvoice();
+
+        assertThat(runDirectory.resolve(reportFile)).exists();
+    }
+
     @Test
-    void recordsInvoiceFailureAndStillWritesAggregateReports() throws Exception {
-        Path input = tempDirectory.resolve("input");
-        Path nested = input.resolve("nested");
-        Files.createDirectories(nested);
-        writeBlankPdf(nested.resolve("receipt.pdf"));
-        Path output = tempDirectory.resolve("output");
+    void recordsInvoiceFailure() throws Exception {
+        Path runDirectory = runBenchmarkOnFailingInvoice();
 
-        Path runDirectory = new OcrBenchmarkTool(new FailingTesseractRunner()).run(input, output, 0);
+        assertThat(filesNamed(runDirectory, "failure.md")).hasSize(1);
+    }
 
-        assertThat(runDirectory.resolve("REPORT.md")).exists();
-        assertThat(runDirectory.resolve("results.csv")).exists();
-        assertThat(Files.walk(runDirectory)
-                .filter(path -> path.getFileName().toString().equals("failure.md"))
-                .toList()).hasSize(1);
-        assertThat(Files.walk(runDirectory)
-                .filter(path -> path.getFileName().toString().equals("evaluation.json"))
-                .findFirst()).isPresent();
+    @Test
+    void recordsEvaluationForFailedInvoice() throws Exception {
+        Path runDirectory = runBenchmarkOnFailingInvoice();
+
+        assertThat(filesNamed(runDirectory, "evaluation.json")).isNotEmpty();
     }
 
     @Test
@@ -53,6 +58,22 @@ class OcrBenchmarkToolTest {
 
         assertThat(pdfs).extracting(path -> input.relativize(path).toString())
                 .containsExactly(Path.of("a").resolve("one.pdf").toString(), Path.of("b").resolve("two.pdf").toString());
+    }
+
+    private Path runBenchmarkOnFailingInvoice() throws IOException {
+        Path input = tempDirectory.resolve("input");
+        Path nested = input.resolve("nested");
+        Files.createDirectories(nested);
+        writeBlankPdf(nested.resolve("receipt.pdf"));
+        Path output = tempDirectory.resolve("output");
+
+        return new OcrBenchmarkTool(new FailingTesseractRunner()).run(input, output, 0);
+    }
+
+    private List<Path> filesNamed(Path directory, String fileName) throws IOException {
+        try (Stream<Path> paths = Files.walk(directory)) {
+            return paths.filter(path -> path.getFileName().toString().equals(fileName)).toList();
+        }
     }
 
     private void writeBlankPdf(Path pdf) throws IOException {

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,7 +20,36 @@ class OcrBenchmarkReportWriterTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
-    void aggregatesEvaluationsIntoMarkdownJsonAndCsvReports() throws Exception {
+    void aggregatesEvaluationsIntoJsonResults() throws Exception {
+        writeReportsForEvaluatedInvoice();
+
+        assertThat(tempDirectory.resolve("results.json")).exists();
+    }
+
+    @Test
+    void aggregatesEvaluationsIntoCsvResults() throws Exception {
+        writeReportsForEvaluatedInvoice();
+
+        assertThat(tempDirectory.resolve("results.csv")).content().contains(
+                "filename,relativePath,status,pages",
+                "invoice.pdf",
+                "YES"
+        );
+    }
+
+    @Test
+    void aggregatesEvaluationsIntoMarkdownReport() throws Exception {
+        writeReportsForEvaluatedInvoice();
+
+        assertThat(tempDirectory.resolve("REPORT.md")).content().contains(
+                "# OCR Benchmark Report",
+                "Total PDFs: 1",
+                "Total amount: 1/1 correctly captured",
+                "I -> T"
+        );
+    }
+
+    private void writeReportsForEvaluatedInvoice() throws IOException {
         Path invoiceDirectory = tempDirectory.resolve("001-test");
         Files.createDirectories(invoiceDirectory);
         Files.writeString(
@@ -29,19 +59,6 @@ class OcrBenchmarkReportWriterTest {
         );
 
         new OcrBenchmarkReportWriter().writeReports(tempDirectory, metadata());
-
-        assertThat(tempDirectory.resolve("results.json")).exists();
-        assertThat(tempDirectory.resolve("results.csv")).content().contains(
-                "filename,relativePath,status,pages",
-                "invoice.pdf",
-                "YES"
-        );
-        assertThat(tempDirectory.resolve("REPORT.md")).content().contains(
-                "# OCR Benchmark Report",
-                "Total PDFs: 1",
-                "Total amount: 1/1 correctly captured",
-                "I -> T"
-        );
     }
 
     private OcrBenchmarkEvaluation evaluated() {

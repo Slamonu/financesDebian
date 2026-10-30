@@ -3,7 +3,8 @@ package pt.finances.management.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import pt.finances.management.dto.VendorRequestDTO;
@@ -17,9 +18,14 @@ import pt.finances.management.repository.VendorRepository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.from;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -67,19 +73,18 @@ class VendorServiceTest {
     }
 
     @ParameterizedTest(name = "\"{0}\" -> {1}")
-    @CsvSource(delimiter = '|', value = {
-            "50334085     | Vendor NIF must be 9 digits",
-            "5033408550   | Vendor NIF must be 9 digits",
-            "PTABC        | Vendor NIF must be 9 digits",
-            "503340855X   | Vendor NIF must be 9 digits",
-            "503340856    | Vendor NIF is not a valid Portuguese NIF",
-            "PT 503340856 | Vendor NIF is not a valid Portuguese NIF",
-            "123456789012345678901 | Vendor NIF must be 9 digits"
-    })
+    @MethodSource("invalidNifs")
     void invalidNifsAreRejected(String nif, String message) {
         assertThatThrownBy(() -> create("Lidl", nif, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(message);
+    }
+
+    @ParameterizedTest(name = "\"{0}\"")
+    @MethodSource("invalidNifValues")
+    void invalidNifsAreNotSaved(String nif) {
+        catchThrowable(() -> create("Lidl", nif, null));
+
         verify(vendorRepository, never()).save(any());
     }
 
@@ -87,10 +92,11 @@ class VendorServiceTest {
     void nameAndLocationAreTrimmedAndBlankLocationBecomesNull() {
         VendorResponseDTO response = create("  Mercadona Paços de Ferreira  ", null, "   ");
 
-        assertThat(response.id()).isEqualTo(5L);
-        assertThat(response.name()).isEqualTo("Mercadona Paços de Ferreira");
-        assertThat(response.location()).isNull();
-        assertThat(response.purchaseInvoiceCount()).isZero();
+        assertThat(response)
+                .returns(5L, from(VendorResponseDTO::id))
+                .returns("Mercadona Paços de Ferreira", from(VendorResponseDTO::name))
+                .returns(null, from(VendorResponseDTO::location))
+                .returns(0L, from(VendorResponseDTO::purchaseInvoiceCount));
     }
 
     @Test
@@ -118,54 +124,60 @@ class VendorServiceTest {
 
     @Test
     void updateMayKeepTheSameNameButNotTakeAnotherVendorsName() {
-        Vendor lidl = vendor(9L, "Lidl");
-        when(vendorRepository.findByIdAndUserId(9L, USER_ID)).thenReturn(Optional.of(lidl));
-        when(vendorRepository.findByUserIdAndNameIgnoreCase(USER_ID, "lidl")).thenReturn(Optional.of(lidl));
-        when(vendorRepository.findByUserIdAndNameIgnoreCase(USER_ID, "Continente")).thenReturn(Optional.of(vendor(10L, "Continente")));
-        when(documentRepository.countByVendorId(9L)).thenReturn(4L);
+        givenLidlAndContinenteWithFourLidlPurchaseInvoices();
 
         VendorResponseDTO renamed = service.updateVendorForCurrentUser(9L, request("lidl", "PT 503 340 855", "Penafiel"));
 
-        assertThat(renamed.name()).isEqualTo("lidl");
-        assertThat(renamed.nif()).isEqualTo("503340855");
-        assertThat(renamed.purchaseInvoiceCount()).isEqualTo(4L);
+        assertThat(renamed)
+                .returns("lidl", from(VendorResponseDTO::name))
+                .returns("503340855", from(VendorResponseDTO::nif))
+                .returns(4L, from(VendorResponseDTO::purchaseInvoiceCount));
+    }
+
+    @Test
+    void updateCannotTakeAnotherVendorsName() {
+        givenLidlAndContinenteWithFourLidlPurchaseInvoices();
+
         assertThatThrownBy(() -> service.updateVendorForCurrentUser(9L, request("Continente", null, null)))
                 .isInstanceOf(ConflictException.class);
     }
 
     @Test
     void vendorUsedByPurchaseInvoicesCannotBeDeleted() {
-        Vendor lidl = vendor(9L, "Lidl");
-        when(vendorRepository.findByIdAndUserId(9L, USER_ID)).thenReturn(Optional.of(lidl));
-        when(documentRepository.countByVendorId(9L)).thenReturn(1L);
+        givenLidlWithPurchaseInvoices(1L);
 
         assertThatThrownBy(() -> service.deleteVendorForCurrentUser(9L))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Vendor is used by purchase invoices and cannot be deleted");
+    }
+
+    @Test
+    void vendorUsedByPurchaseInvoicesIsNotDeletedFromTheRepository() {
+        givenLidlWithPurchaseInvoices(1L);
+
+        catchThrowable(() -> service.deleteVendorForCurrentUser(9L));
+
         verify(vendorRepository, never()).delete(any());
     }
 
     @Test
     void unusedVendorIsDeleted() {
-        Vendor lidl = vendor(9L, "Lidl");
-        when(vendorRepository.findByIdAndUserId(9L, USER_ID)).thenReturn(Optional.of(lidl));
-        when(documentRepository.countByVendorId(9L)).thenReturn(0L);
+        Vendor lidl = givenLidlWithPurchaseInvoices(0L);
 
         service.deleteVendorForCurrentUser(9L);
 
         verify(vendorRepository).delete(lidl);
     }
 
-    @Test
-    void requireCurrentUserVendorNeedsAnIdOwnedByTheUser() {
+    @ParameterizedTest(name = "{0}: {2}")
+    @MethodSource("invalidVendorIds")
+    void requireCurrentUserVendorNeedsAnIdOwnedByTheUser(Long vendorId, Class<? extends Exception> exceptionType,
+                                                         String message) {
         when(vendorRepository.findByIdAndUserId(42L, USER_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.requireCurrentUserVendor(user, null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Vendor is required");
-        assertThatThrownBy(() -> service.requireCurrentUserVendor(user, 42L))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessage("Vendor not found");
+        assertThatThrownBy(() -> service.requireCurrentUserVendor(user, vendorId))
+                .isInstanceOf(exceptionType)
+                .hasMessage(message);
     }
 
     @Test
@@ -179,6 +191,40 @@ class VendorServiceTest {
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("Lidl", 0L),
                         org.assertj.core.groups.Tuple.tuple("Mercadona", 3L));
+    }
+
+    static Stream<Arguments> invalidNifs() {
+        return Stream.of(
+                arguments("50334085", "Vendor NIF must be 9 digits"),
+                arguments("5033408550", "Vendor NIF must be 9 digits"),
+                arguments("PTABC", "Vendor NIF must be 9 digits"),
+                arguments("503340855X", "Vendor NIF must be 9 digits"),
+                arguments("503340856", "Vendor NIF is not a valid Portuguese NIF"),
+                arguments("PT 503340856", "Vendor NIF is not a valid Portuguese NIF"),
+                arguments("123456789012345678901", "Vendor NIF must be 9 digits"));
+    }
+
+    static Stream<Object> invalidNifValues() {
+        return invalidNifs().map(arguments -> arguments.get()[0]);
+    }
+
+    static Stream<Arguments> invalidVendorIds() {
+        return Stream.of(
+                arguments(named("no vendor", null), IllegalArgumentException.class, "Vendor is required"),
+                arguments(named("another user's vendor", 42L), ResourceNotFoundException.class, "Vendor not found"));
+    }
+
+    private void givenLidlAndContinenteWithFourLidlPurchaseInvoices() {
+        Vendor lidl = givenLidlWithPurchaseInvoices(4L);
+        when(vendorRepository.findByUserIdAndNameIgnoreCase(USER_ID, "lidl")).thenReturn(Optional.of(lidl));
+        when(vendorRepository.findByUserIdAndNameIgnoreCase(USER_ID, "Continente")).thenReturn(Optional.of(vendor(10L, "Continente")));
+    }
+
+    private Vendor givenLidlWithPurchaseInvoices(long purchaseInvoiceCount) {
+        Vendor lidl = vendor(9L, "Lidl");
+        when(vendorRepository.findByIdAndUserId(9L, USER_ID)).thenReturn(Optional.of(lidl));
+        when(documentRepository.countByVendorId(9L)).thenReturn(purchaseInvoiceCount);
+        return lidl;
     }
 
     private VendorResponseDTO create(String name, String nif, String location) {

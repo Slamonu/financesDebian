@@ -1,6 +1,8 @@
 package pt.finances.management.invoice.parser;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 
@@ -17,10 +19,17 @@ class PortugueseParsingTest {
                 .isEqualTo("cartao referencia incidencia");
     }
 
+    @ParameterizedTest(name = "\"{0}\" -> {1}")
+    @CsvSource(delimiter = '|', value = {
+            "1.234,56 | 1234.56",
+            "54,51    | 54.51"
+    })
+    void parsesPortugueseDecimalCommaAndThousandsSeparators(String text, BigDecimal expected) {
+        assertThat(numberParser.parseMoney(text)).contains(expected);
+    }
+
     @Test
-    void parsesPortugueseDecimalCommaAndThousandsSeparators() {
-        assertThat(numberParser.parseMoney("1.234,56")).contains(new BigDecimal("1234.56"));
-        assertThat(numberParser.parseMoney("54,51")).contains(new BigDecimal("54.51"));
+    void parsesPortugueseDecimalCommaInPlainDecimals() {
         assertThat(numberParser.parseDecimal("1,579")).contains(new BigDecimal("1.579"));
     }
 

@@ -1,6 +1,8 @@
 package pt.finances.management.invoice.parser;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -8,20 +10,34 @@ class PortugueseNifValidatorTest {
 
     private final PortugueseNifValidator validator = new PortugueseNifValidator();
 
-    @Test
-    void validatesPortugueseNifFormatAndChecksum() {
-        assertThat(validator.isValid("500000000")).isTrue();
-        assertThat(validator.isValid("502464046")).isTrue();
-        assertThat(validator.hasValidFormat("502464046")).isTrue();
-        assertThat(validator.hasValidChecksum("502464046")).isTrue();
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {"500000000", "502464046"})
+    void validatesPortugueseNifFormatAndChecksum(String nif) {
+        assertThat(validator.isValid(nif)).isTrue();
     }
 
-    @Test
-    void rejectsMalformedOrChecksumInvalidNifs() {
-        assertThat(validator.isValid("50294034")).isFalse();
-        assertThat(validator.hasValidFormat("50294034")).isFalse();
-        assertThat(validator.isValid("502464044")).isFalse();
-        assertThat(validator.hasValidFormat("502464044")).isTrue();
-        assertThat(validator.hasValidChecksum("502464044")).isFalse();
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {"50294034", "502464044"})
+    void rejectsMalformedOrChecksumInvalidNifs(String nif) {
+        assertThat(validator.isValid(nif)).isFalse();
+    }
+
+    @ParameterizedTest(name = "\"{0}\" -> {1}")
+    @CsvSource({
+            "502464046, true",
+            "502464044, true",
+            "50294034, false"
+    })
+    void formatCheckRequiresNineDigitsRegardlessOfChecksum(String nif, boolean expected) {
+        assertThat(validator.hasValidFormat(nif)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "\"{0}\" -> {1}")
+    @CsvSource({
+            "502464046, true",
+            "502464044, false"
+    })
+    void checksumCheckVerifiesCheckDigit(String nif, boolean expected) {
+        assertThat(validator.hasValidChecksum(nif)).isEqualTo(expected);
     }
 }

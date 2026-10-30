@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.from;
 
 class OcrRegionCropperTest {
 
@@ -28,10 +29,11 @@ class OcrRegionCropperTest {
 
         OcrRegionCropper.RegionPixelBounds bounds = cropper.bounds(page, region, 20);
 
-        assertThat(bounds.left()).isEqualTo(80);
-        assertThat(bounds.top()).isEqualTo(380);
-        assertThat(bounds.width()).isEqualTo(340);
-        assertThat(bounds.height()).isEqualTo(240);
+        assertThat(bounds)
+                .returns(80, from(OcrRegionCropper.RegionPixelBounds::left))
+                .returns(380, from(OcrRegionCropper.RegionPixelBounds::top))
+                .returns(340, from(OcrRegionCropper.RegionPixelBounds::width))
+                .returns(240, from(OcrRegionCropper.RegionPixelBounds::height));
     }
 
     @Test
@@ -51,9 +53,10 @@ class OcrRegionCropperTest {
 
         OcrRegionCropper.RegionPixelBounds bounds = cropper.bounds(page, region, 80);
 
-        assertThat(bounds.left()).isEqualTo(880);
-        assertThat(bounds.top()).isEqualTo(1880);
-        assertThat(bounds.left() + bounds.width()).isEqualTo(1000);
-        assertThat(bounds.top() + bounds.height()).isEqualTo(2000);
+        assertThat(bounds)
+                .returns(880, from(OcrRegionCropper.RegionPixelBounds::left))
+                .returns(1880, from(OcrRegionCropper.RegionPixelBounds::top))
+                .returns(1000, from(clamped -> clamped.left() + clamped.width()))
+                .returns(2000, from(clamped -> clamped.top() + clamped.height()));
     }
 }

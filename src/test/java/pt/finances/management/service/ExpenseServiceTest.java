@@ -24,6 +24,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.from;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -44,19 +45,23 @@ class ExpenseServiceTest {
     );
 
     @Test
-    void getCurrentUserExpensesUsesAuthenticatedUserIdAndMapsResponses() {
-        User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId()))
-                .thenReturn(List.of(expense(user)));
+    void getCurrentUserExpensesMapsResponses() {
+        givenExpensesOf(user());
 
         assertThat(expenseService.getCurrentUserExpenses())
                 .singleElement()
-                .satisfies(response -> {
-                    assertThat(response.amount()).isEqualByComparingTo("45.90");
-                    assertThat(response.category()).isEqualTo("Groceries");
-                    assertThat(response.description()).isEqualTo("Weekly shop");
-                });
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .returns(new BigDecimal("45.90"), from(ExpenseResponseDTO::amount))
+                .returns("Groceries", from(ExpenseResponseDTO::category))
+                .returns("Weekly shop", from(ExpenseResponseDTO::description));
+    }
+
+    @Test
+    void getCurrentUserExpensesUsesAuthenticatedUserId() {
+        User user = user();
+        givenExpensesOf(user);
+
+        expenseService.getCurrentUserExpenses();
 
         verify(expenseRepository).findAllByUserIdOrderByDateDescIdDesc(user.getId());
     }
@@ -85,7 +90,217 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void createExpenseReturnsTrimmedReviewedInvoiceMetadataWithManualLineItems() {
+        ExpenseResponseDTO response = createExpenseWithManualLineItemReview();
+
+        assertThat(response.invoiceReviewMetadata())
+                .contains("\"reviewedLineItems\"", "\"MANUALLY_ENTERED\"", "\"extractedLineItemId\": null")
+                .doesNotStartWith(" ");
+    }
+
+    @Test
     void createExpensePersistsReviewedInvoiceMetadataWithManualLineItems() {
+        createExpenseWithManualLineItemReview();
+
+        verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense ->
+                expense.getInvoiceReviewMetadata().contains("\"extractedLineItems\": []")
+                        && expense.getInvoiceReviewMetadata().contains("\"confidence\": null")
+        ));
+    }
+
+    @Test
+    void updateExpenseReturnsReviewedInvoiceWithZeroLineItems() {
+        User user = user();
+
+        ExpenseResponseDTO response = updateExpenseWithZeroLineItemsReview(user, expense(user));
+
+        assertThat(response.invoiceReviewMetadata())
+                .contains("\"lineItemsReviewState\": \"UNREVIEWED\"", "\"reviewedLineItems\": []");
+    }
+
+    @Test
+    void updateExpenseStoresReviewedInvoiceWithZeroLineItemsOnOwnedExpense() {
+        User user = user();
+        Expense expense = expense(user);
+
+        updateExpenseWithZeroLineItemsReview(user, expense);
+
+        assertThat(expense.getInvoiceReviewMetadata())
+                .contains("\"extractedLineItems\": []");
+    }
+
+    @Test
+    void saveInvoiceAttachmentForCurrentUserReturnsAttachmentDetails() {
+        User user = user();
+
+        ExpenseResponseDTO response = saveInvoiceAttachment(user, expense(user), receiptPng());
+
+        assertThat(response)
+                .returns(true, from(ExpenseResponseDTO::hasInvoiceAttachment))
+                .returns("receipt.png", from(ExpenseResponseDTO::invoiceAttachmentFilename))
+                .returns("image/png", from(ExpenseResponseDTO::invoiceAttachmentContentType));
+    }
+
+    @Test
+    void saveInvoiceAttachmentForCurrentUserStoresFileAgainstOwnedExpense() {
+        User user = user();
+        Expense expense = expense(user);
+        MockMultipartFile file = receiptPng();
+
+        saveInvoiceAttachment(user, expense, file);
+
+        verify(attachmentRepository).save(org.mockito.ArgumentMatchers.argThat(attachment ->
+                attachment.getExpense() == expense
+                        && attachment.getOriginalFilename().equals("receipt.png")
+                        && attachment.getContentType().equals("image/png")
+                        && attachment.getSizeBytes() == file.getSize()
+                        && new String(attachment.getData(), StandardCharsets.UTF_8).equals("image-bytes")
+        ));
+    }
+
+    @Test
+    void getInvoiceAttachmentForCurrentUserReturnsStoredFile() {
+        User user = user();
+        Expense expense = expense(user);
+        ExpenseInvoiceAttachment attachment = ExpenseInvoiceAttachment.builder()
+                .expense(expense)
+                .originalFilename("receipt.pdf")
+                .contentType("application/pdf")
+                .sizeBytes(4L)
+                .uploadedAt(Instant.now())
+                .data("test".getBytes(StandardCharsets.UTF_8))
+                .build();
+
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(attachmentRepository.findByExpenseIdAndExpenseUserId(10L, user.getId())).thenReturn(Optional.of(attachment));
+
+        InvoiceAttachmentDTO response = expenseService.getInvoiceAttachmentForCurrentUser(10L);
+
+        assertThat(response)
+                .returns("receipt.pdf", from(InvoiceAttachmentDTO::filename))
+                .returns("application/pdf", from(InvoiceAttachmentDTO::contentType))
+                .returns("test", from(stored -> new String(stored.data(), StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void getCurrentUserExpenseByIdReturnsOwnedExpense() {
+        User user = user();
+        givenOwnedExpense(user, expense(user));
+
+        assertThat(expenseService.getCurrentUserExpenseById(10L).category()).isEqualTo("Groceries");
+    }
+
+    @Test
+    void getCurrentUserExpenseByIdUsesOwnedLookup() {
+        User user = user();
+        givenOwnedExpense(user, expense(user));
+
+        expenseService.getCurrentUserExpenseById(10L);
+
+        verify(expenseRepository).findByIdAndUserId(10L, user.getId());
+    }
+
+    @Test
+    void getCurrentUserExpenseByIdThrowsNotFoundWhenOwnedLookupMisses() {
+        User user = user();
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> expenseService.getCurrentUserExpenseById(10L))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void updateExpenseReturnsUpdatedFields() {
+        User user = user();
+        FinanceCategory category = transportCategory(user);
+
+        ExpenseResponseDTO response = updateExpenseToBusTicket(user, expense(user), category);
+
+        assertThat(response)
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .returns(new BigDecimal("12.30"), from(ExpenseResponseDTO::amount))
+                .returns(LocalDate.of(2026, 7, 24), from(ExpenseResponseDTO::date))
+                .returns("Transport", from(ExpenseResponseDTO::category))
+                .returns("Bus ticket", from(ExpenseResponseDTO::description))
+                .returns(category.getId(), from(ExpenseResponseDTO::categoryId));
+    }
+
+    @Test
+    void updateExpenseUpdatesOwnedExpenseFields() {
+        User user = user();
+        Expense expense = expense(user);
+        FinanceCategory category = transportCategory(user);
+
+        updateExpenseToBusTicket(user, expense, category);
+
+        assertThat(expense)
+                .returns("Bus ticket", from(Expense::getDescription))
+                .returns(category, from(Expense::getFinanceCategory));
+    }
+
+    @Test
+    void updateExpenseUsesOwnedLookup() {
+        User user = user();
+
+        updateExpenseToBusTicket(user, expense(user), transportCategory(user));
+
+        verify(expenseRepository).findByIdAndUserId(10L, user.getId());
+    }
+
+    @Test
+    void updateExpenseThrowsNotFoundWhenOwnedLookupMisses() {
+        User user = user();
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> expenseService.updateExpenseForCurrentUser(10L, request()))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void deleteExpenseUsesOwnedLookup() {
+        User user = user();
+        givenOwnedExpense(user, expense(user));
+
+        expenseService.deleteExpenseForCurrentUser(10L);
+
+        verify(expenseRepository).findByIdAndUserId(10L, user.getId());
+    }
+
+    @Test
+    void deleteExpenseDeletesOwnedExpense() {
+        User user = user();
+        Expense expense = expense(user);
+        givenOwnedExpense(user, expense);
+
+        expenseService.deleteExpenseForCurrentUser(10L);
+
+        verify(expenseRepository).delete(expense);
+    }
+
+    @Test
+    void deleteExpenseThrowsNotFoundWhenOwnedLookupMisses() {
+        User user = user();
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> expenseService.deleteExpenseForCurrentUser(10L))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    private void givenExpensesOf(User user) {
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId()))
+                .thenReturn(List.of(expense(user)));
+    }
+
+    private void givenOwnedExpense(User user, Expense expense) {
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
+    }
+
+    private ExpenseResponseDTO createExpenseWithManualLineItemReview() {
         User user = user();
         String metadata = """
                 {
@@ -118,21 +333,10 @@ class ExpenseServiceTest {
                 .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ExpenseResponseDTO response = expenseService.createExpenseForCurrentUser(request);
-
-        assertThat(response.invoiceReviewMetadata())
-                .contains("\"reviewedLineItems\"", "\"MANUALLY_ENTERED\"", "\"extractedLineItemId\": null")
-                .doesNotStartWith(" ");
-        verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense ->
-                expense.getInvoiceReviewMetadata().contains("\"extractedLineItems\": []")
-                        && expense.getInvoiceReviewMetadata().contains("\"confidence\": null")
-        ));
+        return expenseService.createExpenseForCurrentUser(request);
     }
 
-    @Test
-    void updateExpenseAllowsReviewedInvoiceWithZeroLineItems() {
-        User user = user();
-        Expense expense = expense(user);
+    private ExpenseResponseDTO updateExpenseWithZeroLineItemsReview(User user, Expense expense) {
         FinanceCategory category = category(user, "Groceries", CategoryType.EXPENSE);
         CreateExpenseRequestDTO request = request();
         request.setInvoiceReviewMetadata("""
@@ -149,149 +353,38 @@ class ExpenseServiceTest {
                 }
                 """);
 
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
+        givenOwnedExpense(user, expense);
         when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
                 .thenReturn(category);
 
-        ExpenseResponseDTO response = expenseService.updateExpenseForCurrentUser(10L, request);
-
-        assertThat(response.invoiceReviewMetadata())
-                .contains("\"lineItemsReviewState\": \"UNREVIEWED\"", "\"reviewedLineItems\": []");
-        assertThat(expense.getInvoiceReviewMetadata())
-                .contains("\"extractedLineItems\": []");
+        return expenseService.updateExpenseForCurrentUser(10L, request);
     }
 
-    @Test
-    void saveInvoiceAttachmentForCurrentUserStoresFileAgainstOwnedExpense() {
-        User user = user();
-        Expense expense = expense(user);
-        MockMultipartFile file = new MockMultipartFile(
+    private ExpenseResponseDTO saveInvoiceAttachment(User user, Expense expense, MockMultipartFile file) {
+        givenOwnedExpense(user, expense);
+        when(attachmentRepository.findByExpenseIdAndExpenseUserId(10L, user.getId())).thenReturn(Optional.empty());
+        when(attachmentRepository.save(any(ExpenseInvoiceAttachment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        return expenseService.saveInvoiceAttachmentForCurrentUser(10L, file);
+    }
+
+    private ExpenseResponseDTO updateExpenseToBusTicket(User user, Expense expense, FinanceCategory category) {
+        CreateExpenseRequestDTO request = request("12.30", LocalDate.of(2026, 7, 24), "Transport", category.getId());
+
+        givenOwnedExpense(user, expense);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, category.getId(), "Transport"))
+                .thenReturn(category);
+
+        return expenseService.updateExpenseForCurrentUser(10L, request);
+    }
+
+    private MockMultipartFile receiptPng() {
+        return new MockMultipartFile(
                 "file",
                 "receipt.png",
                 "image/png",
                 "image-bytes".getBytes(StandardCharsets.UTF_8)
         );
-
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
-        when(attachmentRepository.findByExpenseIdAndExpenseUserId(10L, user.getId())).thenReturn(Optional.empty());
-        when(attachmentRepository.save(any(ExpenseInvoiceAttachment.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        ExpenseResponseDTO response = expenseService.saveInvoiceAttachmentForCurrentUser(10L, file);
-
-        assertThat(response.hasInvoiceAttachment()).isTrue();
-        assertThat(response.invoiceAttachmentFilename()).isEqualTo("receipt.png");
-        assertThat(response.invoiceAttachmentContentType()).isEqualTo("image/png");
-        verify(attachmentRepository).save(org.mockito.ArgumentMatchers.argThat(attachment ->
-                attachment.getExpense() == expense
-                        && attachment.getOriginalFilename().equals("receipt.png")
-                        && attachment.getContentType().equals("image/png")
-                        && attachment.getSizeBytes() == file.getSize()
-                        && new String(attachment.getData(), StandardCharsets.UTF_8).equals("image-bytes")
-        ));
-    }
-
-    @Test
-    void getInvoiceAttachmentForCurrentUserReturnsStoredFile() {
-        User user = user();
-        Expense expense = expense(user);
-        ExpenseInvoiceAttachment attachment = ExpenseInvoiceAttachment.builder()
-                .expense(expense)
-                .originalFilename("receipt.pdf")
-                .contentType("application/pdf")
-                .sizeBytes(4L)
-                .uploadedAt(Instant.now())
-                .data("test".getBytes(StandardCharsets.UTF_8))
-                .build();
-
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(attachmentRepository.findByExpenseIdAndExpenseUserId(10L, user.getId())).thenReturn(Optional.of(attachment));
-
-        InvoiceAttachmentDTO response = expenseService.getInvoiceAttachmentForCurrentUser(10L);
-
-        assertThat(response.filename()).isEqualTo("receipt.pdf");
-        assertThat(response.contentType()).isEqualTo("application/pdf");
-        assertThat(response.data()).asString(StandardCharsets.UTF_8).isEqualTo("test");
-    }
-
-    @Test
-    void getCurrentUserExpenseByIdUsesOwnedLookup() {
-        User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense(user)));
-
-        assertThat(expenseService.getCurrentUserExpenseById(10L).category()).isEqualTo("Groceries");
-
-        verify(expenseRepository).findByIdAndUserId(10L, user.getId());
-    }
-
-    @Test
-    void getCurrentUserExpenseByIdThrowsNotFoundWhenOwnedLookupMisses() {
-        User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> expenseService.getCurrentUserExpenseById(10L))
-                .isInstanceOf(ResourceNotFoundException.class);
-    }
-
-    @Test
-    void updateExpenseUsesOwnedLookupAndUpdatesFields() {
-        User user = user();
-        Expense expense = expense(user);
-        FinanceCategory category = category(user, "Transport", CategoryType.EXPENSE);
-        category.setId(3L);
-        CreateExpenseRequestDTO request = request("12.30", LocalDate.of(2026, 7, 24), "Transport", category.getId());
-
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, category.getId(), "Transport"))
-                .thenReturn(category);
-
-        ExpenseResponseDTO response = expenseService.updateExpenseForCurrentUser(10L, request);
-
-        assertThat(response.amount()).isEqualByComparingTo("12.30");
-        assertThat(response.date()).isEqualTo(LocalDate.of(2026, 7, 24));
-        assertThat(response.category()).isEqualTo("Transport");
-        assertThat(response.description()).isEqualTo("Bus ticket");
-        assertThat(response.categoryId()).isEqualTo(category.getId());
-        assertThat(expense.getDescription()).isEqualTo("Bus ticket");
-        assertThat(expense.getFinanceCategory()).isEqualTo(category);
-        verify(expenseRepository).findByIdAndUserId(10L, user.getId());
-    }
-
-    @Test
-    void updateExpenseThrowsNotFoundWhenOwnedLookupMisses() {
-        User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> expenseService.updateExpenseForCurrentUser(10L, request()))
-                .isInstanceOf(ResourceNotFoundException.class);
-    }
-
-    @Test
-    void deleteExpenseUsesOwnedLookup() {
-        User user = user();
-        Expense expense = expense(user);
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
-
-        expenseService.deleteExpenseForCurrentUser(10L);
-
-        verify(expenseRepository).findByIdAndUserId(10L, user.getId());
-        verify(expenseRepository).delete(expense);
-    }
-
-    @Test
-    void deleteExpenseThrowsNotFoundWhenOwnedLookupMisses() {
-        User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
-        when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> expenseService.deleteExpenseForCurrentUser(10L))
-                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     private User user() {
@@ -319,6 +412,12 @@ class ExpenseServiceTest {
                 .type(type)
                 .user(user)
                 .build();
+    }
+
+    private FinanceCategory transportCategory(User user) {
+        FinanceCategory category = category(user, "Transport", CategoryType.EXPENSE);
+        category.setId(3L);
+        return category;
     }
 
     private CreateExpenseRequestDTO request() {

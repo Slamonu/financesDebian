@@ -3,8 +3,15 @@ package pt.finances.management.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.http.MediaType;
+import pt.finances.management.invoice.model.ExtractionMetadata;
 import pt.finances.management.invoice.model.InvoiceExtractionResult;
+import pt.finances.management.invoice.model.LegacyProduct;
+import pt.finances.management.invoice.model.LineItem;
+import pt.finances.management.invoice.model.RowClassification;
+import pt.finances.management.invoice.model.TextToken;
 import pt.finances.management.invoice.model.WarningCode;
+import pt.finances.management.invoice.ocr.OcrAttemptSummary;
+import pt.finances.management.invoice.ocr.OcrDiagnostics;
 import pt.finances.management.invoice.ocr.RegionPurpose;
 import pt.finances.management.invoice.process.ExternalProcessResult;
 import pt.finances.management.invoice.process.ExternalProcessRunner;
@@ -16,6 +23,7 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,9 +31,35 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.from;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
 
 class InvoiceProductListingServiceTest {
+
+    private static final String VIA_VERDE_STATEMENT = """
+            PAGAMENTOS DE SERVICOS VIA VERDE 2
+            VALORES DETALHADOS
+            Data Hora Descritivo op IVA Valor Desc
+            Debito a 2025-08-14 no cartao n 4050679 1,80 2025-08-13 18:05 Alfena E/O - IC24/IC25 O/E P32 (23% 0,55 0,00
+            2025-08-08 21:06 IC24/IC25 E/O- MAIA P30 23% 0,90 9,00 Debito a 2025-08-31 no cartao n 4050679 3,35
+            2025-08-24 16:54 IC24/IC25 E/0 - Freixieiro PI (23% 1,55 0,00
+            Total Servico 6,60
+            Total Pago 6,60
+            """;
+    private static final String PORTUGUESE_AND_ENGLISH_INSTALLED = """
+            List of available languages (3):
+            eng
+            por
+            osd
+            """;
+    private static final String ONLY_ENGLISH_INSTALLED = """
+            List of available languages (2):
+            eng
+            osd
+            """;
 
     private final InvoiceProductListingService service = new InvoiceProductListingService(
             "tesseract",
@@ -47,89 +81,205 @@ class InvoiceProductListingServiceTest {
     );
 
     @Test
-    void parsesDatedViaVerdeRowsWithoutUsingDiscountOrDebitTotalsAsProducts() throws Exception {
-        String text = """
-                PAGAMENTOS DE SERVICOS VIA VERDE 2
-                VALORES DETALHADOS
-                Data Hora Descritivo op IVA Valor Desc
-                Debito a 2025-08-14 no cartao n 4050679 1,80 2025-08-13 18:05 Alfena E/O - IC24/IC25 O/E P32 (23% 0,55 0,00
-                2025-08-08 21:06 IC24/IC25 E/O- MAIA P30 23% 0,90 9,00 Debito a 2025-08-31 no cartao n 4050679 3,35
-                2025-08-24 16:54 IC24/IC25 E/0 - Freixieiro PI (23% 1,55 0,00
-                Total Servico 6,60
-                Total Pago 6,60
-                """;
+    void parsesDatedViaVerdeRowsWithoutUsingDiscountOrDebitTotalsAsProducts() {
+        InvoiceExtractionResult result = service.parseProductListing(VIA_VERDE_STATEMENT);
 
-        InvoiceExtractionResult result = service.parseProductListing(text);
+        assertThat(result.products())
+                .extracting(product -> product.lineTotal().toString())
+                .containsExactly("0.55", "0.90", "1.55");
+    }
 
-        assertThat(result.products()).hasSize(3);
-        assertThat(result.products().get(0).name()).isEqualTo("Alfena E/O - IC24/IC25 O/E P32");
-        assertThat(result.products().get(0).transactionDate()).isEqualTo("2025-08-13");
-        assertThat(result.products().get(0).transactionTime()).isEqualTo("18:05");
-        assertThat(result.products().get(0).lineTotal().toString()).isEqualTo("0.55");
-        assertThat(result.products().get(1).lineTotal().toString()).isEqualTo("0.90");
-        assertThat(result.products().get(2).lineTotal().toString()).isEqualTo("1.55");
-        assertThat(result.total().toString()).isEqualTo("6.60");
-        assertThat(result.currency()).isEqualTo("EUR");
+    @Test
+    void viaVerdeTollKeepsItsNameDateAndTime() {
+        InvoiceExtractionResult result = service.parseProductListing(VIA_VERDE_STATEMENT);
+
+        assertThat(result.products().get(0))
+                .returns("Alfena E/O - IC24/IC25 O/E P32", from(LegacyProduct::name))
+                .returns("2025-08-13", from(LegacyProduct::transactionDate))
+                .returns("18:05", from(LegacyProduct::transactionTime));
+    }
+
+    @Test
+    void viaVerdeTotalIsTheAmountPaidInEuros() {
+        InvoiceExtractionResult result = service.parseProductListing(VIA_VERDE_STATEMENT);
+
+        assertThat(result)
+                .returns("6.60", from(extraction -> extraction.total().toString()))
+                .returns("EUR", from(InvoiceExtractionResult::currency));
+    }
+
+    @Test
+    void viaVerdeEvidenceKeepsTheReconstructedRows() {
+        InvoiceExtractionResult result = service.parseProductListing(VIA_VERDE_STATEMENT);
+
         assertThat(result.evidence().rows()).isNotEmpty();
-        assertThat(result.evidence().rowClassifications())
-                .anySatisfy(classification -> assertThat(classification.positiveSignals()).contains("DATED_TRANSACTION_ROW"));
+    }
 
-        String json = new ObjectMapper().writeValueAsString(result);
-        assertThat(json).contains("\"products\"");
-        assertThat(json).contains("\"lineItems\"");
-        assertThat(json).contains("\"evidence\"");
-        assertThat(json).doesNotContain("\"nodeType\"");
+    @Test
+    void viaVerdeRowsAreClassifiedAsDatedTransactionRows() {
+        InvoiceExtractionResult result = service.parseProductListing(VIA_VERDE_STATEMENT);
+
+        assertThat(result.evidence().rowClassifications())
+                .flatExtracting(RowClassification::positiveSignals)
+                .contains("DATED_TRANSACTION_ROW");
+    }
+
+    @Test
+    void viaVerdeResultSerialisesProductsLineItemsAndEvidenceWithoutNodeTypes() throws Exception {
+        String json = new ObjectMapper().writeValueAsString(service.parseProductListing(VIA_VERDE_STATEMENT));
+
+        assertThat(json)
+                .contains("\"products\"", "\"lineItems\"", "\"evidence\"")
+                .doesNotContain("\"nodeType\"");
     }
 
     @Test
     void usesOnlyPortugueseForOcrEvenWhenEnglishIsInstalled() {
-        FakeProcessRunner processRunner = new FakeProcessRunner("""
-                List of available languages (3):
-                eng
-                por
-                osd
-                """);
-        InvoiceProductListingService fallbackService = new InvoiceProductListingService(
-                "tesseract",
-                "por",
-                "pdftotext",
-                "pdftoppm",
-                3,
-                300,
-                "4,6",
-                "ORIGINAL,GRAYSCALE",
-                "",
-                2,
-                0.0,
-                50,
-                true,
-                60,
-                "pt-PT",
-                processRunner
-        );
-        MockMultipartFile file = new MockMultipartFile(
-                "image",
-                "receipt.jpg",
-                MediaType.IMAGE_JPEG_VALUE,
-                "fake image bytes".getBytes()
-        );
+        InvoiceExtractionResult result = extractFakeReceipt(new FakeProcessRunner(PORTUGUESE_AND_ENGLISH_INSTALLED));
 
-        InvoiceExtractionResult result = fallbackService.extractProductListing(file);
+        assertThat(result.extraction())
+                .returns("por", from(ExtractionMetadata::requestedOcrLanguages))
+                .returns("por", from(ExtractionMetadata::effectiveOcrLanguages));
+    }
 
-        assertThat(result.extraction().requestedOcrLanguages()).isEqualTo("por");
-        assertThat(result.extraction().effectiveOcrLanguages()).isEqualTo("por");
+    @Test
+    void ocrResultKeepsTheConfiguredDocumentLanguage() {
+        InvoiceExtractionResult result = extractFakeReceipt(new FakeProcessRunner(PORTUGUESE_AND_ENGLISH_INSTALLED));
+
         assertThat(result.document().language()).isEqualTo("pt-PT");
+    }
+
+    @Test
+    void installedPortugueseRaisesNoLanguageFallbackWarning() {
+        InvoiceExtractionResult result = extractFakeReceipt(new FakeProcessRunner(PORTUGUESE_AND_ENGLISH_INSTALLED));
+
         assertThat(result.warnings()).noneMatch(warning -> warning.code() == WarningCode.OCR_LANGUAGE_FALLBACK);
+    }
+
+    @Test
+    void tesseractIsOnlyAskedForPortugueseWhenEnglishIsInstalled() {
+        FakeProcessRunner processRunner = new FakeProcessRunner(PORTUGUESE_AND_ENGLISH_INSTALLED);
+
+        extractFakeReceipt(processRunner);
+
         assertThat(processRunner.tesseractOcrLanguages()).containsExactly("por");
     }
 
     @Test
     void doesNotFallbackToEnglishWhenPortugueseIsMissing() {
-        FakeProcessRunner processRunner = new FakeProcessRunner("""
-                List of available languages (2):
-                eng
-                osd
-                """);
+        InvoiceExtractionResult result = extractFakeReceipt(new FakeProcessRunner(ONLY_ENGLISH_INSTALLED));
+
+        assertThat(result.extraction())
+                .returns("por", from(ExtractionMetadata::requestedOcrLanguages))
+                .returns("por", from(ExtractionMetadata::effectiveOcrLanguages));
+    }
+
+    @Test
+    void missingPortugueseIsReportedAsALanguageFallbackWarning() {
+        InvoiceExtractionResult result = extractFakeReceipt(new FakeProcessRunner(ONLY_ENGLISH_INSTALLED));
+
+        assertThat(result.warnings()).anyMatch(warning -> warning.code() == WarningCode.OCR_LANGUAGE_FALLBACK);
+    }
+
+    @Test
+    void tesseractIsStillOnlyAskedForPortugueseWhenItIsMissing() {
+        FakeProcessRunner processRunner = new FakeProcessRunner(ONLY_ENGLISH_INSTALLED);
+
+        extractFakeReceipt(processRunner);
+
+        assertThat(processRunner.tesseractOcrLanguages()).containsExactly("por");
+    }
+
+    @Test
+    void selectsBetterPreprocessedOcrAttemptAndKeepsDiagnostics() throws Exception {
+        InvoiceExtractionResult result = extractReceiptWithTwoPreprocessingAttempts();
+
+        assertThat(result.extraction().ocr())
+                .isNotNull()
+                .returns(List.of("ocr-p01-0002"), from(OcrDiagnostics::selectedAttempts))
+                .extracting(OcrDiagnostics::attempts, as(list(OcrAttemptSummary.class)))
+                .hasSize(2);
+    }
+
+    @Test
+    void rawTextComesFromTheBetterPreprocessedOcrAttempt() throws Exception {
+        InvoiceExtractionResult result = extractReceiptWithTwoPreprocessingAttempts();
+
+        assertThat(result.rawText())
+                .contains("TOTAL EUROS 39,01")
+                .doesNotContain("TifAL EUROS 39,0)");
+    }
+
+    @Test
+    void betterPreprocessedOcrAttemptHasTheHigherQualityScore() throws Exception {
+        List<OcrAttemptSummary> attempts = extractReceiptWithTwoPreprocessingAttempts().extraction().ocr().attempts();
+
+        assertThat(attempts.get(1).qualityScore()).isGreaterThan(attempts.get(0).qualityScore());
+    }
+
+    @Test
+    void evidenceTokensComeOnlyFromTheSelectedOcrAttempt() throws Exception {
+        InvoiceExtractionResult result = extractReceiptWithTwoPreprocessingAttempts();
+
+        assertThat(result.evidence().tokens())
+                .extracting(TextToken::id)
+                .allMatch(id -> id.contains("ocr-p01-0002"), "id containing ocr-p01-0002");
+    }
+
+    @Test
+    void semanticRegionOcrFeedsTargetedItemEvidenceIntoExistingReconstruction() throws Exception {
+        InvoiceExtractionResult result = extractSemanticRegionReceipt(semanticRegionProcessRunner());
+
+        assertThat(result.lineItems())
+                .singleElement()
+                .extracting(LineItem::quantity, LineItem::unit, LineItem::unitPrice, LineItem::preDiscountAmount,
+                        LineItem::discountAmount, LineItem::finalAmount)
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly(new BigDecimal("19.81"), "L", new BigDecimal("2.019"), new BigDecimal("40.00"),
+                        new BigDecimal("0.99"), new BigDecimal("39.01"));
+    }
+
+    @Test
+    void semanticRegionOcrKeepsTheImmediateDiscountAsAnAdjustment() throws Exception {
+        InvoiceExtractionResult result = extractSemanticRegionReceipt(semanticRegionProcessRunner());
+
+        assertThat(result.adjustments().getFirst().amount()).isEqualByComparingTo("0.99");
+    }
+
+    @Test
+    void itemBlockRegionIsReadAsTextAndLinkedToTheItemRow() throws Exception {
+        InvoiceExtractionResult result = extractSemanticRegionReceipt(semanticRegionProcessRunner());
+
+        assertThat(result.extraction().ocr().attempts())
+                .filteredOn(attempt -> attempt.regionPurpose() == RegionPurpose.ITEM_BLOCK && !attempt.numericOnly())
+                .flatExtracting(OcrAttemptSummary::regionEvidenceIds)
+                .contains("row-0002");
+    }
+
+    @Test
+    void itemQuantityRegionIsReadNumericOnlyAndItemDescriptionRegionAsText() throws Exception {
+        InvoiceExtractionResult result = extractSemanticRegionReceipt(semanticRegionProcessRunner());
+
+        assertThat(result.extraction().ocr().attempts())
+                .extracting(OcrAttemptSummary::regionPurpose, OcrAttemptSummary::numericOnly)
+                .contains(
+                        tuple(RegionPurpose.ITEM_QUANTITY, true),
+                        tuple(RegionPurpose.ITEM_DESCRIPTION, false));
+    }
+
+    @Test
+    void characterWhitelistIsUsedOncePerNumericRegionAttempt() throws Exception {
+        FakeProcessRunner processRunner = semanticRegionProcessRunner();
+
+        InvoiceExtractionResult result = extractSemanticRegionReceipt(processRunner);
+
+        assertThat(processRunner.commandsContaining("tessedit_char_whitelist"))
+                .hasSize((int) result.extraction().ocr().attempts().stream()
+                        .filter(attempt -> attempt.regionPurpose() != null && attempt.numericOnly())
+                        .count());
+    }
+
+    private static InvoiceExtractionResult extractFakeReceipt(FakeProcessRunner processRunner) {
         InvoiceProductListingService fallbackService = new InvoiceProductListingService(
                 "tesseract",
                 "por",
@@ -154,23 +304,11 @@ class InvoiceProductListingServiceTest {
                 MediaType.IMAGE_JPEG_VALUE,
                 "fake image bytes".getBytes()
         );
-
-        InvoiceExtractionResult result = fallbackService.extractProductListing(file);
-
-        assertThat(result.extraction().requestedOcrLanguages()).isEqualTo("por");
-        assertThat(result.extraction().effectiveOcrLanguages()).isEqualTo("por");
-        assertThat(result.warnings()).anyMatch(warning -> warning.code() == WarningCode.OCR_LANGUAGE_FALLBACK);
-        assertThat(processRunner.tesseractOcrLanguages()).containsExactly("por");
+        return fallbackService.extractProductListing(file);
     }
 
-    @Test
-    void selectsBetterPreprocessedOcrAttemptAndKeepsDiagnostics() throws Exception {
-        FakeProcessRunner processRunner = new FakeProcessRunner("""
-                List of available languages (3):
-                eng
-                por
-                osd
-                """,
+    private InvoiceExtractionResult extractReceiptWithTwoPreprocessingAttempts() throws IOException {
+        FakeProcessRunner processRunner = new FakeProcessRunner(PORTUGUESE_AND_ENGLISH_INSTALLED,
                 new OcrPayload(
                         "TifAL EUROS 39,0)\n",
                         """
@@ -221,23 +359,11 @@ class InvoiceProductListingServiceTest {
                 MediaType.IMAGE_JPEG_VALUE,
                 receiptImageBytes()
         );
-
-        InvoiceExtractionResult result = ocrService.extractProductListing(file);
-
-        assertThat(result.rawText()).contains("TOTAL EUROS 39,01");
-        assertThat(result.rawText()).doesNotContain("TifAL EUROS 39,0)");
-        assertThat(result.extraction().ocr()).isNotNull();
-        assertThat(result.extraction().ocr().attempts()).hasSize(2);
-        assertThat(result.extraction().ocr().selectedAttempts()).containsExactly("ocr-p01-0002");
-        assertThat(result.extraction().ocr().attempts().get(1).qualityScore())
-                .isGreaterThan(result.extraction().ocr().attempts().get(0).qualityScore());
-        assertThat(result.evidence().tokens())
-                .allSatisfy(token -> assertThat(token.id()).contains("ocr-p01-0002"));
+        return ocrService.extractProductListing(file);
     }
 
-    @Test
-    void semanticRegionOcrFeedsTargetedItemEvidenceIntoExistingReconstruction() throws Exception {
-        FakeProcessRunner processRunner = new FakeProcessRunner("""
+    private static FakeProcessRunner semanticRegionProcessRunner() {
+        return new FakeProcessRunner("""
                 List of available languages (2):
                 por
                 osd
@@ -300,6 +426,9 @@ class InvoiceProductListingServiceTest {
                                 """
                 )
         );
+    }
+
+    private InvoiceExtractionResult extractSemanticRegionReceipt(FakeProcessRunner processRunner) throws IOException {
         InvoiceProductListingService ocrService = new InvoiceProductListingService(
                 "tesseract",
                 "por",
@@ -318,40 +447,12 @@ class InvoiceProductListingServiceTest {
                 "pt-PT",
                 processRunner
         );
-
-        InvoiceExtractionResult result = ocrService.extractProductListing(new MockMultipartFile(
+        return ocrService.extractProductListing(new MockMultipartFile(
                 "image",
                 "receipt.jpg",
                 MediaType.IMAGE_JPEG_VALUE,
                 receiptImageBytes()
         ));
-
-        assertThat(result.lineItems()).hasSize(1);
-        assertThat(result.lineItems().getFirst().quantity()).isEqualByComparingTo("19.81");
-        assertThat(result.lineItems().getFirst().unit()).isEqualTo("L");
-        assertThat(result.lineItems().getFirst().unitPrice()).isEqualByComparingTo("2.019");
-        assertThat(result.lineItems().getFirst().preDiscountAmount()).isEqualByComparingTo("40.00");
-        assertThat(result.lineItems().getFirst().discountAmount()).isEqualByComparingTo("0.99");
-        assertThat(result.lineItems().getFirst().finalAmount()).isEqualByComparingTo("39.01");
-        assertThat(result.adjustments().getFirst().amount()).isEqualByComparingTo("0.99");
-        assertThat(result.extraction().ocr().attempts())
-                .anySatisfy(attempt -> {
-                    assertThat(attempt.regionPurpose()).isEqualTo(RegionPurpose.ITEM_BLOCK);
-                    assertThat(attempt.numericOnly()).isFalse();
-                    assertThat(attempt.regionEvidenceIds()).contains("row-0002");
-                })
-                .anySatisfy(attempt -> {
-                    assertThat(attempt.regionPurpose()).isEqualTo(RegionPurpose.ITEM_QUANTITY);
-                    assertThat(attempt.numericOnly()).isTrue();
-                })
-                .anySatisfy(attempt -> {
-                    assertThat(attempt.regionPurpose()).isEqualTo(RegionPurpose.ITEM_DESCRIPTION);
-                    assertThat(attempt.numericOnly()).isFalse();
-                });
-        assertThat(processRunner.commandsContaining("tessedit_char_whitelist"))
-                .hasSize((int) result.extraction().ocr().attempts().stream()
-                        .filter(attempt -> attempt.regionPurpose() != null && attempt.numericOnly())
-                        .count());
     }
 
     private static class FakeProcessRunner extends ExternalProcessRunner {

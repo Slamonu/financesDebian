@@ -2,6 +2,9 @@ package pt.finances.management.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import pt.finances.management.dto.ProductPurchaseSummaryDTO;
 import pt.finances.management.dto.ProductRequestDTO;
 import pt.finances.management.dto.ProductResponseDTO;
@@ -22,9 +25,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.from;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -73,37 +81,39 @@ class ProductServiceTest {
 
     @Test
     void purchasesAreSummarisedPerVendorWithTheLatestPriceFirstSeen() {
-        givenCatalog(banana());
-        // Rows arrive newest purchase first, as the repository query orders them.
-        givenPurchaseRows(
-                row(10L, "Mercadona", "2026-03-01", "1.9", "kg", "1.29", "2.45", null),
-                row(20L, "Lidl Penafiel", "2026-02-15", "3", "kg", "1.65", "4.45", "0.50"),
-                row(10L, "Mercadona", "2026-02-01", "1", "kg", "1.19", "1.19", null),
-                row(null, null, null, "2", "kg", "1.00", "2.00", null)
-        );
+        List<ProductPurchaseSummaryDTO> purchases = bananaPurchasesAtTwoVendorsAndOneUnknownVendor();
 
-        List<ProductPurchaseSummaryDTO> purchases = service.getCurrentUserProducts().get(0).purchases();
+        assertThat(purchases.get(0))
+                .usingRecursiveComparison()
+                .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .isEqualTo(new ProductPurchaseSummaryDTO(10L, "Mercadona", 2, LocalDate.parse("2026-03-01"),
+                        new BigDecimal("1.29"), new BigDecimal("1.29"), "kg"));
+    }
 
-        assertThat(purchases).hasSize(3);
-        assertThat(purchases.get(0)).satisfies(mercadona -> {
-            assertThat(mercadona.vendorId()).isEqualTo(10L);
-            assertThat(mercadona.vendorName()).isEqualTo("Mercadona");
-            assertThat(mercadona.purchaseCount()).isEqualTo(2);
-            assertThat(mercadona.lastPurchaseDate()).isEqualTo(LocalDate.parse("2026-03-01"));
-            assertThat(mercadona.lastUnitPrice()).isEqualByComparingTo("1.29");
-            assertThat(mercadona.lastPricePaidPerUnit()).isEqualByComparingTo("1.29");
-            assertThat(mercadona.unit()).isEqualTo("kg");
-        });
-        assertThat(purchases.get(1)).satisfies(lidl -> {
-            assertThat(lidl.purchaseCount()).isEqualTo(1);
-            // 1.65 - 0.50 / 3 = 1.483333... -> 1.4833
-            assertThat(lidl.lastPricePaidPerUnit()).isEqualByComparingTo("1.4833");
-        });
-        assertThat(purchases.get(2)).satisfies(unknownVendor -> {
-            assertThat(unknownVendor.vendorId()).isNull();
-            assertThat(unknownVendor.vendorName()).isNull();
-            assertThat(unknownVendor.purchaseCount()).isEqualTo(1);
-        });
+    @Test
+    void purchasesAreCountedPerVendorIncludingPurchasesWithoutAVendor() {
+        List<ProductPurchaseSummaryDTO> purchases = bananaPurchasesAtTwoVendorsAndOneUnknownVendor();
+
+        assertThat(purchases)
+                .extracting(ProductPurchaseSummaryDTO::purchaseCount)
+                .containsExactly(2L, 1L, 1L);
+    }
+
+    @Test
+    void pricePaidPerUnitSpreadsTheLineDiscountOverTheQuantity() {
+        List<ProductPurchaseSummaryDTO> purchases = bananaPurchasesAtTwoVendorsAndOneUnknownVendor();
+
+        // 1.65 - 0.50 / 3 = 1.483333... -> 1.4833
+        assertThat(purchases.get(1).lastPricePaidPerUnit()).isEqualByComparingTo("1.4833");
+    }
+
+    @Test
+    void purchasesWithoutAVendorAreSummarisedWithoutVendorIdOrName() {
+        List<ProductPurchaseSummaryDTO> purchases = bananaPurchasesAtTwoVendorsAndOneUnknownVendor();
+
+        assertThat(purchases.get(2))
+                .extracting(ProductPurchaseSummaryDTO::vendorId, ProductPurchaseSummaryDTO::vendorName)
+                .containsOnlyNulls();
     }
 
     @Test
@@ -119,30 +129,40 @@ class ProductServiceTest {
 
     @Test
     void productWithoutPurchasesHasAnEmptyHistory() {
-        givenCatalog(banana());
-        givenPurchaseRows();
-
-        ProductResponseDTO response = service.getCurrentUserProducts().get(0);
+        ProductResponseDTO response = bananaWithoutPurchases();
 
         assertThat(response.purchases()).isEmpty();
-        assertThat(response.categoryPath()).isEqualTo("Supermercado / Frutas e legumes");
-        assertThat(response.unitName()).isEqualTo("kg");
+    }
+
+    @Test
+    void productListingShowsTheFullCategoryPathAndTheUnitName() {
+        ProductResponseDTO response = bananaWithoutPurchases();
+
+        assertThat(response)
+                .returns("Supermercado / Frutas e legumes", from(ProductResponseDTO::categoryPath))
+                .returns("kg", from(ProductResponseDTO::unitName));
     }
 
     @Test
     void createTrimsTheNameAndKeepsBlankNotesEmpty() {
         ProductResponseDTO response = service.createProductForCurrentUser(request("  Banana  ", 20L, 2L, "1.29", "   "));
 
-        assertThat(response.id()).isEqualTo(BANANA_ID);
-        assertThat(response.name()).isEqualTo("Banana");
-        assertThat(response.notes()).isNull();
-        assertThat(response.defaultUnitPrice()).isEqualByComparingTo("1.29");
-        assertThat(response.purchases()).isEmpty();
+        assertThat(response)
+                .extracting(ProductResponseDTO::id, ProductResponseDTO::name, ProductResponseDTO::notes,
+                        ProductResponseDTO::defaultUnitPrice, ProductResponseDTO::purchases)
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly(BANANA_ID, "Banana", null, new BigDecimal("1.29"), List.of());
     }
 
     @Test
-    void defaultPriceIsOptionalButMustBePositiveWhenGiven() {
-        assertThat(service.createProductForCurrentUser(request("Banana", 20L, 2L, null, null)).defaultUnitPrice()).isNull();
+    void defaultPriceIsOptional() {
+        ProductResponseDTO response = service.createProductForCurrentUser(request("Banana", 20L, 2L, null, null));
+
+        assertThat(response.defaultUnitPrice()).isNull();
+    }
+
+    @Test
+    void defaultPriceMustBePositiveWhenGiven() {
         assertThatThrownBy(() -> service.createProductForCurrentUser(request("Banana", 20L, 2L, "0", null)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Product default unit price must be greater than zero");
@@ -150,11 +170,19 @@ class ProductServiceTest {
 
     @Test
     void duplicateNameIgnoringCaseIsAConflict() {
-        when(productRepository.findByUserIdAndNameIgnoreCase(USER_ID, "BANANA")).thenReturn(Optional.of(banana()));
+        ProductRequestDTO request = requestDuplicatingTheBananaName();
 
-        assertThatThrownBy(() -> service.createProductForCurrentUser(request("BANANA", 20L, 2L, "1.29", null)))
+        assertThatThrownBy(() -> service.createProductForCurrentUser(request))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Product already exists");
+    }
+
+    @Test
+    void duplicateNameIgnoringCaseIsNotSaved() {
+        ProductRequestDTO request = requestDuplicatingTheBananaName();
+
+        catchThrowable(() -> service.createProductForCurrentUser(request));
+
         verify(productRepository, never()).save(any());
     }
 
@@ -167,47 +195,92 @@ class ProductServiceTest {
 
         ProductResponseDTO response = service.updateProductForCurrentUser(BANANA_ID, request("banana", 20L, 2L, "1.35", null));
 
-        assertThat(response.name()).isEqualTo("banana");
-        assertThat(response.defaultUnitPrice()).isEqualByComparingTo("1.35");
+        assertThat(response)
+                .extracting(ProductResponseDTO::name, ProductResponseDTO::defaultUnitPrice)
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly("banana", new BigDecimal("1.35"));
     }
 
-    @Test
-    void categoryMustBeAnExpenseCategoryOfTheCurrentUser() {
+    @ParameterizedTest(name = "{0}: {2}")
+    @MethodSource("invalidCategories")
+    void categoryMustBeAnExpenseCategoryOfTheCurrentUser(Long categoryId, Class<? extends Exception> exceptionType,
+                                                         String message) {
         FinanceCategory salary = category(11L, "Salário", CategoryType.INCOME, null);
         when(categoryRepository.findByIdAndUserId(11L, USER_ID)).thenReturn(Optional.of(salary));
         when(categoryRepository.findByIdAndUserId(99L, USER_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.createProductForCurrentUser(request("Banana", 11L, 2L, null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Product category must be an expense category");
-        assertThatThrownBy(() -> service.createProductForCurrentUser(request("Banana", 99L, 2L, null, null)))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessage("Category not found");
-        assertThatThrownBy(() -> service.createProductForCurrentUser(request("Banana", null, 2L, null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Product category is required");
+        assertThatThrownBy(() -> service.createProductForCurrentUser(request("Banana", categoryId, 2L, null, null)))
+                .isInstanceOf(exceptionType)
+                .hasMessage(message);
     }
 
-    @Test
-    void unitMustBelongToTheCurrentUser() {
+    @ParameterizedTest(name = "{0}: {2}")
+    @MethodSource("invalidUnits")
+    void unitMustBelongToTheCurrentUser(Long unitId, Class<? extends Exception> exceptionType, String message) {
         when(unitRepository.findByIdAndUserId(99L, USER_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.createProductForCurrentUser(request("Banana", 20L, 99L, null, null)))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessage("Unit not found");
-        assertThatThrownBy(() -> service.createProductForCurrentUser(request("Banana", 20L, null, null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Product unit is required");
+        assertThatThrownBy(() -> service.createProductForCurrentUser(request("Banana", 20L, unitId, null, null)))
+                .isInstanceOf(exceptionType)
+                .hasMessage(message);
     }
 
     @Test
     void deletingAnotherUsersProductIsNotFound() {
-        when(productRepository.findByIdAndUserId(BANANA_ID, USER_ID)).thenReturn(Optional.empty());
+        givenBananaBelongsToAnotherUser();
 
         assertThatThrownBy(() -> service.deleteProductForCurrentUser(BANANA_ID))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Product not found");
+    }
+
+    @Test
+    void deletingAnotherUsersProductDeletesNothing() {
+        givenBananaBelongsToAnotherUser();
+
+        catchThrowable(() -> service.deleteProductForCurrentUser(BANANA_ID));
+
         verify(productRepository, never()).delete(any());
+    }
+
+    static Stream<Arguments> invalidCategories() {
+        return Stream.of(
+                arguments(named("income category", 11L), IllegalArgumentException.class,
+                        "Product category must be an expense category"),
+                arguments(named("unknown category", 99L), ResourceNotFoundException.class, "Category not found"),
+                arguments(named("no category", null), IllegalArgumentException.class, "Product category is required"));
+    }
+
+    static Stream<Arguments> invalidUnits() {
+        return Stream.of(
+                arguments(named("unknown unit", 99L), ResourceNotFoundException.class, "Unit not found"),
+                arguments(named("no unit", null), IllegalArgumentException.class, "Product unit is required"));
+    }
+
+    private List<ProductPurchaseSummaryDTO> bananaPurchasesAtTwoVendorsAndOneUnknownVendor() {
+        givenCatalog(banana());
+        // Rows arrive newest purchase first, as the repository query orders them.
+        givenPurchaseRows(
+                row(10L, "Mercadona", "2026-03-01", "1.9", "kg", "1.29", "2.45", null),
+                row(20L, "Lidl Penafiel", "2026-02-15", "3", "kg", "1.65", "4.45", "0.50"),
+                row(10L, "Mercadona", "2026-02-01", "1", "kg", "1.19", "1.19", null),
+                row(null, null, null, "2", "kg", "1.00", "2.00", null)
+        );
+        return service.getCurrentUserProducts().get(0).purchases();
+    }
+
+    private ProductResponseDTO bananaWithoutPurchases() {
+        givenCatalog(banana());
+        givenPurchaseRows();
+        return service.getCurrentUserProducts().get(0);
+    }
+
+    private ProductRequestDTO requestDuplicatingTheBananaName() {
+        when(productRepository.findByUserIdAndNameIgnoreCase(USER_ID, "BANANA")).thenReturn(Optional.of(banana()));
+        return request("BANANA", 20L, 2L, "1.29", null);
+    }
+
+    private void givenBananaBelongsToAnotherUser() {
+        when(productRepository.findByIdAndUserId(BANANA_ID, USER_ID)).thenReturn(Optional.empty());
     }
 
     private void givenCatalog(Product... products) {

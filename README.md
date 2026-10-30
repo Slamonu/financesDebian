@@ -115,6 +115,20 @@ On Windows:
 
 The skipped test is the PostgreSQL/Flyway Testcontainers test when Docker is not available.
 
+### Test conventions
+
+Every **unit test** (plain JUnit/Mockito, no Spring context) has **exactly one assert statement**:
+
+- One `assertThat`, `assertThatThrownBy` or Mockito `verify` per test. Asserts inside helper methods the test calls,
+  and inside `@BeforeEach`/`@AfterEach`, count too.
+- That statement may check one result in one go, e.g.
+  `assertThatThrownBy(...).isInstanceOf(X.class).hasMessage("...")` or `extracting(...).containsExactly(...)`.
+- Different behaviours get separate tests; the same check over several inputs becomes a `@ParameterizedTest`.
+
+`UnitTestAssertionConventionTest` enforces this on every `mvnw test` and lists the tests that break it.
+Spring/MockMvc integration tests, page contract tests (`*ContractTest`) and browser tests check whole flows and are
+not covered by the rule.
+
 ### Code coverage
 
 Every test run also records coverage with JaCoCo. Open the report after `mvnw test`:

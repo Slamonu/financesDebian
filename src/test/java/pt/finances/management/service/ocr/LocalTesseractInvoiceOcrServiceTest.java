@@ -3,6 +3,7 @@ package pt.finances.management.service.ocr;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pt.finances.management.invoice.process.ExternalProcessResult;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.from;
 
 class LocalTesseractInvoiceOcrServiceTest {
 
@@ -27,33 +29,36 @@ class LocalTesseractInvoiceOcrServiceTest {
     Path tempDirectory;
 
     @Test
-    void benchmarkCaptureUsesRawOcrConfigurationAndPreservesRenderedPages() throws Exception {
-        Path pdf = tempDirectory.resolve("invoice.pdf");
-        writePdfWithCenteredContent(pdf);
-        FakeProcessRunner processRunner = new FakeProcessRunner();
-        LocalTesseractInvoiceOcrService service = new LocalTesseractInvoiceOcrService(
-                "tesseract",
-                "por+eng",
-                300,
-                10,
-                1024 * 1024,
-                40_000_000,
-                true,
-                60,
-                processRunner
-        );
-
-        LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult result =
-                service.extractTextForBenchmark(pdf, tempDirectory.resolve("rendered"));
+    void benchmarkCaptureCountsRenderedPages() throws Exception {
+        LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult result = captureCenteredContentPdf(new FakeProcessRunner());
 
         assertThat(result.pages()).isEqualTo(1);
+    }
+
+    @Test
+    void benchmarkCaptureLabelsOcrTextPerPage() throws Exception {
+        LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult result = captureCenteredContentPdf(new FakeProcessRunner());
+
         assertThat(result.text()).contains("--- Page 1 ---").contains("TOTAL 12,50");
-        assertThat(result.renderedPageImages()).hasSize(1);
-        assertThat(result.renderedPageImages().getFirst()).exists();
-        assertThat(processRunner.ocrCommands()).singleElement().satisfies(command -> {
-            assertThat(command).contains("tesseract", "-l", "por+eng", "--psm", "6", "txt");
-            assertThat(command).contains("preserve_interword_spaces=1");
-        });
+    }
+
+    @Test
+    void benchmarkCapturePreservesRenderedPages() throws Exception {
+        LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult result = captureCenteredContentPdf(new FakeProcessRunner());
+
+        assertThat(result.renderedPageImages()).singleElement(InstanceOfAssertFactories.PATH).exists();
+    }
+
+    @Test
+    void benchmarkCaptureUsesRawOcrConfiguration() throws Exception {
+        FakeProcessRunner processRunner = new FakeProcessRunner();
+
+        captureCenteredContentPdf(processRunner);
+
+        assertThat(processRunner.ocrCommands())
+                .singleElement(InstanceOfAssertFactories.list(String.class))
+                .contains("tesseract", "-l", "por+eng", "--psm", "6", "txt")
+                .contains("preserve_interword_spaces=1");
     }
 
     @Test
@@ -72,25 +77,16 @@ class LocalTesseractInvoiceOcrServiceTest {
 
         LocalTesseractInvoiceOcrService.InvoiceOcrConfiguration configuration = service.configuration();
 
-        assertThat(configuration.languages()).isEqualTo("por");
-        assertThat(configuration.dpi()).isEqualTo(150);
-        assertThat(configuration.pageSegmentationMode()).isEqualTo(6);
-        assertThat(configuration.preprocessingEnabled()).isFalse();
+        assertThat(configuration)
+                .returns("por", from(LocalTesseractInvoiceOcrService.InvoiceOcrConfiguration::languages))
+                .returns(150, from(LocalTesseractInvoiceOcrService.InvoiceOcrConfiguration::dpi))
+                .returns(6, from(LocalTesseractInvoiceOcrService.InvoiceOcrConfiguration::pageSegmentationMode))
+                .returns(false, from(LocalTesseractInvoiceOcrService.InvoiceOcrConfiguration::preprocessingEnabled));
     }
 
     @Test
     void detectsContentCropBoxWithPadding() {
-        LocalTesseractInvoiceOcrService service = new LocalTesseractInvoiceOcrService(
-                "tesseract",
-                "por+eng",
-                300,
-                10,
-                1024 * 1024,
-                40_000_000,
-                true,
-                60,
-                new FakeProcessRunner()
-        );
+        LocalTesseractInvoiceOcrService service = ocrService(new FakeProcessRunner());
         BufferedImage image = new BufferedImage(1000, 1000, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
         try {
@@ -104,19 +100,47 @@ class LocalTesseractInvoiceOcrServiceTest {
 
         LocalTesseractInvoiceOcrService.CropBox crop = service.detectCropBox(image, 30);
 
-        assertThat(crop.status()).isEqualTo(LocalTesseractInvoiceOcrService.CropStatus.CROPPED);
-        assertThat(crop.x()).isLessThanOrEqualTo(390);
-        assertThat(crop.y()).isLessThanOrEqualTo(90);
-        assertThat(crop.width()).isLessThan(image.getWidth());
-        assertThat(crop.height()).isLessThan(image.getHeight());
+        assertThat(crop)
+                .returns(LocalTesseractInvoiceOcrService.CropStatus.CROPPED, from(LocalTesseractInvoiceOcrService.CropBox::status))
+                .matches(box -> box.x() <= 390, "x <= 390 (content left edge minus padding)")
+                .matches(box -> box.y() <= 90, "y <= 90 (content top edge minus padding)")
+                .matches(box -> box.width() < image.getWidth(), "width < image width")
+                .matches(box -> box.height() < image.getHeight(), "height < image height");
     }
 
     @Test
-    void benchmarkAutoCropPreservesOriginalAndRunsTesseractOnSelectedImage() throws Exception {
-        Path pdf = tempDirectory.resolve("receipt.pdf");
-        writeBlankPdf(pdf);
+    void benchmarkAutoCropPreservesOriginalPageImage() throws Exception {
+        LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult result = autoCropBlankPdf(new FakeProcessRunner());
+
+        assertThat(result.pageCaptures())
+                .singleElement()
+                .returns("page-001-original.png", from(capture -> capture.originalImage().getFileName().toString()));
+    }
+
+    @Test
+    void benchmarkAutoCropWritesSelectedOcrImage() throws Exception {
+        LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult result = autoCropBlankPdf(new FakeProcessRunner());
+
+        assertThat(result.pageCaptures())
+                .singleElement()
+                .extracting(LocalTesseractInvoiceOcrService.PageImageCapture::ocrImage, InstanceOfAssertFactories.PATH)
+                .exists();
+    }
+
+    @Test
+    void benchmarkAutoCropRunsTesseractOnSelectedImage() throws Exception {
         FakeProcessRunner processRunner = new FakeProcessRunner();
-        LocalTesseractInvoiceOcrService service = new LocalTesseractInvoiceOcrService(
+
+        LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult result = autoCropBlankPdf(processRunner);
+
+        assertThat(processRunner.ocrCommands())
+                .singleElement(InstanceOfAssertFactories.list(String.class))
+                .element(1, InstanceOfAssertFactories.STRING)
+                .endsWith(result.pageCaptures().getFirst().ocrImage().getFileName().toString());
+    }
+
+    private LocalTesseractInvoiceOcrService ocrService(FakeProcessRunner processRunner) {
+        return new LocalTesseractInvoiceOcrService(
                 "tesseract",
                 "por+eng",
                 300,
@@ -127,18 +151,25 @@ class LocalTesseractInvoiceOcrServiceTest {
                 60,
                 processRunner
         );
+    }
 
-        LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult result = service.extractTextForBenchmark(
+    private LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult captureCenteredContentPdf(FakeProcessRunner processRunner)
+            throws IOException {
+        Path pdf = tempDirectory.resolve("invoice.pdf");
+        writePdfWithCenteredContent(pdf);
+
+        return ocrService(processRunner).extractTextForBenchmark(pdf, tempDirectory.resolve("rendered"));
+    }
+
+    private LocalTesseractInvoiceOcrService.InvoiceOcrCaptureResult autoCropBlankPdf(FakeProcessRunner processRunner)
+            throws IOException {
+        Path pdf = tempDirectory.resolve("receipt.pdf");
+        writeBlankPdf(pdf);
+
+        return ocrService(processRunner).extractTextForBenchmark(
                 pdf,
                 tempDirectory.resolve("cropped"),
                 new LocalTesseractInvoiceOcrService.InvoiceOcrBenchmarkOptions(true, 30)
-        );
-
-        assertThat(result.pageCaptures()).hasSize(1);
-        assertThat(result.pageCaptures().getFirst().originalImage().getFileName().toString()).isEqualTo("page-001-original.png");
-        assertThat(result.pageCaptures().getFirst().ocrImage()).exists();
-        assertThat(processRunner.ocrCommands()).singleElement().satisfies(command ->
-                assertThat(command.get(1)).endsWith(result.pageCaptures().getFirst().ocrImage().getFileName().toString())
         );
     }
 

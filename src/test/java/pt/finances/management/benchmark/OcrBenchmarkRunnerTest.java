@@ -19,9 +19,10 @@ class OcrBenchmarkRunnerTest {
                 ? new OcrBenchmarkTool().runFromSystemProperties()
                 : new OcrBenchmarkTool().regenerateReports(Path.of(reportDirectory));
 
-        assertThat(runDirectory).isDirectory();
-        assertThat(runDirectory.resolve("REPORT.md")).exists();
-        assertThat(runDirectory.resolve("results.json")).exists();
-        assertThat(runDirectory.resolve("results.csv")).exists();
+        assertThat(runDirectory)
+                .isDirectory()
+                .isDirectoryContaining("glob:**/REPORT.md")
+                .isDirectoryContaining("glob:**/results.json")
+                .isDirectoryContaining("glob:**/results.csv");
     }
 }
