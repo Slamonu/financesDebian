@@ -99,13 +99,15 @@ class InvoiceReviewUiContractTest {
                 "async function loadDocuments()",
                 "renderDocuments(Array.isArray(body) ? body : [])",
                 "data-preview-document",
-                "previewSavedDocument(document)",
-                "renderDocumentDetails(document)",
-                "fetch(`/api/invoice-products/${encodeURIComponent(document.id)}/file`",
+                "previewSavedDocument(doc)",
+                "renderDocumentDetails(savedDocument)",
+                "fetch(`/api/invoice-products/${encodeURIComponent(savedDocument.id)}/file`",
                 "data-delete-document",
-                "deleteDocument(document.id)",
+                "deleteDocument(doc.id)",
                 "method: \"DELETE\""
         );
+        // A parameter named `document` shadows window.document and broke the saved list rendering (#68).
+        assertThat(javascript).doesNotContain("documents.forEach(document =>", "function renderDocumentDetails(document)");
     }
 
     @Test
@@ -117,8 +119,8 @@ class InvoiceReviewUiContractTest {
                 "file.type === \"application/pdf\"",
                 "document.createElement(\"iframe\")",
                 "invoice-pdf-preview-frame",
-                "document.contentType === \"application/pdf\"",
-                "String(document.contentType || \"\").startsWith(\"image/\")"
+                "savedDocument.contentType === \"application/pdf\"",
+                "String(savedDocument.contentType || \"\").startsWith(\"image/\")"
         );
         assertThat(styles).contains(
                 ".invoice-preview",
