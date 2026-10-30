@@ -2685,3 +2685,40 @@ tfoot td {
 .product-row.is-editing td {
     background: #f8fbff;
 }
+
+/* Sortable table headers */
+.sort-header {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+}
+
+.sort-header::after {
+    content: "\2195";
+    opacity: 0.35;
+    font-size: 11px;
+}
+
+th[aria-sort="ascending"] .sort-header::after {
+    content: "\25B2";
+    opacity: 1;
+}
+
+th[aria-sort="descending"] .sort-header::after {
+    content: "\25BC";
+    opacity: 1;
+}
+
+.sort-header:hover,
+.sort-header:focus-visible {
+    color: #1d4ed8;
+}

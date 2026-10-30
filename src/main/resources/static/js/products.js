@@ -19,6 +19,8 @@
     let units = [];
     let products = [];
     const editingIds = new Set();
+    const sortState = {key: "name", direction: "asc"};
+    const collator = new Intl.Collator(i18n.locale || "pt", {sensitivity: "base", numeric: true});
 
     if (!form || !tableBody || !pickerFactory) {
         return;
@@ -49,6 +51,14 @@
     searchForm.addEventListener("reset", () => {
         filterCategoryPicker.setValue("");
         window.setTimeout(renderProducts, 0);
+    });
+    document.querySelectorAll("[data-sort-key]").forEach(button => {
+        button.addEventListener("click", () => {
+            const key = button.dataset.sortKey;
+            sortState.direction = sortState.key === key && sortState.direction === "asc" ? "desc" : "asc";
+            sortState.key = key;
+            renderProducts();
+        });
     });
     refreshProducts();
 
@@ -135,23 +145,66 @@
 
     function renderProducts() {
         if (!products.length) {
-            tableBody.innerHTML = `<tr><td colspan="7">${escapeHtml(t("productsNoProducts", "No products stored yet."))}</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="6">${escapeHtml(t("productsNoProducts", "No products stored yet."))}</td></tr>`;
             summary.textContent = t("productsNoProducts", "No products stored yet.");
             return;
         }
-        const visible = filteredProducts();
+        const visible = sortProducts(filteredProducts());
+        updateSortHeaders();
         summary.textContent = visible.length === products.length
                 ? t("productsCount", "{count} product(s) stored.").replace("{count}", products.length)
                 : t("productsFilteredCount", "Showing {shown} of {count} product(s).")
                         .replace("{shown}", visible.length)
                         .replace("{count}", products.length);
         if (!visible.length) {
-            tableBody.innerHTML = `<tr><td colspan="7">${escapeHtml(t("productsNoMatches", "No products match the search."))}</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="6">${escapeHtml(t("productsNoMatches", "No products match the search."))}</td></tr>`;
             return;
         }
         tableBody.innerHTML = visible.map(product => productRowHtml(product, editingIds.has(String(product.id)))).join("");
         tableBody.querySelectorAll("tr[data-product-id]").forEach(row => {
             wireProductRow(row, visible.find(item => String(item.id) === row.dataset.productId));
+        });
+    }
+
+    /**
+     * Sorts by the active column. Products without a value for that column (no price, never bought)
+     * always go last, whatever the direction.
+     */
+    function sortProducts(list) {
+        const valueOf = sortValueGetters[sortState.key] || sortValueGetters.name;
+        const factor = sortState.direction === "desc" ? -1 : 1;
+        return [...list].sort((first, second) => {
+            const a = valueOf(first);
+            const b = valueOf(second);
+            if (a == null && b == null) {
+                return collator.compare(first.name || "", second.name || "");
+            }
+            if (a == null) {
+                return 1;
+            }
+            if (b == null) {
+                return -1;
+            }
+            const result = typeof a === "number" ? a - b : collator.compare(a, b);
+            return result !== 0 ? result * factor : collator.compare(first.name || "", second.name || "");
+        });
+    }
+
+    const sortValueGetters = {
+        name: product => product.name || "",
+        category: product => product.categoryPath || product.categoryName || "",
+        price: product => product.defaultUnitPrice == null ? null : Number(product.defaultUnitPrice),
+        vendor: product => {
+            const latest = purchasesOf(product)[0];
+            return latest ? vendorName(latest) : null;
+        }
+    };
+
+    function updateSortHeaders() {
+        document.querySelectorAll("[data-sort-column]").forEach(header => {
+            const active = header.dataset.sortColumn === sortState.key;
+            header.setAttribute("aria-sort", active ? (sortState.direction === "asc" ? "ascending" : "descending") : "none");
+            header.classList.toggle("is-sorted", active);
         });
     }
 
@@ -165,7 +218,6 @@
                 <td>${escapeHtml(product.unitName || "-")}</td>
                 <td>${escapeHtml(price)}</td>
                 <td class="product-bought-at-cell">${boughtAtHtml(product)}</td>
-                <td>${product.notes ? escapeHtml(product.notes) : '<span class="muted-text">-</span>'}</td>
                 <td class="actions-column">
                     <div class="table-action-row">
                         <button class="secondary-action compact-action" type="button" data-product-edit-start>${escapeHtml(t("productEdit", "Edit"))}</button>
@@ -185,9 +237,6 @@
                     <input class="inline-input" data-product-edit="defaultUnitPrice" type="number" min="0.0001" step="0.0001" value="${escapeHtml(product.defaultUnitPrice == null ? "" : product.defaultUnitPrice)}" aria-label="${escapeHtml(t("productDefaultUnitPrice", "Default unit price"))}">
                 </td>
                 <td class="product-bought-at-cell">${boughtAtHtml(product)}</td>
-                <td>
-                    <input class="inline-input" data-product-edit="notes" type="text" maxlength="255" value="${escapeHtml(product.notes || "")}" aria-label="${escapeHtml(t("productNotes", "Notes"))}">
-                </td>
                 <td class="actions-column">
                     <div class="table-action-row">
                         <button class="primary-action compact-action" type="button" data-product-save>${escapeHtml(t("productSave", "Save"))}</button>
@@ -301,12 +350,14 @@
     }
 
     function requestFromRow(row) {
+        const product = products.find(item => String(item.id) === row.dataset.productId);
         return normalizeRequest({
             name: editValue(row, "name"),
             categoryId: numberOrNull(editValue(row, "categoryId")),
             unitId: numberOrNull(editValue(row, "unitId")),
             defaultUnitPrice: numberOrNull(editValue(row, "defaultUnitPrice")),
-            notes: editValue(row, "notes")
+            // Notes are not shown in the list; keep the stored value when editing a row.
+            notes: product && product.notes ? product.notes : ""
         });
     }
 

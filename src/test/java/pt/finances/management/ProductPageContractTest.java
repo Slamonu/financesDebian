@@ -134,6 +134,30 @@ class ProductPageContractTest {
         assertThat(i18nFragment).contains("productEdit", "productCancelEdit", "productDeleteConfirm");
     }
 
+    @Test
+    void productListCanBeSortedAndHasNoNotesColumn() throws IOException {
+        String template = read(TEMPLATE);
+        String javascript = read(JAVASCRIPT);
+        String styles = read(STYLES);
+
+        assertThat(template).contains(
+                "data-sort-key=\"name\"",
+                "data-sort-key=\"category\"",
+                "data-sort-key=\"price\"",
+                "data-sort-key=\"vendor\"",
+                "aria-sort=\"ascending\""
+        );
+        assertThat(template).doesNotContain("<th th:text=\"#{products.notes}\">Notes</th>");
+        assertThat(javascript).contains(
+                "function sortProducts(list)",
+                "const sortValueGetters",
+                "function updateSortHeaders()",
+                "notes: product && product.notes ? product.notes : \"\""
+        );
+        assertThat(javascript).doesNotContain("data-product-edit=\"notes\"");
+        assertThat(styles).contains(".sort-header", "th[aria-sort=\"descending\"] .sort-header::after");
+    }
+
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
     }

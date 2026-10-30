@@ -109,12 +109,11 @@
                 <table>
                     <thead>
                     <tr>
-                        <th th:text="#{products.name}">Name</th>
-                        <th th:text="#{dashboard.category}">Category</th>
+                        <th data-sort-column="name" aria-sort="ascending"><button class="sort-header" type="button" data-sort-key="name" th:text="#{products.name}">Name</button></th>
+                        <th data-sort-column="category" aria-sort="none"><button class="sort-header" type="button" data-sort-key="category" th:text="#{dashboard.category}">Category</button></th>
                         <th th:text="#{products.unit}">Unit</th>
-                        <th th:text="#{products.defaultUnitPrice}">Default unit price</th>
-                        <th th:text="#{products.boughtAt}">Bought at</th>
-                        <th th:text="#{products.notes}">Notes</th>
+                        <th data-sort-column="price" aria-sort="none"><button class="sort-header" type="button" data-sort-key="price" th:text="#{products.defaultUnitPrice}">Default unit price</button></th>
+                        <th data-sort-column="vendor" aria-sort="none"><button class="sort-header" type="button" data-sort-key="vendor" th:text="#{products.boughtAt}">Bought at</button></th>
                         <th class="actions-column" th:text="#{categories.actions}">Actions</th>
                     </tr>
                     </thead>
