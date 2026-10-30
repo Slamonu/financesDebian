@@ -117,6 +117,23 @@ class ProductPageContractTest {
         );
     }
 
+    @Test
+    void productRowsAreReadOnlyUntilEditIsClicked() throws IOException {
+        String javascript = read(JAVASCRIPT);
+        String i18nFragment = read(I18N_FRAGMENT);
+
+        assertThat(javascript).contains(
+                "const editingIds = new Set();",
+                "function productRowHtml(product, editing)",
+                "editingIds.has(String(product.id))",
+                "data-product-edit-start",
+                "data-product-edit-cancel",
+                "function setRowEditing(row, product, editing)",
+                "editingIds.delete(row.dataset.productId);"
+        );
+        assertThat(i18nFragment).contains("productEdit", "productCancelEdit", "productDeleteConfirm");
+    }
+
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
     }

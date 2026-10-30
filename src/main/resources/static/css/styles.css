@@ -2675,3 +2675,13 @@ tfoot td {
 #productsTableBody select[data-product-edit="unitId"] {
     min-width: 84px;
 }
+
+/* Products: read-only rows, one row editable at a time on demand */
+.primary-action.compact-action {
+    min-height: 36px;
+    padding: 0 12px;
+}
+
+.product-row.is-editing td {
+    background: #f8fbff;
+}

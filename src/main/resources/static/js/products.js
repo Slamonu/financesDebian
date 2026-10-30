@@ -18,6 +18,7 @@
     let categories = [];
     let units = [];
     let products = [];
+    const editingIds = new Set();
 
     if (!form || !tableBody || !pickerFactory) {
         return;
@@ -148,8 +149,33 @@
             tableBody.innerHTML = `<tr><td colspan="7">${escapeHtml(t("productsNoMatches", "No products match the search."))}</td></tr>`;
             return;
         }
-        tableBody.innerHTML = visible.map(product => `
-            <tr data-product-id="${escapeHtml(product.id)}">
+        tableBody.innerHTML = visible.map(product => productRowHtml(product, editingIds.has(String(product.id)))).join("");
+        tableBody.querySelectorAll("tr[data-product-id]").forEach(row => {
+            wireProductRow(row, visible.find(item => String(item.id) === row.dataset.productId));
+        });
+    }
+
+    function productRowHtml(product, editing) {
+        if (!editing) {
+            const price = product.defaultUnitPrice == null ? "-" : formatMoney(product.defaultUnitPrice);
+            return `
+            <tr data-product-id="${escapeHtml(product.id)}" class="product-row is-readonly">
+                <td><strong>${escapeHtml(product.name)}</strong></td>
+                <td>${escapeHtml(String(product.categoryPath || "-").replace(/\s*\/\s*/g, " › "))}</td>
+                <td>${escapeHtml(product.unitName || "-")}</td>
+                <td>${escapeHtml(price)}</td>
+                <td class="product-bought-at-cell">${boughtAtHtml(product)}</td>
+                <td>${product.notes ? escapeHtml(product.notes) : '<span class="muted-text">-</span>'}</td>
+                <td class="actions-column">
+                    <div class="table-action-row">
+                        <button class="secondary-action compact-action" type="button" data-product-edit-start>${escapeHtml(t("productEdit", "Edit"))}</button>
+                        <button class="danger-action compact-action" type="button" data-product-delete>${escapeHtml(t("productDelete", "Delete"))}</button>
+                    </div>
+                </td>
+            </tr>`;
+        }
+        return `
+            <tr data-product-id="${escapeHtml(product.id)}" class="product-row is-editing">
                 <td>
                     <input class="inline-input" data-product-edit="name" type="text" maxlength="255" value="${escapeHtml(product.name)}" aria-label="${escapeHtml(t("productName", "Product name"))}">
                 </td>
@@ -164,29 +190,69 @@
                 </td>
                 <td class="actions-column">
                     <div class="table-action-row">
-                        <button class="secondary-action compact-action" type="button" data-product-save>${escapeHtml(t("productSave", "Save"))}</button>
-                        <button class="danger-action compact-action" type="button" data-product-delete>${escapeHtml(t("productDelete", "Delete"))}</button>
+                        <button class="primary-action compact-action" type="button" data-product-save>${escapeHtml(t("productSave", "Save"))}</button>
+                        <button class="secondary-action compact-action" type="button" data-product-edit-cancel>${escapeHtml(t("productCancelEdit", "Cancel"))}</button>
                     </div>
                 </td>
-            </tr>
-        `).join("");
-        tableBody.querySelectorAll("tr[data-product-id]").forEach(row => {
-            const product = visible.find(item => String(item.id) === row.dataset.productId);
+            </tr>`;
+    }
+
+    function wireProductRow(row, product) {
+        if (!product) {
+            return;
+        }
+        const id = String(product.id);
+        if (editingIds.has(id)) {
             const picker = pickerFactory.create({
                 categories,
-                value: product ? product.categoryId : "",
+                value: product.categoryId,
                 dataset: {productEdit: "categoryId"},
                 ariaLabel: t("productCategory", "Category"),
                 compact: true
             });
             row.querySelector("[data-category-picker-slot]").appendChild(picker.element);
-        });
-        tableBody.querySelectorAll("[data-product-save]").forEach(button => {
-            button.addEventListener("click", updateProduct);
-        });
-        tableBody.querySelectorAll("[data-product-delete]").forEach(button => {
-            button.addEventListener("click", deleteProduct);
-        });
+            row.querySelector("[data-product-save]").addEventListener("click", updateProduct);
+            row.querySelector("[data-product-edit-cancel]").addEventListener("click", () => setRowEditing(row, product, false));
+            const nameInput = row.querySelector('[data-product-edit="name"]');
+            row.addEventListener("keydown", event => {
+                if (event.target.closest(".category-picker")) {
+                    return;
+                }
+                if (event.key === "Escape") {
+                    setRowEditing(row, product, false);
+                }
+                if (event.key === "Enter" && event.target.matches("input")) {
+                    event.preventDefault();
+                    row.querySelector("[data-product-save]").click();
+                }
+            });
+            return nameInput;
+        }
+        row.querySelector("[data-product-edit-start]").addEventListener("click", () => setRowEditing(row, product, true));
+        row.querySelector("[data-product-delete]").addEventListener("click", deleteProduct);
+        return null;
+    }
+
+    function setRowEditing(row, product, editing) {
+        const id = String(product.id);
+        if (editing) {
+            editingIds.add(id);
+        } else {
+            editingIds.delete(id);
+        }
+        const template = document.createElement("tbody");
+        template.innerHTML = productRowHtml(product, editing);
+        const newRow = template.firstElementChild;
+        row.replaceWith(newRow);
+        const focusTarget = wireProductRow(newRow, product);
+        if (focusTarget) {
+            focusTarget.focus();
+        } else {
+            const editButton = newRow.querySelector("[data-product-edit-start]");
+            if (editButton) {
+                editButton.focus();
+            }
+        }
     }
 
     async function updateProduct(event) {
@@ -200,6 +266,7 @@
                 method: "PUT",
                 body: JSON.stringify(request)
             });
+            editingIds.delete(row.dataset.productId);
             await refreshProducts();
             setStatus(t("productUpdated", "Product updated."), "success");
         } catch (error) {
@@ -209,6 +276,9 @@
 
     async function deleteProduct(event) {
         const row = event.currentTarget.closest("tr");
+        if (!window.confirm(t("productDeleteConfirm", "Delete this product?"))) {
+            return;
+        }
         try {
             await apiFetch(`/api/products/${encodeURIComponent(row.dataset.productId)}`, {
                 method: "DELETE"
