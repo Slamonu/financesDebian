@@ -11,11 +11,11 @@ public interface InvoiceProductRepository extends JpaRepository<InvoiceProduct, 
 
     /**
      * Purchase lines of the user that are linked to a catalog product, newest purchase first.
-     * Each row: productId, vendorId, vendorName, purchaseDate, uploadedAt, quantity, unit, unitPrice, totalPrice.
+     * Each row: productId, vendorId, vendorName, purchaseDate, uploadedAt, quantity, unit, unitPrice, totalPrice, discountAmount.
      */
     @Query("""
             select l.product.id, v.id, v.name, d.purchaseDate, d.uploadedAt,
-                   l.quantity, l.unit, l.unitPrice, l.totalPrice
+                   l.quantity, l.unit, l.unitPrice, l.totalPrice, l.discountAmount
             from InvoiceProduct l
             join l.document d
             left join d.vendor v

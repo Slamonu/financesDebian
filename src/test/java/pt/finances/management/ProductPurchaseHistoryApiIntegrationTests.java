@@ -122,6 +122,7 @@ class ProductPurchaseHistoryApiIntegrationTests {
                 .andExpect(jsonPath("$[0].purchases[0].purchaseCount").value(2))
                 .andExpect(jsonPath("$[0].purchases[0].lastPurchaseDate").value("2026-06-13"))
                 .andExpect(jsonPath("$[0].purchases[0].lastUnitPrice").value(1.29))
+                .andExpect(jsonPath("$[0].purchases[0].lastPricePaidPerUnit").value(1.29))
                 .andExpect(jsonPath("$[0].purchases[0].unit").value("kg"))
                 .andExpect(jsonPath("$[0].purchases[1].vendorName").value("Mercadona"))
                 .andExpect(jsonPath("$[0].purchases[1].purchaseCount").value(1))

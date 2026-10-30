@@ -149,7 +149,7 @@ public class ProductService {
                     counts.get(productId + ":" + vendorKey),
                     (LocalDate) row[3],
                     (BigDecimal) row[7],
-                    pricePaidPerUnit((BigDecimal) row[8], (BigDecimal) row[5]),
+                    pricePaidPerUnit((BigDecimal) row[7], (BigDecimal) row[9], (BigDecimal) row[5]),
                     (String) row[6]
             )));
             result.put(productId, summaries);
@@ -157,11 +157,19 @@ public class ProductService {
         return result;
     }
 
-    private BigDecimal pricePaidPerUnit(BigDecimal totalPrice, BigDecimal quantity) {
-        if (totalPrice == null || quantity == null || quantity.signum() <= 0) {
+    /**
+     * Unit price minus the line discount spread over the quantity. Uses the unit price rather than the
+     * rounded line total, so a line without discount reports exactly its shelf price.
+     */
+    private BigDecimal pricePaidPerUnit(BigDecimal unitPrice, BigDecimal discountAmount, BigDecimal quantity) {
+        if (unitPrice == null) {
             return null;
         }
-        return totalPrice.divide(quantity, 4, RoundingMode.HALF_UP);
+        if (discountAmount == null || discountAmount.signum() == 0 || quantity == null || quantity.signum() <= 0) {
+            return unitPrice;
+        }
+        return unitPrice.subtract(discountAmount.divide(quantity, 6, RoundingMode.HALF_UP))
+                .setScale(4, RoundingMode.HALF_UP);
     }
 
     private ProductResponseDTO toResponse(Product product, List<ProductPurchaseSummaryDTO> purchases) {
