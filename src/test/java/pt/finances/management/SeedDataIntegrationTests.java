@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.finances.management.repository.ExpenseRepository;
@@ -49,6 +50,9 @@ class SeedDataIntegrationTests {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @Test
     void seededTestUserCanLoginAndAccessSeededExpenseAndProfitRecords() throws Exception {
         var testUser = userRepository.findByEmailIgnoreCase(TEST_USER_EMAIL).orElseThrow();
@@ -91,5 +95,16 @@ class SeedDataIntegrationTests {
                 .andExpect(jsonPath("$", hasSize(20)))
                 .andExpect(jsonPath("$[0].category").value("Reembolso de serviços"))
                 .andExpect(jsonPath("$[0].categoryPath").value("Reembolsos / Reembolso de serviços"));
+    }
+
+    @Test
+    void testsLoadTheBaseSeedOnlyWithoutTheLocalProductCatalog() {
+        Integer products = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM PRODUCT", Integer.class);
+        Integer vendors = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM VENDOR", Integer.class);
+        Integer litre = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM FINANCE_UNIT WHERE NAME = 'l'", Integer.class);
+
+        assertThat(products).isZero();
+        assertThat(vendors).isZero();
+        assertThat(litre).isZero();
     }
 }

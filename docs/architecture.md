@@ -585,7 +585,7 @@ Production schema is controlled by Flyway migrations:
 | `V7__add_invoice_product_documents.sql` | uploaded invoice product documents and line items |
 | `V8__add_product_catalog.sql` | per-user product catalog |
 
-Local development uses `schema.sql` and `data.sql` for fast startup with seed data. Production avoids SQL initialization and validates JPA mappings against Flyway-managed schema.
+Local development uses `schema.sql`, `data.sql` and the local-only `seed/dev-catalog.sql` (default product catalog, loaded through `spring.sql.init.data-locations`) for fast startup with seed data. Tests load `data.sql` only. Production avoids SQL initialization and validates JPA mappings against Flyway-managed schema.
 
 ## 14. Error Handling
 

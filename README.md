@@ -92,7 +92,7 @@ Then open:
 http://localhost:8080
 ```
 
-The local profile uses an in-memory H2 database and loads seed data from `schema.sql` and `data.sql`.
+The local profile uses an in-memory H2 database and loads seed data from `schema.sql`, `data.sql` and `seed/dev-catalog.sql`. The catalog seed gives the demo user a ready-made set of expense categories, units, vendors and about 115 products taken from real receipts, so the Products, Vendors and Invoice products pages can be tested right after startup. Tests load `data.sql` only, and production never runs these scripts.
 
 Demo login:
 
