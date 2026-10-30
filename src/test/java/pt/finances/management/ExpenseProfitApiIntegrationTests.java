@@ -180,7 +180,8 @@ class ExpenseProfitApiIntegrationTests {
         mockMvc.perform(get("/products"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"productForm\"")))
-                .andExpect(content().string(containsString("id=\"productCategorySelect\"")))
+                .andExpect(content().string(containsString("id=\"productCategoryPicker\"")))
+                .andExpect(content().string(containsString("/js/category-picker.js")))
                 .andExpect(content().string(containsString("id=\"productUnitSelect\"")))
                 .andExpect(content().string(containsString("id=\"productsTableBody\"")))
                 .andExpect(content().string(containsString("/js/products.js")));

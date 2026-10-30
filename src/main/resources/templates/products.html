@@ -8,6 +8,7 @@
     <link rel="stylesheet" th:href="@{/css/styles.css}">
     <script th:src="@{/js/auth-guard.js}"></script>
     <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/category-picker.js}" defer></script>
     <script th:src="@{/js/products.js}" defer></script>
 </head>
 <body>
@@ -20,39 +21,78 @@
                 <p class="eyebrow" th:text="#{products.eyebrow}">Catalog</p>
                 <h1 th:text="#{products.heading}">Products</h1>
             </div>
-            <button class="secondary-action" type="button" id="refreshProducts" th:text="#{dashboard.refresh}">Refresh</button>
+            <div class="page-heading-actions">
+                <button class="secondary-action" type="button" id="refreshProducts" th:text="#{dashboard.refresh}">Refresh</button>
+                <button class="primary-action" type="button" id="toggleProductForm" aria-expanded="false" aria-controls="productFormPanel" th:text="#{products.newProduct}">New product</button>
+            </div>
         </header>
 
-        <section class="panel span-1">
+        <section class="panel span-3 product-form-panel" id="productFormPanel" hidden>
             <form id="productForm">
                 <div class="form-header">
                     <h2 th:text="#{products.newProduct}">New product</h2>
                 </div>
 
-                <label for="productName" th:text="#{products.name}">Name</label>
-                <input id="productName" name="name" type="text" maxlength="255" required>
+                <div class="product-form-grid">
+                    <div>
+                        <label for="productName" th:text="#{products.name}">Name</label>
+                        <input id="productName" name="name" type="text" maxlength="255" required>
+                    </div>
+                    <div>
+                        <label th:text="#{dashboard.category}">Category</label>
+                        <div id="productCategoryPicker"></div>
+                    </div>
+                    <div>
+                        <label for="productUnitSelect" th:text="#{products.unit}">Unit</label>
+                        <select id="productUnitSelect" name="unitId" required>
+                            <option value="" th:text="#{js.invoiceProductsSelectUnit}">Select unit</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="productDefaultUnitPrice" th:text="#{products.defaultUnitPrice}">Default unit price</label>
+                        <input id="productDefaultUnitPrice" name="defaultUnitPrice" type="number" min="0.0001" step="0.0001">
+                    </div>
+                    <div>
+                        <label for="productNotes" th:text="#{products.notes}">Notes</label>
+                        <input id="productNotes" name="notes" type="text" maxlength="255">
+                    </div>
+                </div>
 
-                <label for="productCategorySelect" th:text="#{dashboard.category}">Category</label>
-                <select id="productCategorySelect" name="categoryId" required>
-                    <option value="" th:text="#{category.selectPlaceholder}">Select a category</option>
-                </select>
-
-                <label for="productUnitSelect" th:text="#{products.unit}">Unit</label>
-                <select id="productUnitSelect" name="unitId" required>
-                    <option value="" th:text="#{js.invoiceProductsSelectUnit}">Select unit</option>
-                </select>
-
-                <label for="productDefaultUnitPrice" th:text="#{products.defaultUnitPrice}">Default unit price</label>
-                <input id="productDefaultUnitPrice" name="defaultUnitPrice" type="number" min="0.0001" step="0.0001">
-
-                <label for="productNotes" th:text="#{products.notes}">Notes</label>
-                <input id="productNotes" name="notes" type="text" maxlength="255">
-
-                <button type="submit" th:text="#{products.create}">Create product</button>
+                <div class="button-row product-form-actions">
+                    <button type="submit" th:text="#{products.create}">Create product</button>
+                    <button class="secondary-action" type="button" id="cancelProductForm" th:text="#{products.cancel}">Cancel</button>
+                </div>
             </form>
         </section>
 
-        <section class="panel span-2">
+        <section class="panel span-3 product-search-panel">
+            <form id="productSearchForm" role="search">
+                <div class="form-header">
+                    <h2 th:text="#{products.searchTitle}">Search products</h2>
+                </div>
+                <div class="product-search-grid">
+                    <div>
+                        <label for="productSearchQuery" th:text="#{products.searchLabel}">Search</label>
+                        <input id="productSearchQuery" name="query" type="search" th:placeholder="#{products.searchPlaceholder}" placeholder="Name, notes or category">
+                    </div>
+                    <div>
+                        <label th:text="#{dashboard.category}">Category</label>
+                        <div id="productFilterCategoryPicker"></div>
+                    </div>
+                    <div>
+                        <label for="productFilterUnitSelect" th:text="#{products.unit}">Unit</label>
+                        <select id="productFilterUnitSelect" name="unitId">
+                            <option value="" th:text="#{products.allUnits}">All units</option>
+                        </select>
+                    </div>
+                    <div class="product-search-actions">
+                        <button class="secondary-action" type="reset" id="clearProductSearch" th:text="#{filters.clear}">Clear</button>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel span-3">
             <div class="table-header">
                 <div>
                     <h2 th:text="#{products.savedProducts}">Saved products</h2>

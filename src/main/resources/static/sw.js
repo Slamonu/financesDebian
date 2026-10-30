@@ -1,4 +1,4 @@
-const CACHE_VERSION = "my-wallet-pwa-v11";
+const CACHE_VERSION = "my-wallet-pwa-v12";
 const APP_SHELL_CACHE = `${CACHE_VERSION}:app-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}:runtime`;
 const API_CACHE = `${CACHE_VERSION}:api`;
@@ -18,6 +18,7 @@ const APP_SHELL_URLS = [
     "/js/auth-page.js",
     "/js/finance-records.js",
     "/js/categories.js",
+    "/js/category-picker.js",
     "/js/products.js",
     "/js/invoice-products.js",
     "/js/ai-invoice-reader.js",

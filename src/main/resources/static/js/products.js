@@ -2,23 +2,64 @@
     const i18n = window.financeI18n || {locale: "en", messages: {}};
     const messages = i18n.messages || {};
     const refreshButton = document.getElementById("refreshProducts");
+    const toggleFormButton = document.getElementById("toggleProductForm");
+    const cancelFormButton = document.getElementById("cancelProductForm");
+    const formPanel = document.getElementById("productFormPanel");
     const form = document.getElementById("productForm");
+    const searchForm = document.getElementById("productSearchForm");
+    const searchInput = document.getElementById("productSearchQuery");
+    const filterUnitSelect = document.getElementById("productFilterUnitSelect");
     const statusText = document.getElementById("productsStatus");
     const summary = document.getElementById("productsSummary");
-    const categorySelect = document.getElementById("productCategorySelect");
     const unitSelect = document.getElementById("productUnitSelect");
     const tableBody = document.getElementById("productsTableBody");
+    const pickerFactory = window.FinanceCategoryPicker;
     let categories = [];
     let units = [];
     let products = [];
 
-    if (!form || !tableBody) {
+    if (!form || !tableBody || !pickerFactory) {
         return;
     }
 
+    const formCategoryPicker = pickerFactory.create({
+        name: "categoryId",
+        ariaLabel: t("productCategory", "Category")
+    });
+    document.getElementById("productCategoryPicker").appendChild(formCategoryPicker.element);
+
+    const filterCategoryPicker = pickerFactory.create({
+        allowAll: true,
+        allLabel: t("categoryPickerAll", "All categories"),
+        ariaLabel: t("productFilterCategory", "Filter by category"),
+        onChange: renderProducts
+    });
+    document.getElementById("productFilterCategoryPicker").appendChild(filterCategoryPicker.element);
+
     refreshButton.addEventListener("click", refreshProducts);
+    toggleFormButton.addEventListener("click", () => setFormVisible(formPanel.hidden));
+    cancelFormButton.addEventListener("click", () => setFormVisible(false));
     form.addEventListener("submit", createProduct);
+    searchForm.addEventListener("submit", event => event.preventDefault());
+    searchInput.addEventListener("input", renderProducts);
+    filterUnitSelect.addEventListener("change", renderProducts);
+    searchForm.addEventListener("reset", () => {
+        filterCategoryPicker.setValue("");
+        window.setTimeout(renderProducts, 0);
+    });
     refreshProducts();
+
+    function setFormVisible(visible) {
+        formPanel.hidden = !visible;
+        toggleFormButton.setAttribute("aria-expanded", String(visible));
+        toggleFormButton.textContent = visible ? t("productHideForm", "Close new product") : t("productShowForm", "New product");
+        if (visible) {
+            document.getElementById("productName").focus();
+        } else {
+            form.reset();
+            formCategoryPicker.setValue("");
+        }
+    }
 
     async function refreshProducts() {
         try {
@@ -27,9 +68,11 @@
                 apiFetch("/api/units"),
                 apiFetch("/api/products")
             ]);
-            categories = Array.isArray(categoryData) ? categoryData : [];
+            categories = (Array.isArray(categoryData) ? categoryData : []).filter(category => !category.type || category.type === "EXPENSE");
             units = Array.isArray(unitData) ? unitData : [];
             products = Array.isArray(productData) ? productData : [];
+            formCategoryPicker.setCategories(categories);
+            filterCategoryPicker.setCategories(categories);
             populateReferenceSelects();
             renderProducts();
             setStatus(t("productsLoaded", "Products loaded."), "success");
@@ -49,12 +92,37 @@
                 method: "POST",
                 body: JSON.stringify(request)
             });
-            form.reset();
+            setFormVisible(false);
             await refreshProducts();
             setStatus(t("productCreated", "Product created."), "success");
         } catch (error) {
             setStatus(error.message || t("requestFailed", "Request failed"), "error");
         }
+    }
+
+    function filteredProducts() {
+        const query = pickerFactory.normalize(searchInput.value);
+        const categoryId = filterCategoryPicker.getValue();
+        const unitId = filterUnitSelect.value;
+        const categoriesById = new Map(categories.map(category => [String(category.id), category]));
+        return products.filter(product => {
+            if (unitId && String(product.unitId) !== unitId) {
+                return false;
+            }
+            if (categoryId) {
+                const category = categoriesById.get(String(product.categoryId));
+                const inCategory = String(product.categoryId) === categoryId
+                        || (category && String(category.parentCategoryId) === categoryId);
+                if (!inCategory) {
+                    return false;
+                }
+            }
+            if (query) {
+                const haystack = pickerFactory.normalize([product.name, product.notes, product.categoryPath, product.unitName].join(" "));
+                return query.split(/\s+/).every(term => haystack.includes(term));
+            }
+            return true;
+        });
     }
 
     function renderProducts() {
@@ -63,13 +131,22 @@
             summary.textContent = t("productsNoProducts", "No products stored yet.");
             return;
         }
-        summary.textContent = t("productsCount", "{count} product(s) stored.").replace("{count}", products.length);
-        tableBody.innerHTML = products.map(product => `
+        const visible = filteredProducts();
+        summary.textContent = visible.length === products.length
+                ? t("productsCount", "{count} product(s) stored.").replace("{count}", products.length)
+                : t("productsFilteredCount", "Showing {shown} of {count} product(s).")
+                        .replace("{shown}", visible.length)
+                        .replace("{count}", products.length);
+        if (!visible.length) {
+            tableBody.innerHTML = `<tr><td colspan="6">${escapeHtml(t("productsNoMatches", "No products match the search."))}</td></tr>`;
+            return;
+        }
+        tableBody.innerHTML = visible.map(product => `
             <tr data-product-id="${escapeHtml(product.id)}">
                 <td>
                     <input class="inline-input" data-product-edit="name" type="text" maxlength="255" value="${escapeHtml(product.name)}" aria-label="${escapeHtml(t("productName", "Product name"))}">
                 </td>
-                <td>${selectHtml("categoryId", categories, product.categoryId, categoryLabel)}</td>
+                <td class="product-category-cell" data-category-picker-slot></td>
                 <td>${selectHtml("unitId", units, product.unitId, unit => unit.name || "")}</td>
                 <td>
                     <input class="inline-input" data-product-edit="defaultUnitPrice" type="number" min="0.0001" step="0.0001" value="${escapeHtml(product.defaultUnitPrice == null ? "" : product.defaultUnitPrice)}" aria-label="${escapeHtml(t("productDefaultUnitPrice", "Default unit price"))}">
@@ -85,6 +162,17 @@
                 </td>
             </tr>
         `).join("");
+        tableBody.querySelectorAll("tr[data-product-id]").forEach(row => {
+            const product = visible.find(item => String(item.id) === row.dataset.productId);
+            const picker = pickerFactory.create({
+                categories,
+                value: product ? product.categoryId : "",
+                dataset: {productEdit: "categoryId"},
+                ariaLabel: t("productCategory", "Category"),
+                compact: true
+            });
+            row.querySelector("[data-category-picker-slot]").appendChild(picker.element);
+        });
         tableBody.querySelectorAll("[data-product-save]").forEach(button => {
             button.addEventListener("click", updateProduct);
         });
@@ -163,8 +251,8 @@
     }
 
     function populateReferenceSelects() {
-        populateSelect(categorySelect, categories, t("categorySelectPlaceholder", "Select a category"), categoryLabel);
         populateSelect(unitSelect, units, t("invoiceProductsSelectUnit", "Select unit"), unit => unit.name || "");
+        populateSelect(filterUnitSelect, units, t("productsAllUnits", "All units"), unit => unit.name || "");
     }
 
     function populateSelect(select, values, placeholder, labelFactory) {
@@ -223,10 +311,6 @@
             throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
         }
         return body;
-    }
-
-    function categoryLabel(category) {
-        return category.categoryPath || category.name || "";
     }
 
     function editValue(row, field) {
