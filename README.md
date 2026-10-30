@@ -113,13 +113,18 @@ On Windows:
 .\mvnw.cmd test
 ```
 
-Current local result during review:
+The skipped test is the PostgreSQL/Flyway Testcontainers test when Docker is not available.
+
+### Code coverage
+
+Every test run also records coverage with JaCoCo. Open the report after `mvnw test`:
 
 ```text
-77 tests, 0 failures, 1 skipped
+target/site/jacoco/index.html   (HTML, per package/class/line)
+target/site/jacoco/jacoco.xml   (machine-readable, for CI or IDE plugins)
 ```
 
-The skipped test is the PostgreSQL/Flyway Testcontainers test when Docker is not available.
+There is no minimum coverage rule yet; use the report to find untested branches.
 
 ## Production Profile
 
