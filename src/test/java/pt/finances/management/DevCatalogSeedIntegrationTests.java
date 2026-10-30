@@ -6,6 +6,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.finances.management.invoice.parser.PortugueseNifValidator;
 import tools.jackson.databind.ObjectMapper;
@@ -85,6 +86,7 @@ class DevCatalogSeedIntegrationTests {
     }
 
     @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void newCategoriesUnitsVendorsAndProductsAreCreatedOnTheFirstAttempt() throws Exception {
         String token = login();
 
