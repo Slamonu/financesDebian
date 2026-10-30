@@ -15,6 +15,8 @@
     let loadedFromOfflineCache = false;
     let loadedCategories = [];
     let loadedUnits = [];
+    // Rows are read-only until their Edit button is clicked. Keys look like "category:12" or "unit:3".
+    const editingKeys = new Set();
 
     function init() {
         if (!window.financeAuth.getToken()) {
@@ -163,32 +165,56 @@
             return;
         }
 
-        tableBody.innerHTML = [...categories].sort(compareCategories).map(category => `
-            <tr data-category-id="${category.id}" data-category-type="${type}" data-parent-category-id="${category.parentCategoryId || ""}">
+        tableBody.innerHTML = [...categories].sort(compareCategories).map(category => {
+            const editing = editingKeys.has(categoryKey(category.id));
+            return `
+            <tr data-category-id="${category.id}" data-category-type="${type}" data-parent-category-id="${category.parentCategoryId || ""}"${editing ? ' class="is-editing"' : ""}>
                 <td>${escapeHtml(category.parentCategoryName || "")}</td>
                 <td>
-                    <input class="inline-input" type="text" maxlength="100" value="${escapeHtml(category.name)}" aria-label="${escapeHtml(t("categoryName", "Category name"))}">
+                    ${editing
+                        ? `<input class="inline-input" type="text" maxlength="100" value="${escapeHtml(category.name)}" aria-label="${escapeHtml(t("categoryName", "Category name"))}" data-category-name>`
+                        : `<span data-category-name-text>${escapeHtml(category.name)}</span>`}
                 </td>
                 <td>
                     <div class="table-action-row">
-                        <button class="secondary-action" type="button" data-category-save>${escapeHtml(t("categorySave", "Save"))}</button>
+                        ${editing
+                            ? `<button class="secondary-action" type="button" data-category-save>${escapeHtml(t("categorySave", "Save"))}</button>
+                        <button class="secondary-action" type="button" data-category-cancel>${escapeHtml(t("recordCancel", "Cancel"))}</button>`
+                            : `<button class="secondary-action" type="button" data-category-edit>${escapeHtml(t("recordEdit", "Edit"))}</button>`}
                         <button class="danger-action" type="button" data-category-delete>${escapeHtml(t("categoryDelete", "Delete"))}</button>
                     </div>
                 </td>
             </tr>
-        `).join("");
+        `;
+        }).join("");
 
+        tableBody.querySelectorAll("[data-category-edit]").forEach(button => {
+            button.addEventListener("click", event => {
+                startEditing(categoryKey(event.currentTarget.closest("tr").dataset.categoryId));
+            });
+        });
+        tableBody.querySelectorAll("[data-category-cancel]").forEach(button => {
+            button.addEventListener("click", event => {
+                stopEditing(categoryKey(event.currentTarget.closest("tr").dataset.categoryId));
+            });
+        });
         tableBody.querySelectorAll("[data-category-save]").forEach(button => {
             button.addEventListener("click", updateCategory);
         });
         tableBody.querySelectorAll("[data-category-delete]").forEach(button => {
             button.addEventListener("click", deleteCategory);
         });
+        tableBody.querySelectorAll("[data-category-name]").forEach(input => {
+            input.addEventListener("keydown", event => {
+                const row = event.currentTarget.closest("tr");
+                handleEditKeys(event, categoryKey(row.dataset.categoryId), row.querySelector("[data-category-save]"));
+            });
+        });
     }
 
     async function updateCategory(event) {
         const row = event.currentTarget.closest("tr");
-        const input = row.querySelector("input");
+        const input = row.querySelector("[data-category-name]");
         const name = input.value.trim();
         if (!name) {
             setStatus(t("categoryRequired", "Choose or create a category."), "error");
@@ -204,6 +230,7 @@
                     parentCategoryId: numberOrNull(row.dataset.parentCategoryId)
                 })
             });
+            editingKeys.delete(categoryKey(row.dataset.categoryId));
             await refreshReferenceData();
             setStatus(t("categoryUpdated", "Category updated."), "success");
         } catch (error) {
@@ -221,31 +248,94 @@
             return;
         }
 
-        unitsTableBody.innerHTML = [...units].sort(compareUnits).map(unit => `
-            <tr data-unit-id="${unit.id}">
+        unitsTableBody.innerHTML = [...units].sort(compareUnits).map(unit => {
+            const editing = editingKeys.has(unitKey(unit.id));
+            return `
+            <tr data-unit-id="${unit.id}"${editing ? ' class="is-editing"' : ""}>
                 <td>
-                    <input class="inline-input" type="text" maxlength="50" value="${escapeHtml(unit.name)}" aria-label="${escapeHtml(t("unitName", "Unit"))}">
+                    ${editing
+                        ? `<input class="inline-input" type="text" maxlength="50" value="${escapeHtml(unit.name)}" aria-label="${escapeHtml(t("unitName", "Unit"))}" data-unit-name>`
+                        : `<span data-unit-name-text>${escapeHtml(unit.name)}</span>`}
                 </td>
                 <td>
                     <div class="table-action-row">
-                        <button class="secondary-action" type="button" data-unit-save>${escapeHtml(t("unitSave", "Save"))}</button>
+                        ${editing
+                            ? `<button class="secondary-action" type="button" data-unit-save>${escapeHtml(t("unitSave", "Save"))}</button>
+                        <button class="secondary-action" type="button" data-unit-cancel>${escapeHtml(t("recordCancel", "Cancel"))}</button>`
+                            : `<button class="secondary-action" type="button" data-unit-edit>${escapeHtml(t("recordEdit", "Edit"))}</button>`}
                         <button class="danger-action" type="button" data-unit-delete>${escapeHtml(t("unitDelete", "Delete"))}</button>
                     </div>
                 </td>
             </tr>
-        `).join("");
+        `;
+        }).join("");
 
+        unitsTableBody.querySelectorAll("[data-unit-edit]").forEach(button => {
+            button.addEventListener("click", event => {
+                startEditing(unitKey(event.currentTarget.closest("tr").dataset.unitId));
+            });
+        });
+        unitsTableBody.querySelectorAll("[data-unit-cancel]").forEach(button => {
+            button.addEventListener("click", event => {
+                stopEditing(unitKey(event.currentTarget.closest("tr").dataset.unitId));
+            });
+        });
         unitsTableBody.querySelectorAll("[data-unit-save]").forEach(button => {
             button.addEventListener("click", updateUnit);
         });
         unitsTableBody.querySelectorAll("[data-unit-delete]").forEach(button => {
             button.addEventListener("click", deleteUnit);
         });
+        unitsTableBody.querySelectorAll("[data-unit-name]").forEach(input => {
+            input.addEventListener("keydown", event => {
+                const row = event.currentTarget.closest("tr");
+                handleEditKeys(event, unitKey(row.dataset.unitId), row.querySelector("[data-unit-save]"));
+            });
+        });
+    }
+
+    function categoryKey(id) {
+        return `category:${id}`;
+    }
+
+    function unitKey(id) {
+        return `unit:${id}`;
+    }
+
+    function startEditing(key) {
+        editingKeys.add(key);
+        renderCategories();
+        const [kind, id] = key.split(":");
+        const selector = kind === "unit"
+            ? `tr[data-unit-id="${id}"] [data-unit-name]`
+            : `tr[data-category-id="${id}"] [data-category-name]`;
+        const input = document.querySelector(selector);
+        if (input) {
+            input.focus();
+            input.select();
+        }
+    }
+
+    function stopEditing(key) {
+        editingKeys.delete(key);
+        renderCategories();
+    }
+
+    function handleEditKeys(event, key, saveButton) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            if (saveButton) {
+                saveButton.click();
+            }
+        } else if (event.key === "Escape") {
+            event.preventDefault();
+            stopEditing(key);
+        }
     }
 
     async function updateUnit(event) {
         const row = event.currentTarget.closest("tr");
-        const input = row.querySelector("input");
+        const input = row.querySelector("[data-unit-name]");
         const name = input.value.trim();
         if (!name) {
             setStatus(t("unitRequired", "Enter a unit."), "error");
@@ -257,6 +347,7 @@
                 method: "PUT",
                 body: JSON.stringify({name})
             });
+            editingKeys.delete(unitKey(row.dataset.unitId));
             await refreshReferenceData();
             setStatus(t("unitUpdated", "Unit updated."), "success");
         } catch (error) {
