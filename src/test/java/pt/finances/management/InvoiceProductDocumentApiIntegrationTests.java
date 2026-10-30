@@ -10,12 +10,15 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.finances.management.entity.FinanceUnit;
 import pt.finances.management.entity.User;
+import pt.finances.management.entity.Vendor;
 import pt.finances.management.repository.FinanceUnitRepository;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
 import pt.finances.management.repository.UserRepository;
+import pt.finances.management.repository.VendorRepository;
 import pt.finances.management.security.JwtService;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -46,14 +49,22 @@ class InvoiceProductDocumentApiIntegrationTests {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired
+    private VendorRepository vendorRepository;
+
+    private static final String PURCHASE_DATE = "2026-04-26";
+
     private User currentUser;
     private User otherUser;
+    private Vendor currentVendor;
+    private Vendor otherVendor;
     private String currentUserToken;
     private String otherUserToken;
 
     @BeforeEach
     void setUp() {
         documentRepository.deleteAll();
+        vendorRepository.deleteAllInBatch();
         unitRepository.deleteAllInBatch();
         userRepository.deleteAll();
 
@@ -67,6 +78,8 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .password("{noop}password")
                 .name("Other User")
                 .build());
+        currentVendor = vendorRepository.save(Vendor.builder().name("Mercadona").user(currentUser).build());
+        otherVendor = vendorRepository.save(Vendor.builder().name("Continente").user(otherUser).build());
         currentUserToken = jwtService.generateToken(currentUser.getEmail());
         otherUserToken = jwtService.generateToken(otherUser.getEmail());
     }
@@ -74,6 +87,8 @@ class InvoiceProductDocumentApiIntegrationTests {
     @Test
     void authenticatedUserStoresInvoiceProductDocumentWithProducts() throws Exception {
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("""
                                 [
@@ -98,6 +113,9 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .andExpect(jsonPath("$.id").exists())
                 .andExpect(jsonPath("$.originalFilename").value("receipt.pdf"))
                 .andExpect(jsonPath("$.contentType").value(MediaType.APPLICATION_PDF_VALUE))
+                .andExpect(jsonPath("$.vendorId").value(currentVendor.getId()))
+                .andExpect(jsonPath("$.vendorName").value("Mercadona"))
+                .andExpect(jsonPath("$.purchaseDate").value(PURCHASE_DATE))
                 .andExpect(jsonPath("$.productCount").value(2))
                 .andExpect(jsonPath("$.products", hasSize(2)))
                 .andExpect(jsonPath("$.products[0].name").value("Rice"))
@@ -112,12 +130,16 @@ class InvoiceProductDocumentApiIntegrationTests {
             assertThat(document.getUser().getId()).isEqualTo(currentUser.getId());
             assertThat(document.getOriginalFilename()).isEqualTo("receipt.pdf");
             assertThat(document.getProducts()).hasSize(2);
+            assertThat(document.getVendor().getId()).isEqualTo(currentVendor.getId());
+            assertThat(document.getPurchaseDate()).isEqualTo(LocalDate.parse(PURCHASE_DATE));
         });
     }
 
     @Test
     void authenticatedUserListsAndDownloadsOnlyOwnInvoiceProductDocuments() throws Exception {
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.png", MediaType.IMAGE_PNG_VALUE, "png bytes".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":2,\"unit\":\"kg\",\"unitPrice\":1.70,\"totalPrice\":3.40}]"))
                         .header("Authorization", bearer(currentUserToken)))
@@ -151,24 +173,32 @@ class InvoiceProductDocumentApiIntegrationTests {
     @Test
     void invalidInvoiceProductDocumentRequestsAreRejected() throws Exception {
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.txt", MediaType.TEXT_PLAIN_VALUE, "text".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"kg\",\"unitPrice\":2.30}]"))
                         .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[]"))
                         .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"   \",\"quantity\":1,\"unit\":\"kg\",\"unitPrice\":2.30}]"))
                         .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"   \",\"unitPrice\":2.30}]"))
                         .header("Authorization", bearer(currentUserToken)))
@@ -178,6 +208,8 @@ class InvoiceProductDocumentApiIntegrationTests {
     @Test
     void invoiceProductQuantityAndUnitPriceAreRequired() throws Exception {
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"unit\":\"kg\",\"unitPrice\":2.30}]"))
                         .header("Authorization", bearer(currentUserToken)))
@@ -185,6 +217,8 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .andExpect(jsonPath("$.message").value("Product quantity is required"));
 
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"kg\"}]"))
                         .header("Authorization", bearer(currentUserToken)))
@@ -195,6 +229,8 @@ class InvoiceProductDocumentApiIntegrationTests {
     @Test
     void invoiceProductTotalPriceMustMatchQuantityMultipliedByUnitPrice() throws Exception {
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":2,\"unit\":\"kg\",\"unitPrice\":1.25,\"totalPrice\":2.40}]"))
                         .header("Authorization", bearer(currentUserToken)))
@@ -205,6 +241,8 @@ class InvoiceProductDocumentApiIntegrationTests {
     @Test
     void invoiceProductDiscountIsStoredAndSubtractedFromLineTotal() throws Exception {
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("""
                                 [
@@ -231,6 +269,8 @@ class InvoiceProductDocumentApiIntegrationTests {
     @Test
     void invalidInvoiceProductDiscountsAreRejected() throws Exception {
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"kg\",\"unitPrice\":2.30,\"discountAmount\":-0.10}]"))
                         .header("Authorization", bearer(currentUserToken)))
@@ -238,6 +278,8 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .andExpect(jsonPath("$.message").value("Product discount cannot be negative"));
 
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"kg\",\"unitPrice\":2.30,\"discountAmount\":2.31}]"))
                         .header("Authorization", bearer(currentUserToken)))
@@ -245,11 +287,63 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .andExpect(jsonPath("$.message").value("Product discount cannot be greater than quantity multiplied by unit price"));
 
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":2,\"unit\":\"kg\",\"unitPrice\":1.25,\"discountAmount\":0.50,\"totalPrice\":2.50}]"))
                         .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Product total price must equal quantity multiplied by unit price minus discount"));
+
+        assertThat(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(currentUser.getId())).isEmpty();
+    }
+
+    @Test
+    void vendorAndPurchaseDateAreRequiredAndValidated() throws Exception {
+        String products = "[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"kg\",\"unitPrice\":2.30}]";
+
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                        .file(products(products))
+                        .param("purchaseDate", PURCHASE_DATE)
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Vendor is required"));
+
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                        .file(products(products))
+                        .param("vendorId", String.valueOf(otherVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Vendor not found"));
+
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                        .file(products(products))
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Purchase date is required"));
+
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                        .file(products(products))
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", "26/04/2026")
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Purchase date must be a valid date (YYYY-MM-DD)"));
+
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                        .file(products(products))
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", LocalDate.now().plusDays(2).toString())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Purchase date cannot be in the future"));
 
         assertThat(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(currentUser.getId())).isEmpty();
     }
@@ -262,6 +356,8 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .build());
 
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"box\",\"unitPrice\":2.30}]"))
                         .header("Authorization", bearer(currentUserToken)))
@@ -272,6 +368,8 @@ class InvoiceProductDocumentApiIntegrationTests {
     @Test
     void userCanDeleteOwnInvoiceProductDocument() throws Exception {
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.webp", "image/webp", "webp bytes".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Bread\",\"quantity\":1,\"unit\":\"un.\",\"unitPrice\":1.20}]"))
                         .header("Authorization", bearer(currentUserToken)))
@@ -291,6 +389,8 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\"}]")))
                 .andExpect(status().isUnauthorized());

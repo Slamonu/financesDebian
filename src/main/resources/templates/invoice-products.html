@@ -31,6 +31,23 @@
                 <label for="invoiceProductFile" th:text="#{invoiceProducts.fileLabel}">PDF or image</label>
                 <input id="invoiceProductFile" name="file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" required>
 
+                <label for="invoiceProductVendor" th:text="#{invoiceProducts.vendor}">Vendor</label>
+                <div class="vendor-select-row">
+                    <select id="invoiceProductVendor" name="vendorId" required>
+                        <option value="" th:text="#{invoiceProducts.selectVendor}">Select a vendor</option>
+                    </select>
+                    <button class="secondary-action compact-action" id="toggleQuickVendor" type="button" aria-expanded="false" aria-controls="quickVendorForm" th:text="#{invoiceProducts.newVendor}">New vendor</button>
+                </div>
+                <div class="quick-vendor-form" id="quickVendorForm" hidden>
+                    <input id="quickVendorName" type="text" maxlength="255" th:placeholder="#{vendors.name}" placeholder="Name">
+                    <input id="quickVendorNif" type="text" inputmode="numeric" maxlength="20" th:placeholder="#{vendors.nif}" placeholder="NIF">
+                    <input id="quickVendorLocation" type="text" maxlength="255" th:placeholder="#{vendors.location}" placeholder="Location">
+                    <button class="secondary-action compact-action" id="createQuickVendor" type="button" th:text="#{vendors.create}">Create vendor</button>
+                </div>
+
+                <label for="invoiceProductPurchaseDate" th:text="#{invoiceProducts.purchaseDate}">Purchase date</label>
+                <input id="invoiceProductPurchaseDate" name="purchaseDate" type="date" required>
+
                 <div class="button-row">
                     <button class="secondary-action" id="extractInvoiceImportDraft" type="button">Extract draft</button>
                 </div>
@@ -103,6 +120,8 @@
                     <thead>
                     <tr>
                         <th th:text="#{invoiceProducts.document}">Document</th>
+                        <th th:text="#{invoiceProducts.vendor}">Vendor</th>
+                        <th th:text="#{invoiceProducts.purchaseDate}">Purchase date</th>
                         <th th:text="#{invoiceProducts.uploaded}">Uploaded</th>
                         <th th:text="#{invoiceProducts.size}">Size</th>
                         <th th:text="#{invoiceProducts.products}">Products</th>

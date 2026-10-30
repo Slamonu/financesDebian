@@ -77,6 +77,44 @@ class InvoiceProductPageContractTest {
     }
 
     @Test
+    void invoiceProductPageRequiresVendorAndPurchaseDate() throws IOException {
+        String template = Files.readString(Path.of("src/main/resources/templates/invoice-products.html"), StandardCharsets.UTF_8);
+        String javascript = Files.readString(JAVASCRIPT, StandardCharsets.UTF_8);
+        String i18nFragment = Files.readString(I18N_FRAGMENT, StandardCharsets.UTF_8);
+
+        assertThat(template).contains(
+                "id=\"invoiceProductVendor\"",
+                "id=\"invoiceProductPurchaseDate\" name=\"purchaseDate\" type=\"date\" required",
+                "id=\"quickVendorForm\"",
+                "#{invoiceProducts.vendor}",
+                "#{invoiceProducts.purchaseDate}"
+        );
+        assertThat(javascript).contains(
+                "fetch(\"/api/vendors\"",
+                "formData.append(\"vendorId\", vendorSelect.value)",
+                "formData.append(\"purchaseDate\", purchaseDateInput.value)",
+                "invoiceProductsVendorRequired",
+                "invoiceProductsPurchaseDateRequired",
+                "function prefillDocumentFromDraft",
+                "doc.vendorName",
+                "doc.purchaseDate"
+        );
+        assertThat(i18nFragment).contains("invoiceProductsVendorRequired", "invoiceProductsPurchaseDateRequired");
+    }
+
+    @Test
+    void savedDocumentsListDoesNotShadowTheGlobalDocumentObject() throws IOException {
+        String javascript = Files.readString(JAVASCRIPT, StandardCharsets.UTF_8);
+
+        assertThat(javascript).doesNotContain(
+                "documents.forEach(document =>",
+                "function previewSavedDocument(document)",
+                "function renderSavedPreview(blob, document)",
+                "function renderDocumentDetails(document)"
+        );
+    }
+
+    @Test
     void invoiceProductPageSupportsReviewFirstImportDrafts() throws IOException {
         String template = Files.readString(Path.of("src/main/resources/templates/invoice-products.html"), StandardCharsets.UTF_8);
         String javascript = Files.readString(JAVASCRIPT, StandardCharsets.UTF_8);

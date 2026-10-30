@@ -132,7 +132,7 @@ class InvoiceReviewUiContractTest {
         String serviceWorker = read(SERVICE_WORKER);
 
         assertThat(serviceWorker).contains(
-                "my-wallet-pwa-v12",
+                "my-wallet-pwa-v13",
                 "\"/invoice-products\"",
                 "\"/ai/invoice-reader\"",
                 "\"/js/invoice-products.js\""

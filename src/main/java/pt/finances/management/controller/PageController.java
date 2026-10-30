@@ -41,6 +41,11 @@ public class PageController {
         return "products";
     }
 
+    @GetMapping("/vendors")
+    public String vendors() {
+        return "vendors";
+    }
+
     @GetMapping("/invoice-products")
     public String invoiceProducts() {
         return "invoice-products";

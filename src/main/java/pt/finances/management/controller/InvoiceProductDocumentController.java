@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,8 +48,10 @@ public class InvoiceProductDocumentController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public InvoiceProductDocumentResponseDTO createDocument(@RequestPart("file") MultipartFile file,
-                                                            @RequestPart("products") String productsJson) {
-        return documentService.createDocumentForCurrentUser(file, readProducts(productsJson));
+                                                            @RequestPart("products") String productsJson,
+                                                            @RequestParam(value = "vendorId", required = false) String vendorId,
+                                                            @RequestParam(value = "purchaseDate", required = false) String purchaseDate) {
+        return documentService.createDocumentForCurrentUser(file, readProducts(productsJson), parseVendorId(vendorId), purchaseDate);
     }
 
     @GetMapping("/{documentId}/file")
@@ -68,6 +71,17 @@ public class InvoiceProductDocumentController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteDocument(@PathVariable Long documentId) {
         documentService.deleteDocumentForCurrentUser(documentId);
+    }
+
+    private Long parseVendorId(String vendorId) {
+        if (vendorId == null || vendorId.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(vendorId.trim());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Vendor is required");
+        }
     }
 
     private List<InvoiceProductLineRequestDTO> readProducts(String productsJson) {

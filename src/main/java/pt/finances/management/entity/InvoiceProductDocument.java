@@ -21,6 +21,7 @@ import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,6 +41,19 @@ public class InvoiceProductDocument {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "USER_ID", nullable = false)
     private User user;
+
+    /**
+     * Where the products were bought. Required for new documents; nullable for documents saved before vendors existed.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "VENDOR_ID")
+    private Vendor vendor;
+
+    /**
+     * The date printed on the receipt (not the upload time).
+     */
+    @Column(name = "PURCHASE_DATE")
+    private LocalDate purchaseDate;
 
     @Column(name = "ORIGINAL_FILENAME", nullable = false, length = 255)
     private String originalFilename;

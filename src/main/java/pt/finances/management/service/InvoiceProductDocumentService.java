@@ -11,6 +11,7 @@ import pt.finances.management.dto.UnitResponseDTO;
 import pt.finances.management.entity.InvoiceProduct;
 import pt.finances.management.entity.InvoiceProductDocument;
 import pt.finances.management.entity.User;
+import pt.finances.management.entity.Vendor;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
 
@@ -18,6 +19,9 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -37,14 +41,19 @@ public class InvoiceProductDocumentService {
 
     private final CurrentUserService currentUserService;
     private final InvoiceProductDocumentRepository documentRepository;
+    private static final ZoneId PURCHASE_DATE_ZONE = ZoneId.of("Europe/Lisbon");
+
     private final UnitService unitService;
+    private final VendorService vendorService;
 
     public InvoiceProductDocumentService(CurrentUserService currentUserService,
                                          InvoiceProductDocumentRepository documentRepository,
-                                         UnitService unitService) {
+                                         UnitService unitService,
+                                         VendorService vendorService) {
         this.currentUserService = currentUserService;
         this.documentRepository = documentRepository;
         this.unitService = unitService;
+        this.vendorService = vendorService;
     }
 
     @Transactional(readOnly = true)
@@ -58,15 +67,21 @@ public class InvoiceProductDocumentService {
 
     @Transactional
     public InvoiceProductDocumentResponseDTO createDocumentForCurrentUser(MultipartFile file,
-                                                                          List<InvoiceProductLineRequestDTO> products) {
+                                                                          List<InvoiceProductLineRequestDTO> products,
+                                                                          Long vendorId,
+                                                                          String purchaseDate) {
         validateFile(file);
+        User user = currentUserService.getCurrentUser();
+        Vendor vendor = vendorService.requireCurrentUserVendor(user, vendorId);
+        LocalDate normalizedPurchaseDate = parsePurchaseDate(purchaseDate);
         Map<String, String> unitsByNormalizedName = currentUserUnitsByNormalizedName();
         List<InvoiceProductLineRequestDTO> normalizedProducts = validateAndNormalizeProducts(products, unitsByNormalizedName);
-        User user = currentUserService.getCurrentUser();
 
         try {
             InvoiceProductDocument document = new InvoiceProductDocument();
             document.setUser(user);
+            document.setVendor(vendor);
+            document.setPurchaseDate(normalizedPurchaseDate);
             document.setOriginalFilename(normalizeFilename(file.getOriginalFilename()));
             document.setContentType(file.getContentType());
             document.setSizeBytes(file.getSize());
@@ -115,6 +130,22 @@ public class InvoiceProductDocumentService {
         InvoiceProductDocument document = documentRepository.findByIdAndUserId(documentId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice product document not found"));
         documentRepository.delete(document);
+    }
+
+    private LocalDate parsePurchaseDate(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Purchase date is required");
+        }
+        LocalDate date;
+        try {
+            date = LocalDate.parse(value.trim());
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException("Purchase date must be a valid date (YYYY-MM-DD)");
+        }
+        if (date.isAfter(LocalDate.now(PURCHASE_DATE_ZONE))) {
+            throw new IllegalArgumentException("Purchase date cannot be in the future");
+        }
+        return date;
     }
 
     private void validateFile(MultipartFile file) {
@@ -277,6 +308,9 @@ public class InvoiceProductDocumentService {
                 document.getContentType(),
                 document.getSizeBytes(),
                 document.getUploadedAt(),
+                document.getVendor() == null ? null : document.getVendor().getId(),
+                document.getVendor() == null ? null : document.getVendor().getName(),
+                document.getPurchaseDate(),
                 products.size(),
                 products
         );

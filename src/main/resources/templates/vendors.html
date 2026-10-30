@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" data-require-auth="true">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{vendors.title}">Vendors | My Wallet</title>
+    <th:block th:replace="~{fragments/pwa/head :: metadata}"></th:block>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/vendors.js}" defer></script>
+</head>
+<body>
+<div class="content">
+    <div th:replace="~{fragments/home/sidebar}"></div>
+
+    <article class="main">
+        <header class="page-heading span-3">
+            <div>
+                <p class="eyebrow" th:text="#{vendors.eyebrow}">Catalog</p>
+                <h1 th:text="#{vendors.heading}">Vendors</h1>
+            </div>
+            <div class="page-heading-actions">
+                <button class="secondary-action" type="button" id="refreshVendors" th:text="#{dashboard.refresh}">Refresh</button>
+                <button class="primary-action" type="button" id="toggleVendorForm" aria-expanded="false" aria-controls="vendorFormPanel" th:text="#{vendors.newVendor}">New vendor</button>
+            </div>
+        </header>
+
+        <section class="panel span-3" id="vendorFormPanel" hidden>
+            <form id="vendorForm">
+                <div class="form-header">
+                    <h2 th:text="#{vendors.newVendor}">New vendor</h2>
+                    <p th:text="#{vendors.description}">Shops, supermarkets and restaurants you buy from. Purchase invoices are linked to a vendor so prices can be compared.</p>
+                </div>
+                <div class="product-form-grid">
+                    <div>
+                        <label for="vendorName" th:text="#{vendors.name}">Name</label>
+                        <input id="vendorName" name="name" type="text" maxlength="255" required>
+                    </div>
+                    <div>
+                        <label for="vendorNif" th:text="#{vendors.nif}">NIF</label>
+                        <input id="vendorNif" name="nif" type="text" inputmode="numeric" maxlength="20" placeholder="503340855">
+                    </div>
+                    <div>
+                        <label for="vendorLocation" th:text="#{vendors.location}">Location</label>
+                        <input id="vendorLocation" name="location" type="text" maxlength="255">
+                    </div>
+                </div>
+                <div class="button-row product-form-actions">
+                    <button type="submit" th:text="#{vendors.create}">Create vendor</button>
+                    <button class="secondary-action" type="button" id="cancelVendorForm" th:text="#{products.cancel}">Cancel</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel span-3">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{vendors.savedVendors}">Saved vendors</h2>
+                    <p id="vendorsSummary" th:text="#{vendors.loading}">Loading vendors.</p>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{vendors.name}">Name</th>
+                        <th th:text="#{vendors.nif}">NIF</th>
+                        <th th:text="#{vendors.location}">Location</th>
+                        <th th:text="#{vendors.purchaseInvoices}">Purchase invoices</th>
+                        <th class="actions-column" th:text="#{categories.actions}">Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody id="vendorsTableBody">
+                    <tr>
+                        <td colspan="5" th:text="#{vendors.loading}">Loading vendors.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="status-text" id="vendorsStatus"></p>
+        </section>
+    </article>
+</div>
+</body>
+</html>

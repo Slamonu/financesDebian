@@ -15,6 +15,11 @@
     const draftWarnings = document.getElementById("invoiceImportDraftWarnings");
     const draftRows = document.getElementById("invoiceImportDraftRows");
     const draftRaw = document.getElementById("invoiceImportDraftRaw");
+    const vendorSelect = document.getElementById("invoiceProductVendor");
+    const purchaseDateInput = document.getElementById("invoiceProductPurchaseDate");
+    const quickVendorToggle = document.getElementById("toggleQuickVendor");
+    const quickVendorForm = document.getElementById("quickVendorForm");
+    const quickVendorButton = document.getElementById("createQuickVendor");
     const statusText = document.getElementById("invoiceProductsStatus");
     const tableBody = document.getElementById("invoiceProductsTableBody");
     const listSummary = document.getElementById("invoiceProductsListSummary");
@@ -26,6 +31,7 @@
     let previewUrl = null;
     let savedPreviewUrl = null;
     let availableUnits = [];
+    let availableVendors = [];
     let currentDraft = null;
 
     if (!form || !rowsForm) {
@@ -45,12 +51,19 @@
         applyDraftButton.addEventListener("click", applyImportDraftProducts);
     }
     rowsForm.addEventListener("submit", saveInvoiceProducts);
+    if (quickVendorToggle) {
+        quickVendorToggle.addEventListener("click", () => setQuickVendorVisible(quickVendorForm.hidden));
+    }
+    if (quickVendorButton) {
+        quickVendorButton.addEventListener("click", createQuickVendor);
+    }
     initialize();
 
     async function initialize() {
         setProductEditingEnabled(false);
         try {
             await loadUnits();
+            await loadVendors();
             addProductRow();
             setProductEditingEnabled(true);
         } catch (error) {
@@ -176,6 +189,7 @@
             }
             currentDraft = body;
             renderImportDraft(body);
+            prefillDocumentFromDraft(body);
             setStatus(t("invoiceImportDraftReady", "Invoice draft extracted. Review values before saving."), "success");
         } catch (error) {
             currentDraft = null;
@@ -330,9 +344,20 @@
             return;
         }
 
+        if (!vendorSelect.value) {
+            setStatus(t("invoiceProductsVendorRequired", "Select the vendor where the products were bought."), "error");
+            return;
+        }
+        if (!purchaseDateInput.value) {
+            setStatus(t("invoiceProductsPurchaseDateRequired", "Enter the purchase date printed on the invoice."), "error");
+            return;
+        }
+
         const formData = new FormData();
         formData.append("file", file);
         formData.append("products", JSON.stringify(products));
+        formData.append("vendorId", vendorSelect.value);
+        formData.append("purchaseDate", purchaseDateInput.value);
         setStatus(t("invoiceProductsSaving", "Saving..."), "success");
         setSaving(true);
 
@@ -360,6 +385,88 @@
             setStatus(error.message || t("requestFailed", "Request failed"), "error");
         } finally {
             setSaving(false);
+        }
+    }
+
+    async function loadVendors(selectedId) {
+        const token = tokenOrRedirect();
+        if (!token) {
+            throw new Error(t("authenticationRequired", "Authentication is required."));
+        }
+        const response = await fetch("/api/vendors", {
+            headers: {"Authorization": `Bearer ${token}`}
+        });
+        const body = await readResponseBody(response);
+        if (!response.ok) {
+            throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
+        }
+        availableVendors = Array.isArray(body) ? body : [];
+        const keep = selectedId != null ? String(selectedId) : vendorSelect.value;
+        vendorSelect.innerHTML = `<option value="">${escapeHtml(t("invoiceProductsSelectVendor", "Select a vendor"))}</option>`
+                + availableVendors.map(vendor => `<option value="${escapeHtml(vendor.id)}">${escapeHtml(vendorLabel(vendor))}</option>`).join("");
+        if (availableVendors.some(vendor => String(vendor.id) === keep)) {
+            vendorSelect.value = keep;
+        }
+    }
+
+    function vendorLabel(vendor) {
+        return vendor.location ? `${vendor.name} (${vendor.location})` : vendor.name;
+    }
+
+    function setQuickVendorVisible(visible) {
+        quickVendorForm.hidden = !visible;
+        quickVendorToggle.setAttribute("aria-expanded", String(visible));
+        if (visible) {
+            document.getElementById("quickVendorName").focus();
+        }
+    }
+
+    async function createQuickVendor() {
+        const token = tokenOrRedirect();
+        if (!token) {
+            return;
+        }
+        const name = document.getElementById("quickVendorName").value.trim();
+        if (!name) {
+            setStatus(t("vendorNameRequired", "Enter a vendor name."), "error");
+            return;
+        }
+        try {
+            const response = await fetch("/api/vendors", {
+                method: "POST",
+                headers: {"Authorization": `Bearer ${token}`, "Content-Type": "application/json"},
+                body: JSON.stringify({
+                    name,
+                    nif: document.getElementById("quickVendorNif").value.trim(),
+                    location: document.getElementById("quickVendorLocation").value.trim()
+                })
+            });
+            const body = await readResponseBody(response);
+            if (!response.ok) {
+                throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
+            }
+            await loadVendors(body.id);
+            ["quickVendorName", "quickVendorNif", "quickVendorLocation"].forEach(id => {
+                document.getElementById(id).value = "";
+            });
+            setQuickVendorVisible(false);
+            setStatus(t("vendorCreated", "Vendor created."), "success");
+        } catch (error) {
+            setStatus(error.message || t("requestFailed", "Request failed"), "error");
+        }
+    }
+
+    function prefillDocumentFromDraft(draft) {
+        const draftDate = draft && (draft.invoiceDate || draft.transactionDate);
+        if (draftDate && !purchaseDateInput.value && /^\d{4}-\d{2}-\d{2}/.test(String(draftDate))) {
+            purchaseDateInput.value = String(draftDate).slice(0, 10);
+        }
+        const nif = String(draft && draft.merchantNif || "").replace(/\D/g, "");
+        if (nif && !vendorSelect.value) {
+            const match = availableVendors.find(vendor => vendor.nif === nif);
+            if (match) {
+                vendorSelect.value = String(match.id);
+            }
         }
     }
 
@@ -428,49 +535,51 @@
         tableBody.replaceChildren();
         if (!documents.length) {
             const row = document.createElement("tr");
-            row.innerHTML = `<td colspan="5">${escapeHtml(t("invoiceProductsNoDocuments", "No invoice product documents stored yet."))}</td>`;
+            row.innerHTML = `<td colspan="7">${escapeHtml(t("invoiceProductsNoDocuments", "No invoice product documents stored yet."))}</td>`;
             tableBody.appendChild(row);
             listSummary.textContent = t("invoiceProductsNoDocuments", "No invoice product documents stored yet.");
             hideDetailPanel();
             return;
         }
         listSummary.textContent = t("invoiceProductsLoaded", "{count} document(s) stored.").replace("{count}", documents.length);
-        documents.forEach(document => {
+        documents.forEach(doc => {
             const row = document.createElement("tr");
-            const products = Array.isArray(document.products) ? document.products : [];
+            const products = Array.isArray(doc.products) ? doc.products : [];
             row.innerHTML = `
                 <td>
-                    <strong>${escapeHtml(document.originalFilename || "-")}</strong>
-                    <small>${escapeHtml(document.contentType || "")}</small>
+                    <strong>${escapeHtml(doc.originalFilename || "-")}</strong>
+                    <small>${escapeHtml(doc.contentType || "")}</small>
                 </td>
-                <td>${escapeHtml(formatDate(document.uploadedAt))}</td>
-                <td>${escapeHtml(formatBytes(document.sizeBytes))}</td>
+                <td>${escapeHtml(doc.vendorName || "-")}</td>
+                <td>${escapeHtml(doc.purchaseDate || "-")}</td>
+                <td>${escapeHtml(formatDate(doc.uploadedAt))}</td>
+                <td>${escapeHtml(formatBytes(doc.sizeBytes))}</td>
                 <td class="invoice-product-list-cell">${formatProducts(products)}</td>
                 <td class="actions-column">
                     <div class="table-action-row">
-                        <button class="secondary-action compact-action" type="button" data-preview-document="${escapeHtml(document.id)}">${escapeHtml(t("invoiceProductsPreview", "Preview"))}</button>
-                        <button class="danger-action compact-action" type="button" data-delete-document="${escapeHtml(document.id)}">${escapeHtml(t("invoiceProductsDelete", "Delete"))}</button>
+                        <button class="secondary-action compact-action" type="button" data-preview-document="${escapeHtml(doc.id)}">${escapeHtml(t("invoiceProductsPreview", "Preview"))}</button>
+                        <button class="danger-action compact-action" type="button" data-delete-document="${escapeHtml(doc.id)}">${escapeHtml(t("invoiceProductsDelete", "Delete"))}</button>
                     </div>
                 </td>
             `;
-            row.querySelector("[data-preview-document]").addEventListener("click", () => previewSavedDocument(document));
-            row.querySelector("[data-delete-document]").addEventListener("click", () => deleteDocument(document.id));
+            row.querySelector("[data-preview-document]").addEventListener("click", () => previewSavedDocument(doc));
+            row.querySelector("[data-delete-document]").addEventListener("click", () => deleteDocument(doc.id));
             tableBody.appendChild(row);
         });
     }
 
-    async function previewSavedDocument(document) {
+    async function previewSavedDocument(savedDocument) {
         const token = tokenOrRedirect();
         if (!token) {
             return;
         }
-        renderDocumentDetails(document);
+        renderDocumentDetails(savedDocument);
         savedPreview.replaceChildren();
         savedPreview.textContent = t("invoiceProductsLoadingPreview", "Loading preview...");
         detailPanel.hidden = false;
 
         try {
-            const response = await fetch(`/api/invoice-products/${encodeURIComponent(document.id)}/file`, {
+            const response = await fetch(`/api/invoice-products/${encodeURIComponent(savedDocument.id)}/file`, {
                 headers: {"Authorization": `Bearer ${token}`}
             });
             if (response.status === 401 && window.financeAuth) {
@@ -481,7 +590,7 @@
                 throw new Error(`${t("requestFailed", "Request failed")} ${response.status}`);
             }
             const blob = await response.blob();
-            renderSavedPreview(blob, document);
+            renderSavedPreview(blob, savedDocument);
             detailPanel.scrollIntoView({behavior: "smooth", block: "start"});
         } catch (error) {
             savedPreview.textContent = "";
@@ -489,22 +598,22 @@
         }
     }
 
-    function renderSavedPreview(blob, document) {
+    function renderSavedPreview(blob, savedDocument) {
         if (savedPreviewUrl) {
             URL.revokeObjectURL(savedPreviewUrl);
         }
         savedPreviewUrl = URL.createObjectURL(blob);
         savedPreview.replaceChildren();
-        savedPreview.appendChild(previewHeader(document.originalFilename || t("invoiceProductsPreview", "Preview"), savedPreviewUrl));
-        if (document.contentType === "application/pdf") {
+        savedPreview.appendChild(previewHeader(savedDocument.originalFilename || t("invoiceProductsPreview", "Preview"), savedPreviewUrl));
+        if (savedDocument.contentType === "application/pdf") {
             const frame = document.createElement("iframe");
             frame.className = "invoice-pdf-preview-frame";
-            frame.title = document.originalFilename || t("invoiceProductsPdf", "PDF document");
+            frame.title = savedDocument.originalFilename || t("invoiceProductsPdf", "PDF document");
             frame.src = savedPreviewUrl;
             savedPreview.appendChild(frame);
             return;
         }
-        if (String(document.contentType || "").startsWith("image/")) {
+        if (String(savedDocument.contentType || "").startsWith("image/")) {
             const image = document.createElement("img");
             image.alt = "";
             image.src = savedPreviewUrl;
@@ -530,11 +639,14 @@
         return header;
     }
 
-    function renderDocumentDetails(document) {
-        const products = Array.isArray(document.products) ? document.products : [];
-        detailTitle.textContent = document.originalFilename || t("invoiceProductsSelectedInvoice", "Selected invoice");
-        detailSummary.textContent = t("invoiceProductsDetailSummary", "{count} product(s) associated with this invoice.")
-                .replace("{count}", products.length);
+    function renderDocumentDetails(savedDocument) {
+        const products = Array.isArray(savedDocument.products) ? savedDocument.products : [];
+        detailTitle.textContent = savedDocument.originalFilename || t("invoiceProductsSelectedInvoice", "Selected invoice");
+        detailSummary.textContent = [
+            savedDocument.vendorName,
+            savedDocument.purchaseDate,
+            t("invoiceProductsDetailSummary", "{count} product(s) associated with this invoice.").replace("{count}", products.length)
+        ].filter(Boolean).join(" · ");
         detailRows.replaceChildren();
         if (!products.length) {
             const row = document.createElement("tr");

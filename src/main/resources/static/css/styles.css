@@ -2625,3 +2625,24 @@ tfoot td {
         padding: 8px 0 0;
     }
 }
+
+/* Invoice products: vendor picker with quick "new vendor" form */
+.vendor-select-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.quick-vendor-form {
+    display: grid;
+    gap: 8px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    padding: 10px;
+    background: #f8fafc;
+}
+
+.quick-vendor-form[hidden] {
+    display: none;
+}

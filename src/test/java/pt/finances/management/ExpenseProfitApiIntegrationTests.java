@@ -186,6 +186,12 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(content().string(containsString("id=\"productsTableBody\"")))
                 .andExpect(content().string(containsString("/js/products.js")));
 
+        mockMvc.perform(get("/vendors"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"vendorForm\"")))
+                .andExpect(content().string(containsString("id=\"vendorsTableBody\"")))
+                .andExpect(content().string(containsString("/js/vendors.js")));
+
         mockMvc.perform(get("/workspace"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard"));

@@ -1,6 +1,7 @@
 package pt.finances.management.dto;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 public record InvoiceProductDocumentResponseDTO(
@@ -9,6 +10,9 @@ public record InvoiceProductDocumentResponseDTO(
         String contentType,
         long sizeBytes,
         Instant uploadedAt,
+        Long vendorId,
+        String vendorName,
+        LocalDate purchaseDate,
         int productCount,
         List<InvoiceProductLineResponseDTO> products
 ) {
