@@ -1,5 +1,11 @@
 # My Wallet
 
+[![CI](https://github.com/Slamonu/financesDebian/actions/workflows/ci.yml/badge.svg)](https://github.com/Slamonu/financesDebian/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-007396?logo=openjdk&logoColor=white)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4-6DB33F?logo=springboot&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Flyway-4169E1?logo=postgresql&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 My Wallet is a personal finance web application for tracking expenses, income, categories, and savings from a private dashboard. It combines a Spring Boot backend with server-rendered Thymeleaf pages, JWT-protected REST endpoints, chart views, Portuguese/English localization, and PWA support for installable/offline-friendly usage.
 
 ## Features
@@ -19,12 +25,15 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 
 ## Screenshots
 
-Screenshots are not committed yet. Suggested files:
+| Dashboard | Expenses |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Expenses](docs/screenshots/expenses.png) |
 
-- `docs/screenshots/login.png`
-- `docs/screenshots/dashboard.png`
-- `docs/screenshots/expenses.png`
-- `docs/screenshots/categories.png`
+| Categories | Invoice reader (local OCR) |
+| --- | --- |
+| ![Categories](docs/screenshots/categories.png) | ![Invoice reader](docs/screenshots/invoice-reader.png) |
+
+The screenshots are taken from the local H2 profile with the seeded demo user. To refresh them, start the app and run `npm run screenshots` from `src/test/e2e` (see [Browser tests](#browser-tests)).
 
 ## Tech Stack
 
@@ -161,6 +170,7 @@ cd src\test\e2e
 npm test               # headless; uses the app already running on http://localhost:8080, or starts it with mvnw
 npm run test:headed    # watch the browser
 npm run report         # open the HTML report of the last run
+npm run screenshots    # regenerate docs/screenshots/*.png from the running app
 ```
 
 Set `E2E_BASE_URL` to test another running instance (for example `http://192.168.1.78`).
@@ -283,10 +293,15 @@ curl -X POST http://localhost:8080/api/expenses \
 - Server-rendered UI with progressive JavaScript enhancement.
 - Internationalization and PWA fundamentals.
 
-## Notes Before Public Portfolio Use
+## Continuous Integration
 
-- Add screenshots under `docs/screenshots/` and reference them from this README.
-- Add a GitHub Actions workflow for `./mvnw test`.
-- Add a license file.
-- Consider replacing the hand-written JWT implementation with a standard JWT library.
-- Consider adding `docker-compose.yml` for a one-command PostgreSQL setup.
+Every push and pull request to `main` runs `./mvnw verify` on GitHub Actions with Temurin JDK 21 (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)). The JaCoCo report is uploaded as a build artifact.
+
+## Roadmap
+
+- Replace the hand-written JWT implementation with a standard JWT library.
+- Add a `docker-compose.yml` for a one-command PostgreSQL setup.
+
+## License
+
+Released under the [MIT License](LICENSE).
