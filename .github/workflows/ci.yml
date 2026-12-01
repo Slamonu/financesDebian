@@ -1,6 +1,6 @@
 name: CI
 
-# Every push and pull request: build and run all tests.
+# Every push and pull request: scripts/verify.sh runs every test suite (the same script as the pre-push hook).
 # Push to main (tests green): publish the JAR as a GitHub Release.
 # The Raspberry Pi polls for new releases and deploys them (deploy/deploy.sh).
 
@@ -30,10 +30,35 @@ jobs:
           java-version: 21
           cache: maven
 
-      - name: Run tests
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/test/e2e/package-lock.json
+
+      - name: Install browser test dependencies
+        working-directory: src/test/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # The same script the pre-push hook runs: build once, then every suite in parallel.
+      - name: Run all test suites
         run: |
           chmod +x mvnw
-          ./mvnw -B --no-transfer-progress verify
+          bash scripts/verify.sh
+
+      - name: Upload test logs and Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: |
+            target/verify/
+            src/test/e2e/playwright-report/
+            src/test/e2e/test-results/
+          if-no-files-found: ignore
 
       - name: Upload JaCoCo report
         if: always()

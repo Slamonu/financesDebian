@@ -124,6 +124,22 @@ On Windows:
 
 The skipped test is the PostgreSQL/Flyway Testcontainers test when Docker is not available.
 
+### All suites, and the pre-push check
+
+`scripts/verify.sh` decides whether a commit is deployable. It builds the app once, then runs the backend tests (`mvnw verify`) and the browser tests (Playwright, against the built JAR on port 18080) in parallel, and prints which suite failed with the end of its log. Logs go to `target/verify/`.
+
+```bash
+bash scripts/verify.sh
+```
+
+A pre-push hook runs the same script and blocks the push if anything fails. Turn it on once per clone (in Git Bash or PowerShell):
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hook refuses to run while tracked files have uncommitted changes, because the tests would check those instead of what you're pushing. In an emergency, `git push --no-verify` skips it; CI runs the same script before anything is released, so a skipped hook can't deploy broken code. Docker must be running for the PostgreSQL/Flyway test, and the browser tests need Node.js 18+ (the script installs the npm packages and Chromium on first run).
+
 ### Test conventions
 
 Every **unit test** (plain JUnit/Mockito, no Spring context) has **exactly one assert statement**:
@@ -295,7 +311,7 @@ curl -X POST http://localhost:8080/api/expenses \
 
 ## Continuous Integration
 
-Every push and pull request to `main` runs `./mvnw verify` on GitHub Actions with Temurin JDK 21 (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)). The JaCoCo report is uploaded as a build artifact.
+Every push and pull request to `main` runs `scripts/verify.sh` on GitHub Actions with Temurin JDK 21 and Node 22 (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)): the same suites as the pre-push hook. The JaCoCo report is uploaded as a build artifact, and the suite logs and Playwright report when something fails. A green push to `main` also publishes the JAR as a GitHub Release, which the Raspberry Pi deploys (see `deploy/`).
 
 ## Roadmap
 

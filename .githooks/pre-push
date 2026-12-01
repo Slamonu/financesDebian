@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Blocks a push unless every test suite passes (scripts/verify.sh), so what reaches GitHub is deployable.
+#
+# Turn it on once per clone:   git config core.hooksPath .githooks
+# Skip it in an emergency:     git push --no-verify
+#   (CI runs the same script before anything is released, so a skipped hook can't deploy broken code.)
+set -uo pipefail
+
+zero=0000000000000000000000000000000000000000
+pushes_commits=false
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ "$local_sha" != "$zero" ] && pushes_commits=true
+done
+# Only deleting branches: nothing to test.
+$pushes_commits || exit 0
+
+# The suites test the working tree, so it must match what is being pushed.
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  echo "pre-push: you have uncommitted changes to tracked files."
+  echo "The tests would run on those instead of on the commits you're pushing."
+  echo "Commit or stash them, then push again."
+  exit 1
+fi
+
+echo "pre-push: running scripts/verify.sh (git push --no-verify skips it)"
+exec bash "$(git rev-parse --show-toplevel)/scripts/verify.sh"
