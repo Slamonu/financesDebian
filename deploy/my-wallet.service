@@ -1,0 +1,26 @@
+[Unit]
+Description=FinancesDebian (my-wallet) Spring Boot app
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=mywallet
+Group=mywallet
+WorkingDirectory=/opt/my-wallet
+EnvironmentFile=/etc/my-wallet/my-wallet.env
+ExecStart=/usr/bin/java $JAVA_OPTS -jar /opt/my-wallet/current.jar
+# Spring Boot exits with 143 on SIGTERM; treat that as a clean stop.
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=10
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

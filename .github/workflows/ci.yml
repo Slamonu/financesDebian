@@ -1,15 +1,24 @@
 name: CI
 
+# Every push and pull request: build and run all tests.
+# Push to main (tests green): publish the JAR as a GitHub Release.
+# The Raspberry Pi polls for new releases and deploys them (deploy/deploy.sh).
+
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Build and test (Java 21)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only used by the release step, which runs on push to main
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -33,3 +42,28 @@ jobs:
           name: jacoco-report
           path: target/site/jacoco
           if-no-files-found: ignore
+
+      - name: Prepare release files
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          shopt -s nullglob
+          jars=(target/*.jar)
+          if [ "${#jars[@]}" -ne 1 ]; then
+            echo "Expected exactly one JAR in target/, found: ${jars[*]:-none}"
+            exit 1
+          fi
+          mkdir dist
+          cp "${jars[0]}" dist/my-wallet.jar
+          cd dist
+          sha256sum my-wallet.jar > my-wallet.jar.sha256
+
+      - name: Publish release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" \
+            dist/my-wallet.jar dist/my-wallet.jar.sha256 \
+            --target "${{ github.sha }}" \
+            --title "Build ${{ github.run_number }}" \
+            --notes "Automatic build of ${{ github.sha }}"
