@@ -103,7 +103,7 @@ package "Ledger (core)" #FFF8E1 {
   Category ..> Category : parent\n(by id, max depth 2)
   Expense *-- "0..1" InvoiceAttachment
   Expense *-- "0..1" InvoiceReviewRecord
-  Expense ..> Category : categoryId
+  Expense ..> "0..1" Category : categoryId\n(none when created\nfrom a Purchase invoice)
   Income ..> Category : categoryId
 }
 

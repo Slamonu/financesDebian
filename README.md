@@ -18,7 +18,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Chart views for income, expenses, savings, and date-based grouping.
 - Search and filter controls for transaction history.
 - Purchase invoices (store, date, file and product lines) linked to catalog products, so prices can be compared per product and store.
-- Expenses created from a purchase invoice: the expense keeps the invoice, its amount is the invoice total, and the expense list expands to every line bought.
+- Expenses created from a purchase invoice: the expense keeps the invoice, its amount is the invoice total, and the expense list expands to every line bought. Such an expense has no category of its own: each item takes the category of its catalog product, and the category filter shows only the matching items and their subtotal.
 - Invoice PDF reader for local Tesseract OCR and raw text review.
 - Portuguese and English UI localization.
 - PWA manifest, service worker, app icons, and offline fallback page.
@@ -259,10 +259,13 @@ DELETE /api/expenses/{expenseId}
 
 **Expense from a purchase invoice.** `POST /api/expenses` accepts an optional `invoiceProductDocumentId`. The expense then keeps a reference to that purchase invoice and its `amount` is replaced by the invoice total, on create and on every update. Expense responses carry an `invoice` object (`documentId`, `vendorName`, `purchaseDate`, `originalFilename`, `total`, `lines`), or `null` for plain expenses.
 
+An expense created from an invoice has **no category** of its own (`category`, `categoryId` and `categoryPath` are `null`; a submitted category is ignored on create and update). Each of its `lines` carries the category of its catalog product (`categoryId`, `parentCategoryId`, `categoryPath`), so every line must be linked to a catalog product before the expense can be created. Plain expenses still require a category.
+
 | Case | Response |
 | --- | --- |
 | The invoice doesn't exist or belongs to another user | `404` |
 | The invoice already has an expense | `409` "This purchase invoice already has an expense" |
+| A line on the invoice isn't linked to a catalog product | `409` "Link every item on this purchase invoice to a product before creating its expense" |
 | Deleting a purchase invoice that has an expense | `409` "This purchase invoice is used by an expense. Delete that expense first." |
 
 Purchase invoices:

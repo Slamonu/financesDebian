@@ -53,13 +53,15 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | --- | --- | --- | --- |
 | **INV-LED-9** | Amount is greater than 0, in EUR, with at most 2 decimal places. The direction comes from the type (Expense/Income), never from the sign. | `DTO` (`@DecimalMin(0, exclusive)`) + `DB` `NUMERIC(19,2)` | ⚠️ More than 2 decimals is **rounded silently** by the database instead of rejected; no currency ([DEV-05](deviations.md#dev-05)) |
 | **INV-LED-10** | A transaction date is required (a calendar date). | `DTO` + `DB` | ✅ |
-| **INV-LED-11** | Every Transaction references **exactly one** Category of the same owner whose type matches (EXPENSE for Expense, INCOME for Income). | `Svc` (`resolveCategoryForTransaction`) | ⚠️ `category_id` is nullable in the database, a duplicate name string is kept, and a missing id silently **creates** a root category ([DEV-02](deviations.md#dev-02), [DEV-03](deviations.md#dev-03)) |
+| **INV-LED-11** | Every Income, and every Expense **not** created from a Purchase invoice, references **exactly one** Category of the same owner whose type matches (EXPENSE for Expense, INCOME for Income). | `Svc` (`resolveCategoryForTransaction`) | ⚠️ `category_id` is nullable in the database, a duplicate name string is kept, and a missing id silently **creates** a root category ([DEV-02](deviations.md#dev-02), [DEV-03](deviations.md#dev-03)) |
 | **INV-LED-12** | Description is optional, trimmed, at most 255 characters; blank means none. | `DTO` + `Svc` | ✅ |
 | **INV-LED-13** | An Expense has at most one invoice attachment; attaching a new file replaces the old one. | `Svc` + `DB` unique `expense_id` | ✅ |
 | **INV-LED-14** | Deleting an Expense deletes its attachment. | JPA `orphanRemoval` + `DB` `ON DELETE CASCADE` | ✅ |
 | **INV-LED-15** | The invoice review record, when present, is a bounded, well-formed record of what the User confirmed (not arbitrary text). | `Svc` trims only; unbounded `TEXT` | ❌ [DEV-12](deviations.md#dev-12) |
 | **INV-LED-16** | An Expense references at most one Purchase invoice, which belongs to the same owner; a Purchase invoice backs at most one Expense. The reference is set on creation and can't be changed. | `Svc` + `DB` unique `invoice_product_document_id` + FK | ✅ (#87) |
 | **INV-LED-17** | The amount of an Expense created from a Purchase invoice always equals the invoice total (sum of its line totals); a different submitted amount is replaced. | `Svc` (create and update) | ✅ (#87) |
+| **INV-LED-18** | An Expense created from a Purchase invoice has **no Category** of its own; its spending is classified by the Categories of the invoice lines' catalog Products. A plain Expense always has one. | `Svc` + `DB` check `ck_expense_category_or_invoice` | ✅ (#88) |
+| **INV-LED-19** | An Expense can only be created from a Purchase invoice whose **every line** is linked to a catalog Product (so every item has a Category). | `Svc` (409 with a clear message) | ✅ (#88) |
 
 ## Catalog
 

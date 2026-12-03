@@ -96,7 +96,7 @@ Why a separate aggregate: Categories change on their own lifecycle and are refer
 | `→ OwnerId` | reference | |
 | `Money amount` | VO | Greater than 0, EUR, scale 2 (INV-LED-9) |
 | `TransactionDate` | VO | Calendar date, required (INV-LED-10) |
-| `→ CategoryId` | reference | Required; EXPENSE type; same owner (INV-LED-11) |
+| `→ CategoryId` | reference | Required for a plain Expense (EXPENSE type, same owner, INV-LED-11); **absent** for an Expense created from a Purchase invoice, whose items carry the categories (INV-LED-18) |
 | `Description` | VO | Optional, trimmed, up to 255 characters, empty means none (INV-LED-12) |
 | `InvoiceReviewRecord` | VO | Optional; what the User confirmed from Invoice Capture (INV-LED-15) |
 | `InvoiceAttachment` | E | 0..1 (INV-LED-13); wraps a `StoredFile` (INV-FILE-1, INV-FILE-2); deleted with the Expense (INV-LED-14) |
@@ -153,7 +153,7 @@ A Unit can't be deleted while a Product uses it (INV-CAT-8).
 
 **PurchaseLine (E)**: `name` (1–255 characters), `Quantity` (> 0, scale 4), `UnitName` snapshot (must exist among the owner's Units at the time of saving, INV-PUR-4), `UnitPrice` (> 0, scale 4), `lineTotal` (= round(quantity × unitPrice, 2, HALF_UP), INV-PUR-3), `notes` (up to 255 characters).
 
-> A Purchase invoice does **not** create or change ledger money by itself. To put the purchase in the Ledger, the User creates an Expense **from** the invoice: the Expense references it, its amount is the invoice total, and the Expense shows the invoice lines (ASM-13, INV-LED-16, INV-LED-17, #87). An invoice used by an Expense can't be deleted (INV-PUR-7).
+> A Purchase invoice does **not** create or change ledger money by itself. To put the purchase in the Ledger, the User creates an Expense **from** the invoice: the Expense references it, its amount is the invoice total, and the Expense shows the invoice lines (ASM-13, INV-LED-16, INV-LED-17, #87). An invoice used by an Expense can't be deleted (INV-PUR-7). That Expense has no Category of its own: each line is classified by its catalog Product's Category, so every line must be linked to a Product before the Expense is created (INV-LED-18, INV-LED-19, #88). Filtering Expenses by a Category shows only the matching items of such an Expense and their subtotal.
 
 ### 5.5 Invoice Capture (stateless process model)
 
