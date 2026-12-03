@@ -4,21 +4,29 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import pt.finances.management.dto.CreateExpenseRequestDTO;
+import pt.finances.management.dto.ExpenseInvoiceDTO;
 import pt.finances.management.dto.ExpenseResponseDTO;
 import pt.finances.management.dto.InvoiceAttachmentDTO;
 import pt.finances.management.entity.Expense;
 import pt.finances.management.entity.ExpenseInvoiceAttachment;
 import pt.finances.management.entity.FinanceCategory;
+import pt.finances.management.entity.InvoiceProductDocument;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.ExpenseMapper;
 import pt.finances.management.repository.ExpenseInvoiceAttachmentRepository;
 import pt.finances.management.repository.ExpenseRepository;
+import pt.finances.management.repository.InvoiceProductDocumentRepository;
 
 import java.io.IOException;
-import java.util.List;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class ExpenseService {
@@ -36,28 +44,51 @@ public class ExpenseService {
     private final ExpenseInvoiceAttachmentRepository attachmentRepository;
     private final ExpenseMapper expenseMapper;
     private final CategoryService categoryService;
+    private final InvoiceProductDocumentRepository documentRepository;
+    private final PurchaseInvoiceDetails purchaseInvoiceDetails;
 
     public ExpenseService(CurrentUserService currentUserService,
                           ExpenseRepository expenseRepository,
                           ExpenseInvoiceAttachmentRepository attachmentRepository,
                           ExpenseMapper expenseMapper,
-                          CategoryService categoryService) {
+                          CategoryService categoryService,
+                          InvoiceProductDocumentRepository documentRepository,
+                          PurchaseInvoiceDetails purchaseInvoiceDetails) {
         this.currentUserService = currentUserService;
         this.expenseRepository = expenseRepository;
         this.attachmentRepository = attachmentRepository;
         this.expenseMapper = expenseMapper;
         this.categoryService = categoryService;
+        this.documentRepository = documentRepository;
+        this.purchaseInvoiceDetails = purchaseInvoiceDetails;
     }
 
     @Transactional(readOnly = true)
     public List<ExpenseResponseDTO> getCurrentUserExpenses() {
         User user = currentUserService.getCurrentUser();
-        return expenseMapper.toResponseDTOs(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId()));
+        List<Expense> expenses = expenseRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId());
+        // A method reference to a Lombok getter (Expense::getInvoiceProductDocument) fails to compile here, so use our helper.
+        Set<Long> documentIds = expenses.stream()
+                .map(ExpenseService::linkedDocumentId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ExpenseInvoiceDTO> invoices = purchaseInvoiceDetails.load(user.getId(), documentIds);
+        return expenses.stream()
+                .map(expense -> {
+                    Long documentId = linkedDocumentId(expense);
+                    return expenseMapper.toResponseDTO(expense, documentId == null ? null : invoices.get(documentId));
+                })
+                .toList();
     }
 
     @Transactional
     public ExpenseResponseDTO createExpenseForCurrentUser(CreateExpenseRequestDTO request) {
         User user = currentUserService.getCurrentUser();
+        Long documentId = request.getInvoiceProductDocumentId();
+        ExpenseInvoiceDTO invoice = documentId == null ? null : requireUnlinkedInvoice(user, documentId);
+        if (invoice != null) {
+            request.setAmount(invoice.total());
+        }
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
                 CategoryType.EXPENSE,
@@ -69,15 +100,18 @@ public class ExpenseService {
         request.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         Expense expense = expenseMapper.toEntity(request, user);
         expense.setFinanceCategory(category);
-        return expenseMapper.toResponseDTO(expenseRepository.save(expense));
+        if (invoice != null) {
+            expense.setInvoiceProductDocument(documentRepository.getReferenceById(documentId));
+        }
+        return expenseMapper.toResponseDTO(expenseRepository.save(expense), invoice);
     }
 
     @Transactional(readOnly = true)
     public ExpenseResponseDTO getCurrentUserExpenseById(Long expenseId) {
         User user = currentUserService.getCurrentUser();
-        return expenseRepository.findByIdAndUserId(expenseId, user.getId())
-                .map(expenseMapper::toResponseDTO)
+        Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+        return expenseMapper.toResponseDTO(expense, linkedInvoice(user, expense));
     }
 
     @Transactional
@@ -99,7 +133,12 @@ public class ExpenseService {
         expense.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         expense.setFinanceCategory(category);
 
-        return expenseMapper.toResponseDTO(expense);
+        ExpenseInvoiceDTO invoice = linkedInvoice(user, expense);
+        if (invoice != null) {
+            // The amount of an expense created from a purchase invoice always equals the invoice total.
+            expense.setAmount(invoice.total());
+        }
+        return expenseMapper.toResponseDTO(expense, invoice);
     }
 
     @Transactional
@@ -128,7 +167,7 @@ public class ExpenseService {
             attachment.setData(file.getBytes());
             ExpenseInvoiceAttachment savedAttachment = attachmentRepository.save(attachment);
             expense.setInvoiceAttachment(savedAttachment);
-            return expenseMapper.toResponseDTO(expense);
+            return expenseMapper.toResponseDTO(expense, linkedInvoice(user, expense));
         } catch (IOException exception) {
             throw new IllegalStateException("Could not store invoice attachment", exception);
         }
@@ -145,6 +184,34 @@ public class ExpenseService {
                 attachment.getSizeBytes(),
                 attachment.getData()
         );
+    }
+
+    /**
+     * The user's purchase invoice with the given id, which must not back another expense yet.
+     */
+    private ExpenseInvoiceDTO requireUnlinkedInvoice(User user, Long documentId) {
+        ExpenseInvoiceDTO invoice = purchaseInvoiceDetails.load(user.getId(), List.of(documentId)).get(documentId);
+        if (invoice == null) {
+            throw new ResourceNotFoundException("Purchase invoice not found");
+        }
+        if (expenseRepository.existsByInvoiceProductDocumentId(documentId)) {
+            throw new ConflictException("This purchase invoice already has an expense");
+        }
+        return invoice;
+    }
+
+    /** The purchase invoice the expense was created from, or null for a plain expense. */
+    private ExpenseInvoiceDTO linkedInvoice(User user, Expense expense) {
+        Long documentId = linkedDocumentId(expense);
+        if (documentId == null) {
+            return null;
+        }
+        return purchaseInvoiceDetails.load(user.getId(), List.of(documentId)).get(documentId);
+    }
+
+    private static Long linkedDocumentId(Expense expense) {
+        InvoiceProductDocument document = expense.getInvoiceProductDocument();
+        return document == null ? null : document.getId();
     }
 
     private String normalizeDescription(String description) {

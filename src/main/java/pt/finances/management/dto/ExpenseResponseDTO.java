@@ -16,6 +16,7 @@ public record ExpenseResponseDTO(
         Long categoryId,
         Long parentCategoryId,
         String parentCategory,
-        String categoryPath
+        String categoryPath,
+        ExpenseInvoiceDTO invoice
 ) {
 }

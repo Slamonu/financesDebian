@@ -1,5 +1,6 @@
 package pt.finances.management.dto;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,6 +15,8 @@ public record InvoiceProductDocumentResponseDTO(
         String vendorName,
         LocalDate purchaseDate,
         int productCount,
-        List<InvoiceProductLineResponseDTO> products
+        List<InvoiceProductLineResponseDTO> products,
+        BigDecimal total,
+        Long expenseId
 ) {
 }

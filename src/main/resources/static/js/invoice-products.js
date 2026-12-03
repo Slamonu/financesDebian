@@ -584,6 +584,7 @@
                 <td class="actions-column">
                     <div class="table-action-row">
                         <button class="secondary-action compact-action" type="button" data-preview-document="${escapeHtml(doc.id)}">${escapeHtml(t("invoiceProductsPreview", "Preview"))}</button>
+                        ${expenseActionHtml(doc)}
                         <button class="danger-action compact-action" type="button" data-delete-document="${escapeHtml(doc.id)}">${escapeHtml(t("invoiceProductsDelete", "Delete"))}</button>
                     </div>
                 </td>
@@ -592,6 +593,19 @@
             row.querySelector("[data-delete-document]").addEventListener("click", () => deleteDocument(doc.id));
             tableBody.appendChild(row);
         });
+    }
+
+    /**
+     * "Create expense" opens the Expenses page with this invoice chosen in "From purchase invoice";
+     * once an expense exists, "View expense" opens it with the invoice lines expanded (issue #87).
+     */
+    function expenseActionHtml(doc) {
+        if (doc.expenseId) {
+            return `<a class="secondary-action compact-action" data-view-expense="${escapeHtml(doc.expenseId)}"
+                       href="/expenses?expense=${encodeURIComponent(doc.expenseId)}">${escapeHtml(t("invoiceProductsViewExpense", "View expense"))}</a>`;
+        }
+        return `<a class="secondary-action compact-action" data-create-expense="${escapeHtml(doc.id)}"
+                   href="/expenses?fromInvoice=${encodeURIComponent(doc.id)}">${escapeHtml(t("invoiceProductsCreateExpense", "Create expense"))}</a>`;
     }
 
     async function previewSavedDocument(savedDocument) {

@@ -21,6 +21,17 @@
     const totalProfits = document.getElementById("totalProfits");
     const totalExpenses = document.getElementById("totalExpenses");
     const netSavings = document.getElementById("netSavings");
+    const expenseInvoiceSelect = document.getElementById("expenseInvoiceSelect");
+    const expenseInvoiceHint = document.getElementById("expenseInvoiceHint");
+    const expenseAmountInput = document.getElementById("expenseAmount");
+    const expenseDateInput = document.getElementById("expenseDate");
+    const expenseDescriptionInput = document.getElementById("expenseDescription");
+    const pageParameters = new URLSearchParams(window.location.search);
+    // ?fromInvoice=<id> preselects a purchase invoice; ?expense=<id> opens that expense's invoice lines.
+    let pendingInvoiceId = pageParameters.get("fromInvoice");
+    let pendingExpenseId = pageParameters.get("expense");
+    let availableInvoices = [];
+    let expandedInvoiceExpenseId = null;
     const tablePageState = {};
     let loadedFromOfflineCache = false;
     let loadedExpenses = [];
@@ -38,6 +49,9 @@
         }
         if (expenseForm) {
             expenseForm.addEventListener("submit", createExpense);
+        }
+        if (expenseInvoiceSelect) {
+            expenseInvoiceSelect.addEventListener("change", applySelectedInvoice);
         }
         if (expenseFilterForm) {
             expenseFilterForm.addEventListener("submit", applyFilters);
@@ -111,10 +125,12 @@
                 || profitSubcategorySelect
                 || profitFilterCategorySelect
                 || profitFilterSubcategorySelect;
-            const [expenses, profits, categories] = await Promise.all([
+            const [expenses, profits, categories, invoices] = await Promise.all([
                 needsExpenses ? apiFetch("/api/expenses") : Promise.resolve([]),
                 needsProfits ? apiFetch("/api/profits") : Promise.resolve([]),
-                needsCategories ? apiFetch("/api/categories") : Promise.resolve([])
+                needsCategories ? apiFetch("/api/categories") : Promise.resolve([]),
+                // Purchase invoices only feed the "From purchase invoice" picker; a failure there must not hide the records.
+                expenseInvoiceSelect ? apiFetch("/api/invoice-products").catch(() => null) : Promise.resolve([])
             ]);
             loadedExpenses = expenses;
             loadedProfits = profits;
@@ -128,6 +144,8 @@
             populateSubcategorySelect(profitSubcategorySelect, loadedIncomeCategories, valueOf(profitCategorySelect), false);
             populateMainCategorySelect(profitFilterCategorySelect, loadedIncomeCategories, t("categoryAllPlaceholder", "All categories"));
             populateSubcategorySelect(profitFilterSubcategorySelect, loadedIncomeCategories, valueOf(profitFilterCategorySelect), true);
+            populateInvoiceSelect(invoices);
+            showPendingExpense();
             renderFilteredTables();
             renderTotals(expenses, profits);
             if (window.financeCharts) {
@@ -139,6 +157,9 @@
                     : t("recordsLoaded", "Records loaded."),
                 "success"
             );
+            if (expenseInvoiceSelect && invoices === null) {
+                setStatus(t("expenseInvoicesLoadFailed", "Could not load purchase invoices."), "error");
+            }
         } catch (error) {
             setStatus(error.message, "error");
         }
@@ -149,6 +170,7 @@
 
         const formData = new FormData(expenseForm);
         const category = selectedCategory(expenseForm);
+        const invoice = selectedInvoice();
         const requestBody = {
             amount: Number(formData.get("amount")),
             date: formData.get("date"),
@@ -156,6 +178,11 @@
             description: descriptionValue(formData.get("description")),
             categoryId: category.id
         };
+        if (invoice) {
+            // The server sets the amount to the invoice total and keeps the invoice lines on the expense.
+            requestBody.invoiceProductDocumentId = invoice.id;
+            requestBody.amount = Number(invoice.total);
+        }
 
         if (!category.name) {
             setStatus(t("categoryRequired", "Choose or create a category."), "error");
@@ -168,6 +195,10 @@
                 body: JSON.stringify(requestBody)
             });
             expenseForm.reset();
+            if (expenseDescriptionInput) {
+                delete expenseDescriptionInput.dataset.invoiceAutofill;
+            }
+            applySelectedInvoice();
             setStatus(t("expenseCreated", "Expense created."), "success");
             loadAll();
         } catch (error) {
@@ -207,6 +238,12 @@
     }
 
     function handleRecordAction(event) {
+        const invoiceToggle = event.target.closest("[data-invoice-toggle]");
+        if (invoiceToggle) {
+            toggleInvoiceDetail(invoiceToggle.dataset.invoiceToggle);
+            return;
+        }
+
         const attachmentButton = event.target.closest("[data-invoice-attachment]");
         if (attachmentButton) {
             openInvoiceAttachment(attachmentButton);
@@ -271,7 +308,8 @@
             </td>
             <td>
                 <input class="inline-input ${amountClass}" type="number" name="amount" min="0.01" step="0.01"
-                       value="${escapeHtml(formatAmountInput(record.amount))}" data-edit-amount required>
+                       value="${escapeHtml(formatAmountInput(record.amount))}" data-edit-amount required
+                       ${record.invoice ? `readonly title="${escapeHtml(t("expenseAmountFromInvoice", "The amount comes from the purchase invoice."))}"` : ""}>
             </td>
             <td>
                 <div class="table-action-row">
@@ -472,7 +510,8 @@
             record.description,
             record.amount,
             record.invoiceAttachmentFilename,
-            reviewedInvoiceSearchText(record.invoiceReviewMetadata)
+            reviewedInvoiceSearchText(record.invoiceReviewMetadata),
+            purchaseInvoiceSearchText(record.invoice)
         ]
             .filter(value => value !== null && value !== undefined)
             .join(" ")
@@ -547,19 +586,222 @@
                 <td class="${amountClass}">${formatMoney(record.amount)}</td>
                 ${hasActions ? renderRecordActions(record, recordType) : ""}
             </tr>
+            ${renderInvoiceDetailRow(record, emptyColspan)}
         `).join("");
+
+        if (expandedInvoiceExpenseId) {
+            setInvoiceDetailExpanded(expandedInvoiceExpenseId, true);
+        }
     }
 
     function renderDescriptionCell(record) {
         const attachmentLink = record.hasInvoiceAttachment
             ? `<button class="record-attachment-link" type="button" data-invoice-attachment="${escapeHtml(record.id)}">${escapeHtml(record.invoiceAttachmentFilename || "Invoice")}</button>`
             : "";
+        const invoiceToggle = record.invoice
+            ? `<button class="record-attachment-link record-invoice-toggle" type="button" aria-expanded="false"
+                       aria-controls="expense-invoice-${escapeHtml(record.id)}"
+                       data-invoice-toggle="${escapeHtml(record.id)}">${escapeHtml(invoiceBadgeText(record.invoice))}</button>`
+            : "";
         return `
             <div class="record-description-cell">
                 <span>${escapeHtml(record.description || "")}</span>
+                ${invoiceToggle}
                 ${attachmentLink}
             </div>
         `;
+    }
+
+    /** The lines of the purchase invoice an expense was created from, in a row that the badge expands. */
+    function renderInvoiceDetailRow(record, colspan) {
+        if (!record.invoice) {
+            return "";
+        }
+        const invoice = record.invoice;
+        const lines = Array.isArray(invoice.lines) ? invoice.lines : [];
+        return `
+            <tr class="expense-invoice-detail" id="expense-invoice-${escapeHtml(record.id)}"
+                data-invoice-detail-for="${escapeHtml(record.id)}" hidden>
+                <td colspan="${colspan}">
+                    <p class="expense-invoice-summary">${escapeHtml([
+                        invoice.vendorName || t("expenseInvoiceNoVendor", "No vendor"),
+                        invoice.purchaseDate,
+                        invoice.originalFilename
+                    ].filter(Boolean).join(" · "))}</p>
+                    <table class="expense-invoice-lines">
+                        <thead>
+                        <tr>
+                            <th>${escapeHtml(t("expenseInvoiceProduct", "Product"))}</th>
+                            <th>${escapeHtml(t("expenseInvoiceQuantity", "Quantity"))}</th>
+                            <th>${escapeHtml(t("expenseInvoiceUnitPrice", "Unit price"))}</th>
+                            <th>${escapeHtml(t("expenseInvoiceDiscount", "Discount"))}</th>
+                            <th>${escapeHtml(t("expenseInvoiceLineTotal", "Total"))}</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        ${lines.map(line => `
+                            <tr>
+                                <td>${escapeHtml(line.name || "")}</td>
+                                <td>${escapeHtml(formatQuantity(line.quantity))} ${escapeHtml(line.unit || "")}</td>
+                                <td>${escapeHtml(formatUnitPrice(line.unitPrice))}</td>
+                                <td>${line.discountAmount ? escapeHtml(formatMoney(line.discountAmount)) : "-"}</td>
+                                <td>${escapeHtml(formatMoney(line.totalPrice))}</td>
+                            </tr>
+                        `).join("")}
+                        </tbody>
+                        <tfoot>
+                        <tr>
+                            <td colspan="4">${escapeHtml(t("expenseInvoiceLineTotal", "Total"))}</td>
+                            <td>${escapeHtml(formatMoney(invoice.total))}</td>
+                        </tr>
+                        </tfoot>
+                    </table>
+                </td>
+            </tr>
+        `;
+    }
+
+    function invoiceBadgeText(invoice) {
+        const lineCount = Array.isArray(invoice.lines) ? invoice.lines.length : 0;
+        return t("expenseInvoiceBadge", "Invoice · {vendor} · {count} items")
+            .replace("{vendor}", invoice.vendorName || t("expenseInvoiceNoVendor", "No vendor"))
+            .replace("{count}", lineCount);
+    }
+
+    function toggleInvoiceDetail(expenseId) {
+        const detailRow = document.querySelector(`[data-invoice-detail-for="${CSS.escape(String(expenseId))}"]`);
+        const expand = Boolean(detailRow && detailRow.hidden);
+        expandedInvoiceExpenseId = expand ? String(expenseId) : null;
+        setInvoiceDetailExpanded(expenseId, expand);
+    }
+
+    function setInvoiceDetailExpanded(expenseId, expanded) {
+        const id = CSS.escape(String(expenseId));
+        const detailRow = document.querySelector(`[data-invoice-detail-for="${id}"]`);
+        const toggle = document.querySelector(`[data-invoice-toggle="${id}"]`);
+        if (!detailRow || !toggle) {
+            return;
+        }
+        detailRow.hidden = !expanded;
+        toggle.setAttribute("aria-expanded", String(expanded));
+    }
+
+    function purchaseInvoiceSearchText(invoice) {
+        if (!invoice) {
+            return "";
+        }
+        const lines = Array.isArray(invoice.lines) ? invoice.lines : [];
+        return [invoice.vendorName, invoice.originalFilename, ...lines.map(line => line.name)]
+            .filter(Boolean)
+            .join(" ");
+    }
+
+    /** Fills the "From purchase invoice" picker with the invoices that don't have an expense yet. */
+    function populateInvoiceSelect(invoices) {
+        if (!expenseInvoiceSelect) {
+            return;
+        }
+        availableInvoices = (Array.isArray(invoices) ? invoices : []).filter(invoice => !invoice.expenseId);
+        const wanted = pendingInvoiceId || expenseInvoiceSelect.value;
+        pendingInvoiceId = null;
+        expenseInvoiceSelect.innerHTML = `<option value="">${escapeHtml(t("expenseFromInvoiceNone", "None (plain expense)"))}</option>`
+            + availableInvoices.map(invoice => `
+                <option value="${escapeHtml(invoice.id)}">${escapeHtml(invoiceOptionLabel(invoice))}</option>
+            `).join("");
+        expenseInvoiceSelect.value = availableInvoices.some(invoice => String(invoice.id) === String(wanted))
+            ? String(wanted)
+            : "";
+        applySelectedInvoice();
+    }
+
+    function invoiceOptionLabel(invoice) {
+        return [
+            invoice.purchaseDate || "-",
+            invoice.vendorName || t("expenseInvoiceNoVendor", "No vendor"),
+            formatMoney(invoice.total)
+        ].join(" · ");
+    }
+
+    function selectedInvoice() {
+        if (!expenseInvoiceSelect || !expenseInvoiceSelect.value) {
+            return null;
+        }
+        return availableInvoices.find(invoice => String(invoice.id) === expenseInvoiceSelect.value) || null;
+    }
+
+    /** Copies the chosen invoice's total, date and vendor into the form; the amount can't be edited then. */
+    function applySelectedInvoice() {
+        const invoice = selectedInvoice();
+        if (expenseAmountInput) {
+            expenseAmountInput.readOnly = Boolean(invoice);
+        }
+        if (expenseInvoiceHint) {
+            expenseInvoiceHint.hidden = !invoice;
+        }
+        if (!invoice) {
+            return;
+        }
+        if (expenseAmountInput) {
+            expenseAmountInput.value = formatAmountInput(invoice.total);
+        }
+        if (expenseDateInput && invoice.purchaseDate) {
+            expenseDateInput.value = invoice.purchaseDate;
+        }
+        if (expenseDescriptionInput) {
+            // Only replace a description the user didn't type themselves.
+            const current = expenseDescriptionInput.value.trim();
+            if (!current || current === expenseDescriptionInput.dataset.invoiceAutofill) {
+                expenseDescriptionInput.value = invoice.vendorName || "";
+                expenseDescriptionInput.dataset.invoiceAutofill = expenseDescriptionInput.value;
+            }
+        }
+    }
+
+    /** For ?expense=<id>: show the page that holds that expense and open its invoice lines. */
+    function showPendingExpense() {
+        if (!pendingExpenseId || !expensesTableBody) {
+            return;
+        }
+        const expenseId = pendingExpenseId;
+        pendingExpenseId = null;
+        const records = applyRecordFilters(loadedExpenses, expenseFilterForm);
+        const index = records.findIndex(record => String(record.id) === String(expenseId));
+        if (index < 0) {
+            return;
+        }
+        const pageSizeSelect = document.querySelector(`[data-page-size-for="${expensesTableBody.id}"]`);
+        const pageSize = pageSizeSelect ? Number(pageSizeSelect.value) : 0;
+        if (Number.isInteger(pageSize) && pageSize > 0) {
+            setCurrentPage(expensesTableBody.id, Math.floor(index / pageSize) + 1);
+        }
+        expandedInvoiceExpenseId = records[index].invoice ? String(expenseId) : null;
+        window.requestAnimationFrame(() => {
+            const row = expensesTableBody.querySelector(`[data-record-id="${CSS.escape(String(expenseId))}"]`);
+            if (row) {
+                row.scrollIntoView({block: "center"});
+            }
+        });
+    }
+
+    function formatQuantity(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) {
+            return "";
+        }
+        return new Intl.NumberFormat(i18n.locale || "en", {maximumFractionDigits: 4}).format(number);
+    }
+
+    function formatUnitPrice(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) {
+            return "-";
+        }
+        return new Intl.NumberFormat(i18n.locale || "en", {
+            style: "currency",
+            currency: "EUR",
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 4
+        }).format(number);
     }
 
     function renderRecordActions(record, recordType) {

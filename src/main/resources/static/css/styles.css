@@ -2753,3 +2753,57 @@ th[aria-sort="descending"] .sort-header::after {
 .reference-table tr.is-editing td {
     background: #f8fbff;
 }
+
+/* Expense created from a purchase invoice (issue #87) */
+a.secondary-action {
+    display: inline-flex;
+    align-items: center;
+}
+
+.field-hint {
+    margin: -4px 0 4px;
+    color: #475569;
+    font-size: 13px;
+}
+
+.record-invoice-toggle::before {
+    content: "\25B8\00A0";
+}
+
+.record-invoice-toggle[aria-expanded="true"]::before {
+    content: "\25BE\00A0";
+}
+
+.expense-invoice-detail > td {
+    padding: 12px 16px 16px;
+    background: #f8fafc;
+    white-space: normal;
+}
+
+.expense-invoice-summary {
+    margin: 0 0 8px;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.expense-invoice-lines th,
+.expense-invoice-lines td {
+    padding: 6px 8px;
+    font-size: 13px;
+}
+
+.expense-invoice-lines th:not(:first-child),
+.expense-invoice-lines td:not(:first-child) {
+    text-align: right;
+}
+
+.expense-invoice-lines td:first-child {
+    white-space: normal;
+}
+
+.expense-invoice-lines tfoot td {
+    border-top: 1px solid #cbd5e1;
+    border-bottom: 0;
+    font-weight: 800;
+}

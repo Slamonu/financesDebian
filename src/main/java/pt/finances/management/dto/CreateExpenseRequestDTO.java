@@ -45,6 +45,12 @@ public class CreateExpenseRequestDTO {
 
     private Long categoryId;
 
+    /**
+     * Optional: the saved purchase invoice this expense is created from. When set, the amount is replaced by the
+     * invoice total and the invoice detail is kept on the expense. Ignored on update; the link can't be changed.
+     */
+    private Long invoiceProductDocumentId;
+
     @JsonAnySetter
     public void handleUnknownField(String fieldName, Object value) {
         if (OWNERSHIP_FIELDS.contains(fieldName.toLowerCase(Locale.ROOT))) {

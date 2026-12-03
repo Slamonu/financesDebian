@@ -53,6 +53,11 @@ public class Expense {
     @JoinColumn(name = "CATEGORY_ID")
     private FinanceCategory financeCategory;
 
+    /** The purchase invoice this expense was created from, if any; its total sets the amount (issue #87). */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "INVOICE_PRODUCT_DOCUMENT_ID", unique = true)
+    private InvoiceProductDocument invoiceProductDocument;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "USER_ID", nullable = false)
     private User user;

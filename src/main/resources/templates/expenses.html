@@ -28,6 +28,14 @@
                 <div class="form-header">
                     <h2 th:text="#{dashboard.newExpense}">New expense</h2>
                 </div>
+                <label for="expenseInvoiceSelect" th:text="#{expenses.fromInvoice}">From purchase invoice</label>
+                <select id="expenseInvoiceSelect" name="invoiceProductDocumentId">
+                    <option value="" th:text="#{expenses.fromInvoiceNone}">None (plain expense)</option>
+                </select>
+                <p class="field-hint" id="expenseInvoiceHint" th:text="#{expenses.fromInvoiceHint}" hidden>
+                    Amount, date and description come from the invoice. The amount always equals the invoice total.
+                </p>
+
                 <label for="expenseAmount" th:text="#{dashboard.amount}">Amount</label>
                 <input id="expenseAmount" name="amount" type="number" min="0.01" step="0.01" required>
 

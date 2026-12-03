@@ -2,6 +2,7 @@ package pt.finances.management.mapper;
 
 import org.springframework.stereotype.Component;
 import pt.finances.management.dto.CreateExpenseRequestDTO;
+import pt.finances.management.dto.ExpenseInvoiceDTO;
 import pt.finances.management.dto.ExpenseResponseDTO;
 import pt.finances.management.entity.Expense;
 import pt.finances.management.entity.ExpenseInvoiceAttachment;
@@ -25,6 +26,11 @@ public class ExpenseMapper {
     }
 
     public ExpenseResponseDTO toResponseDTO(Expense expense) {
+        return toResponseDTO(expense, null);
+    }
+
+    /** {@code invoice} is the purchase invoice the expense was created from, or null for a plain expense. */
+    public ExpenseResponseDTO toResponseDTO(Expense expense, ExpenseInvoiceDTO invoice) {
         FinanceCategory category = expense.getFinanceCategory();
         FinanceCategory parentCategory = category == null ? null : category.getParentCategory();
         ExpenseInvoiceAttachment attachment = expense.getInvoiceAttachment();
@@ -43,7 +49,8 @@ public class ExpenseMapper {
                 category == null ? null : category.getId(),
                 parentCategory == null ? null : parentCategory.getId(),
                 parentCategoryName,
-                parentCategoryName == null ? categoryName : parentCategoryName + " / " + categoryName
+                parentCategoryName == null ? categoryName : parentCategoryName + " / " + categoryName,
+                invoice
         );
     }
 

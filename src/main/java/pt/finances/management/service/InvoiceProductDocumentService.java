@@ -13,7 +13,9 @@ import pt.finances.management.entity.InvoiceProductDocument;
 import pt.finances.management.entity.Product;
 import pt.finances.management.entity.User;
 import pt.finances.management.entity.Vendor;
+import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
+import pt.finances.management.repository.ExpenseRepository;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
 import pt.finances.management.repository.ProductRepository;
 
@@ -25,6 +27,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -48,25 +51,32 @@ public class InvoiceProductDocumentService {
     private final UnitService unitService;
     private final VendorService vendorService;
     private final ProductRepository productRepository;
+    private final ExpenseRepository expenseRepository;
 
     public InvoiceProductDocumentService(CurrentUserService currentUserService,
                                          InvoiceProductDocumentRepository documentRepository,
                                          UnitService unitService,
                                          VendorService vendorService,
-                                         ProductRepository productRepository) {
+                                         ProductRepository productRepository,
+                                         ExpenseRepository expenseRepository) {
         this.currentUserService = currentUserService;
         this.documentRepository = documentRepository;
         this.unitService = unitService;
         this.vendorService = vendorService;
         this.productRepository = productRepository;
+        this.expenseRepository = expenseRepository;
     }
 
     @Transactional(readOnly = true)
     public List<InvoiceProductDocumentResponseDTO> getCurrentUserDocuments() {
         User user = currentUserService.getCurrentUser();
+        Map<Long, Long> expenseIdsByDocument = new HashMap<>();
+        for (Object[] link : expenseRepository.findInvoiceDocumentLinks(user.getId())) {
+            expenseIdsByDocument.put((Long) link[0], (Long) link[1]);
+        }
         return documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(user.getId())
                 .stream()
-                .map(this::toResponse)
+                .map(document -> toResponse(document, expenseIdsByDocument.get(document.getId())))
                 .toList();
     }
 
@@ -111,7 +121,7 @@ public class InvoiceProductDocumentService {
             }
             document.setProducts(productEntities);
 
-            return toResponse(documentRepository.save(document));
+            return toResponse(documentRepository.save(document), null);
         } catch (IOException exception) {
             throw new IllegalStateException("Could not store invoice product document", exception);
         }
@@ -135,6 +145,9 @@ public class InvoiceProductDocumentService {
         User user = currentUserService.getCurrentUser();
         InvoiceProductDocument document = documentRepository.findByIdAndUserId(documentId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice product document not found"));
+        if (expenseRepository.existsByInvoiceProductDocumentId(document.getId())) {
+            throw new ConflictException("This purchase invoice is used by an expense. Delete that expense first.");
+        }
         documentRepository.delete(document);
     }
 
@@ -316,10 +329,12 @@ public class InvoiceProductDocumentService {
         return filename.replaceAll("[\\\\/]+", "_").trim();
     }
 
-    private InvoiceProductDocumentResponseDTO toResponse(InvoiceProductDocument document) {
+    /** {@code expenseId} is the expense created from this invoice, or null when there is none yet. */
+    private InvoiceProductDocumentResponseDTO toResponse(InvoiceProductDocument document, Long expenseId) {
         List<InvoiceProductLineResponseDTO> products = document.getProducts() == null
                 ? List.of()
                 : document.getProducts().stream().map(this::toResponse).toList();
+        BigDecimal total = PurchaseInvoiceDetails.total(products);
         return new InvoiceProductDocumentResponseDTO(
                 document.getId(),
                 document.getOriginalFilename(),
@@ -330,7 +345,9 @@ public class InvoiceProductDocumentService {
                 document.getVendor() == null ? null : document.getVendor().getName(),
                 document.getPurchaseDate(),
                 products.size(),
-                products
+                products,
+                total,
+                expenseId
         );
     }
 

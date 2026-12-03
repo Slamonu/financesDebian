@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pt.finances.management.entity.InvoiceProduct;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface InvoiceProductRepository extends JpaRepository<InvoiceProduct, Long> {
@@ -23,4 +24,18 @@ public interface InvoiceProductRepository extends JpaRepository<InvoiceProduct, 
             order by d.purchaseDate desc nulls last, d.uploadedAt desc, l.id desc
             """)
     List<Object[]> findLinkedPurchaseRows(@Param("userId") Long userId);
+
+    /**
+     * Lines of the user's purchase invoices, in invoice line order.
+     * Each row: documentId, lineId, productId, name, quantity, unit, unitPrice, discountAmount, totalPrice, notes.
+     */
+    @Query("""
+            select d.id, l.id, p.id, l.name, l.quantity, l.unit, l.unitPrice, l.discountAmount, l.totalPrice, l.notes
+            from InvoiceProduct l
+            join l.document d
+            left join l.product p
+            where d.user.id = :userId and d.id in :documentIds
+            order by d.id, l.lineNumber
+            """)
+    List<Object[]> findLinesOfDocuments(@Param("userId") Long userId, @Param("documentIds") Collection<Long> documentIds);
 }
