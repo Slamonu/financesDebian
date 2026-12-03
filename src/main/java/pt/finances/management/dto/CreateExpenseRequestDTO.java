@@ -2,7 +2,6 @@ package pt.finances.management.dto;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -34,7 +33,7 @@ public class CreateExpenseRequestDTO {
     @NotNull
     private LocalDate date;
 
-    @NotBlank
+    /** Required for a plain expense (checked by the service); ignored for an expense created from an invoice. */
     @Size(max = 100)
     private String category;
 

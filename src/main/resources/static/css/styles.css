@@ -2807,3 +2807,22 @@ a.secondary-action {
     border-bottom: 0;
     font-weight: 800;
 }
+
+/* Expense from a purchase invoice: no category of its own, items carry theirs (issue #88) */
+.form-field-group {
+    display: contents;
+}
+
+.form-field-group[hidden] {
+    display: none;
+}
+
+.expense-invoice-lines th:nth-child(2),
+.expense-invoice-lines td:nth-child(2) {
+    text-align: left;
+    white-space: normal;
+}
+
+.record-category-from-items {
+    color: #475569;
+}

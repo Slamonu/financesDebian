@@ -23,6 +23,7 @@
     const netSavings = document.getElementById("netSavings");
     const expenseInvoiceSelect = document.getElementById("expenseInvoiceSelect");
     const expenseInvoiceHint = document.getElementById("expenseInvoiceHint");
+    const expenseCategoryFields = document.getElementById("expenseCategoryFields");
     const expenseAmountInput = document.getElementById("expenseAmount");
     const expenseDateInput = document.getElementById("expenseDate");
     const expenseDescriptionInput = document.getElementById("expenseDescription");
@@ -180,11 +181,14 @@
         };
         if (invoice) {
             // The server sets the amount to the invoice total and keeps the invoice lines on the expense.
+            // No category: the invoice items carry their products' categories (#88).
             requestBody.invoiceProductDocumentId = invoice.id;
             requestBody.amount = Number(invoice.total);
+            delete requestBody.category;
+            delete requestBody.categoryId;
         }
 
-        if (!category.name) {
+        if (!invoice && !category.name) {
             setStatus(t("categoryRequired", "Choose or create a category."), "error");
             return;
         }
@@ -297,10 +301,12 @@
                 <input class="inline-input" type="date" name="date" value="${escapeHtml(record.date)}" data-edit-date required>
             </td>
             <td>
-                <div class="inline-edit-stack">
+                ${record.invoice
+                    ? `<span class="record-category-from-items" title="${escapeHtml(t("expenseCategoryFromItems", "Categories come from the invoice items."))}">${escapeHtml(categoryLabel(record))}</span>`
+                    : `<div class="inline-edit-stack">
                     <select name="categorySelect" data-edit-category-select></select>
                     <select name="subcategorySelect" data-edit-subcategory-select></select>
-                </div>
+                </div>`}
             </td>
             <td>
                 <input class="inline-input" type="text" name="description" maxlength="255"
@@ -322,6 +328,9 @@
 
         const categorySelect = row.querySelector("[data-edit-category-select]");
         const subcategorySelect = row.querySelector("[data-edit-subcategory-select]");
+        if (!categorySelect) {
+            return;
+        }
         populateMainCategorySelect(categorySelect, categories);
         categorySelect.value = String(mainCategoryId || "");
         populateSubcategorySelect(subcategorySelect, categories, categorySelect.value, false);
@@ -337,8 +346,10 @@
             return;
         }
 
-        const category = selectedCategory(row);
-        if (!category.name) {
+        // An expense from a purchase invoice has no category to edit: its items carry them (#88).
+        const hasCategory = Boolean(row.querySelector("[data-edit-category-select]"));
+        const category = hasCategory ? selectedCategory(row) : null;
+        if (hasCategory && !category.name) {
             setStatus(t("categoryRequired", "Choose or create a category."), "error");
             return;
         }
@@ -347,10 +358,12 @@
         const requestBody = {
             amount: Number(row.querySelector("[data-edit-amount]").value),
             date: row.querySelector("[data-edit-date]").value,
-            category: category.name,
-            description: descriptionValue(row.querySelector("[data-edit-description]").value),
-            categoryId: category.id
+            description: descriptionValue(row.querySelector("[data-edit-description]").value)
         };
+        if (category) {
+            requestBody.category = category.name;
+            requestBody.categoryId = category.id;
+        }
 
         try {
             await apiFetch(recordPath(type, row.dataset.recordId), {
@@ -484,10 +497,14 @@
         const amountMax = numberOrNull(formData.get("amountMax"));
         const searchQuery = String(formData.get("searchQuery") || "").trim().toLowerCase();
 
-        return records.filter(record => {
+        return records
+            .map(record => recordForCategoryFilter(record, categoryId, subcategoryId))
+            .filter(record => {
+            if (!record) {
+                return false;
+            }
             const amount = Number(record.amount);
-            return matchesCategoryFilter(record, categoryId, subcategoryId)
-                && (!dateFrom || record.date > dateFrom)
+            return (!dateFrom || record.date > dateFrom)
                 && (!dateTo || record.date < dateTo)
                 && (amountMin === null || amount > amountMin)
                 && (amountMax === null || amount < amountMax)
@@ -548,6 +565,43 @@
         } catch (error) {
             return metadata;
         }
+    }
+
+    /**
+     * The record as the category filter shows it, or null when it doesn't match. An expense created from a
+     * purchase invoice has no category of its own and matches through its items: it then shows only the
+     * matching items, and their subtotal as its amount (#88).
+     */
+    function recordForCategoryFilter(record, categoryId, subcategoryId) {
+        if (!record.invoice) {
+            return matchesCategoryFilter(record, categoryId, subcategoryId) ? record : null;
+        }
+        if (!categoryId && !subcategoryId) {
+            return record;
+        }
+        const lines = invoiceLines(record.invoice);
+        const matching = lines.filter(line => matchesCategoryFilter(line, categoryId, subcategoryId));
+        if (!matching.length) {
+            return null;
+        }
+        if (matching.length === lines.length) {
+            return record;
+        }
+        const subtotal = sumLineTotals(matching);
+        return {
+            ...record,
+            amount: subtotal,
+            invoice: {...record.invoice, lines: matching, total: subtotal, allLineCount: lines.length}
+        };
+    }
+
+    function invoiceLines(invoice) {
+        return Array.isArray(invoice && invoice.lines) ? invoice.lines : [];
+    }
+
+    function sumLineTotals(lines) {
+        const cents = lines.reduce((sum, line) => sum + Math.round(Number(line.totalPrice || 0) * 100), 0);
+        return cents / 100;
     }
 
     function matchesCategoryFilter(record, categoryId, subcategoryId) {
@@ -618,7 +672,10 @@
             return "";
         }
         const invoice = record.invoice;
-        const lines = Array.isArray(invoice.lines) ? invoice.lines : [];
+        const lines = invoiceLines(invoice);
+        const totalLabel = invoice.allLineCount
+            ? t("expenseInvoiceMatchingTotal", "Subtotal of matching items")
+            : t("expenseInvoiceLineTotal", "Total");
         return `
             <tr class="expense-invoice-detail" id="expense-invoice-${escapeHtml(record.id)}"
                 data-invoice-detail-for="${escapeHtml(record.id)}" hidden>
@@ -632,6 +689,7 @@
                         <thead>
                         <tr>
                             <th>${escapeHtml(t("expenseInvoiceProduct", "Product"))}</th>
+                            <th>${escapeHtml(t("expenseInvoiceCategory", "Category"))}</th>
                             <th>${escapeHtml(t("expenseInvoiceQuantity", "Quantity"))}</th>
                             <th>${escapeHtml(t("expenseInvoiceUnitPrice", "Unit price"))}</th>
                             <th>${escapeHtml(t("expenseInvoiceDiscount", "Discount"))}</th>
@@ -642,6 +700,7 @@
                         ${lines.map(line => `
                             <tr>
                                 <td>${escapeHtml(line.name || "")}</td>
+                                <td>${escapeHtml(line.categoryPath || "-")}</td>
                                 <td>${escapeHtml(formatQuantity(line.quantity))} ${escapeHtml(line.unit || "")}</td>
                                 <td>${escapeHtml(formatUnitPrice(line.unitPrice))}</td>
                                 <td>${line.discountAmount ? escapeHtml(formatMoney(line.discountAmount)) : "-"}</td>
@@ -651,7 +710,7 @@
                         </tbody>
                         <tfoot>
                         <tr>
-                            <td colspan="4">${escapeHtml(t("expenseInvoiceLineTotal", "Total"))}</td>
+                            <td colspan="5">${escapeHtml(totalLabel)}</td>
                             <td>${escapeHtml(formatMoney(invoice.total))}</td>
                         </tr>
                         </tfoot>
@@ -662,9 +721,16 @@
     }
 
     function invoiceBadgeText(invoice) {
-        const lineCount = Array.isArray(invoice.lines) ? invoice.lines.length : 0;
+        const lineCount = invoiceLines(invoice).length;
+        const vendor = invoice.vendorName || t("expenseInvoiceNoVendor", "No vendor");
+        if (invoice.allLineCount) {
+            return t("expenseInvoiceBadgeFiltered", "Invoice · {vendor} · {count} of {all} items")
+                .replace("{vendor}", vendor)
+                .replace("{count}", lineCount)
+                .replace("{all}", invoice.allLineCount);
+        }
         return t("expenseInvoiceBadge", "Invoice · {vendor} · {count} items")
-            .replace("{vendor}", invoice.vendorName || t("expenseInvoiceNoVendor", "No vendor"))
+            .replace("{vendor}", vendor)
             .replace("{count}", lineCount);
     }
 
@@ -691,7 +757,7 @@
             return "";
         }
         const lines = Array.isArray(invoice.lines) ? invoice.lines : [];
-        return [invoice.vendorName, invoice.originalFilename, ...lines.map(line => line.name)]
+        return [invoice.vendorName, invoice.originalFilename, ...lines.flatMap(line => [line.name, line.categoryPath])]
             .filter(Boolean)
             .join(" ");
     }
@@ -706,9 +772,9 @@
         pendingInvoiceId = null;
         expenseInvoiceSelect.innerHTML = `<option value="">${escapeHtml(t("expenseFromInvoiceNone", "None (plain expense)"))}</option>`
             + availableInvoices.map(invoice => `
-                <option value="${escapeHtml(invoice.id)}">${escapeHtml(invoiceOptionLabel(invoice))}</option>
+                <option value="${escapeHtml(invoice.id)}" ${hasUnlinkedItems(invoice) ? "disabled" : ""}>${escapeHtml(invoiceOptionLabel(invoice))}</option>
             `).join("");
-        expenseInvoiceSelect.value = availableInvoices.some(invoice => String(invoice.id) === String(wanted))
+        expenseInvoiceSelect.value = availableInvoices.some(invoice => String(invoice.id) === String(wanted) && !hasUnlinkedItems(invoice))
             ? String(wanted)
             : "";
         applySelectedInvoice();
@@ -718,8 +784,14 @@
         return [
             invoice.purchaseDate || "-",
             invoice.vendorName || t("expenseInvoiceNoVendor", "No vendor"),
-            formatMoney(invoice.total)
-        ].join(" · ");
+            formatMoney(invoice.total),
+            hasUnlinkedItems(invoice) ? t("expenseInvoiceNeedsProducts", "link every item to a product first") : null
+        ].filter(Boolean).join(" · ");
+    }
+
+    /** An expense can only be created from an invoice whose every item is linked to a catalog product (#88). */
+    function hasUnlinkedItems(invoice) {
+        return (Array.isArray(invoice.products) ? invoice.products : []).some(line => line.productId == null);
     }
 
     function selectedInvoice() {
@@ -737,6 +809,10 @@
         }
         if (expenseInvoiceHint) {
             expenseInvoiceHint.hidden = !invoice;
+        }
+        if (expenseCategoryFields) {
+            // The invoice items carry the categories, so an expense from an invoice has none (#88).
+            expenseCategoryFields.hidden = Boolean(invoice);
         }
         if (!invoice) {
             return;
@@ -1054,6 +1130,10 @@
     }
 
     function categoryLabel(record) {
+        if (record.invoice) {
+            // An expense from a purchase invoice has no category of its own: list its items' categories (#88).
+            return [...new Set(invoiceLines(record.invoice).map(line => line.categoryPath).filter(Boolean))].join(", ");
+        }
         return record.categoryPath || record.category || "";
     }
 

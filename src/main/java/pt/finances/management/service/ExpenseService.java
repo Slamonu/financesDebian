@@ -85,9 +85,8 @@ public class ExpenseService {
     public ExpenseResponseDTO createExpenseForCurrentUser(CreateExpenseRequestDTO request) {
         User user = currentUserService.getCurrentUser();
         Long documentId = request.getInvoiceProductDocumentId();
-        ExpenseInvoiceDTO invoice = documentId == null ? null : requireUnlinkedInvoice(user, documentId);
-        if (invoice != null) {
-            request.setAmount(invoice.total());
+        if (documentId != null) {
+            return createExpenseFromInvoice(user, request, documentId);
         }
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
@@ -100,9 +99,21 @@ public class ExpenseService {
         request.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         Expense expense = expenseMapper.toEntity(request, user);
         expense.setFinanceCategory(category);
-        if (invoice != null) {
-            expense.setInvoiceProductDocument(documentRepository.getReferenceById(documentId));
-        }
+        return expenseMapper.toResponseDTO(expenseRepository.save(expense));
+    }
+
+    /**
+     * An expense created from a purchase invoice: its amount is the invoice total (INV-LED-17) and it has no
+     * category of its own, because its items carry their catalog products' categories (INV-LED-18).
+     */
+    private ExpenseResponseDTO createExpenseFromInvoice(User user, CreateExpenseRequestDTO request, Long documentId) {
+        ExpenseInvoiceDTO invoice = requireUsableInvoice(user, documentId);
+        request.setAmount(invoice.total());
+        request.setCategory(null);
+        request.setDescription(normalizeDescription(request.getDescription()));
+        request.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
+        Expense expense = expenseMapper.toEntity(request, user);
+        expense.setInvoiceProductDocument(documentRepository.getReferenceById(documentId));
         return expenseMapper.toResponseDTO(expenseRepository.save(expense), invoice);
     }
 
@@ -119,26 +130,31 @@ public class ExpenseService {
         User user = currentUserService.getCurrentUser();
         Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+
+        expense.setDate(request.getDate());
+        expense.setDescription(normalizeDescription(request.getDescription()));
+        expense.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
+
+        if (linkedDocumentId(expense) != null) {
+            // Created from a purchase invoice: the amount stays the invoice total (INV-LED-17) and a submitted
+            // category is ignored, because the invoice items carry the categories (INV-LED-18).
+            ExpenseInvoiceDTO invoice = linkedInvoice(user, expense);
+            if (invoice != null) {
+                expense.setAmount(invoice.total());
+            }
+            return expenseMapper.toResponseDTO(expense, invoice);
+        }
+
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
                 CategoryType.EXPENSE,
                 request.getCategoryId(),
                 request.getCategory()
         );
-
         expense.setAmount(request.getAmount());
-        expense.setDate(request.getDate());
         expense.setCategory(category.getName());
-        expense.setDescription(normalizeDescription(request.getDescription()));
-        expense.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         expense.setFinanceCategory(category);
-
-        ExpenseInvoiceDTO invoice = linkedInvoice(user, expense);
-        if (invoice != null) {
-            // The amount of an expense created from a purchase invoice always equals the invoice total.
-            expense.setAmount(invoice.total());
-        }
-        return expenseMapper.toResponseDTO(expense, invoice);
+        return expenseMapper.toResponseDTO(expense);
     }
 
     @Transactional
@@ -187,15 +203,19 @@ public class ExpenseService {
     }
 
     /**
-     * The user's purchase invoice with the given id, which must not back another expense yet.
+     * The user's purchase invoice with the given id. It must not back another expense yet (INV-LED-16), and every
+     * line must be linked to a catalog product, so that every item has a category (INV-LED-19).
      */
-    private ExpenseInvoiceDTO requireUnlinkedInvoice(User user, Long documentId) {
+    private ExpenseInvoiceDTO requireUsableInvoice(User user, Long documentId) {
         ExpenseInvoiceDTO invoice = purchaseInvoiceDetails.load(user.getId(), List.of(documentId)).get(documentId);
         if (invoice == null) {
             throw new ResourceNotFoundException("Purchase invoice not found");
         }
         if (expenseRepository.existsByInvoiceProductDocumentId(documentId)) {
             throw new ConflictException("This purchase invoice already has an expense");
+        }
+        if (invoice.lines().stream().anyMatch(line -> line.productId() == null)) {
+            throw new ConflictException("Link every item on this purchase invoice to a product before creating its expense");
         }
         return invoice;
     }

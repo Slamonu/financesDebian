@@ -27,13 +27,17 @@ public interface InvoiceProductRepository extends JpaRepository<InvoiceProduct, 
 
     /**
      * Lines of the user's purchase invoices, in invoice line order.
-     * Each row: documentId, lineId, productId, name, quantity, unit, unitPrice, discountAmount, totalPrice, notes.
+     * Each row: documentId, lineId, productId, name, quantity, unit, unitPrice, discountAmount, totalPrice, notes,
+     * then the linked product's categoryId, parentCategoryId, categoryName and parentCategoryName (null when unlinked).
      */
     @Query("""
-            select d.id, l.id, p.id, l.name, l.quantity, l.unit, l.unitPrice, l.discountAmount, l.totalPrice, l.notes
+            select d.id, l.id, p.id, l.name, l.quantity, l.unit, l.unitPrice, l.discountAmount, l.totalPrice, l.notes,
+                   c.id, pc.id, c.name, pc.name
             from InvoiceProduct l
             join l.document d
             left join l.product p
+            left join p.category c
+            left join c.parentCategory pc
             where d.user.id = :userId and d.id in :documentIds
             order by d.id, l.lineNumber
             """)

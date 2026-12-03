@@ -598,11 +598,15 @@
     /**
      * "Create expense" opens the Expenses page with this invoice chosen in "From purchase invoice";
      * once an expense exists, "View expense" opens it with the invoice lines expanded (issue #87).
+     * While an item isn't linked to a catalog product there is nothing to create yet (issue #88).
      */
     function expenseActionHtml(doc) {
         if (doc.expenseId) {
             return `<a class="secondary-action compact-action" data-view-expense="${escapeHtml(doc.expenseId)}"
                        href="/expenses?expense=${encodeURIComponent(doc.expenseId)}">${escapeHtml(t("invoiceProductsViewExpense", "View expense"))}</a>`;
+        }
+        if ((Array.isArray(doc.products) ? doc.products : []).some(line => line.productId == null)) {
+            return `<span class="field-hint" data-create-expense-blocked="${escapeHtml(doc.id)}">${escapeHtml(t("invoiceProductsCreateExpenseBlocked", "Link every item to a product to create its expense"))}</span>`;
         }
         return `<a class="secondary-action compact-action" data-create-expense="${escapeHtml(doc.id)}"
                    href="/expenses?fromInvoice=${encodeURIComponent(doc.id)}">${escapeHtml(t("invoiceProductsCreateExpense", "Create expense"))}</a>`;
