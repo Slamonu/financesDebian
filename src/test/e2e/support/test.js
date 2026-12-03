@@ -63,14 +63,18 @@ class MockApi {
         return {...document, total: invoiceTotal(document), expenseId: expense ? expense.id : null};
     }
 
-    /** Like the server: an expense created from a purchase invoice carries the invoice header and lines. */
+    /**
+     * Like the server: an expense created from a purchase invoice carries the invoice header and lines (#87),
+     * has no category of its own, and each line carries its catalog product's category (#88).
+     */
     expenseView(expense) {
-        const category = this.state.categories.find(item => item.id === expense.categoryId);
         const document = this.state.invoiceDocuments.find(item => item.id === expense.invoiceProductDocumentId);
+        const category = document ? null : this.state.categories.find(item => item.id === expense.categoryId);
         return {
             ...expense,
-            category: category ? category.name : expense.category,
-            categoryPath: category ? this.categoryView(category).categoryPath : expense.category,
+            category: document ? null : (category ? category.name : expense.category),
+            categoryId: document ? null : expense.categoryId,
+            categoryPath: document ? null : (category ? this.categoryView(category).categoryPath : expense.category),
             parentCategoryId: category ? category.parentCategoryId : null,
             invoice: document ? {
                 documentId: document.id,
@@ -78,8 +82,20 @@ class MockApi {
                 purchaseDate: document.purchaseDate,
                 originalFilename: document.originalFilename,
                 total: invoiceTotal(document),
-                lines: document.products
+                lines: (document.products || []).map(line => this.invoiceLineView(line))
             } : null
+        };
+    }
+
+    /** An invoice line on an expense, with the category of the catalog product it is linked to. */
+    invoiceLineView(line) {
+        const product = this.state.products.find(item => item.id === line.productId);
+        const category = product ? this.state.categories.find(item => item.id === product.categoryId) : null;
+        return {
+            ...line,
+            categoryId: category ? category.id : null,
+            parentCategoryId: category ? category.parentCategoryId : null,
+            categoryPath: category ? this.categoryView(category).categoryPath : null
         };
     }
 
@@ -96,7 +112,13 @@ class MockApi {
         if (this.state.expenses.some(item => item.invoiceProductDocumentId === documentId)) {
             return {status: 409, item: {message: "This purchase invoice already has an expense"}};
         }
-        return {status: 201, item: {id: this.nextId++, ...body, amount: invoiceTotal(document)}};
+        if ((document.products || []).some(line => line.productId == null)) {
+            return {status: 409, item: {message: "Link every item on this purchase invoice to a product before creating its expense"}};
+        }
+        return {
+            status: 201,
+            item: {id: this.nextId++, ...body, amount: invoiceTotal(document), category: null, categoryId: null}
+        };
     }
 
     async handle(route) {

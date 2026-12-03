@@ -6,7 +6,7 @@ import pt.finances.management.dto.CreateExpenseRequestDTO;
 import pt.finances.management.dto.ExpenseInvoiceDTO;
 import pt.finances.management.dto.ExpenseResponseDTO;
 import pt.finances.management.dto.InvoiceAttachmentDTO;
-import pt.finances.management.dto.InvoiceProductLineResponseDTO;
+import pt.finances.management.dto.ExpenseInvoiceLineDTO;
 import pt.finances.management.entity.Expense;
 import pt.finances.management.entity.ExpenseInvoiceAttachment;
 import pt.finances.management.entity.FinanceCategory;
@@ -37,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ExpenseServiceTest {
@@ -385,6 +386,65 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void createExpenseFromInvoiceHasNoCategoryOfItsOwn() {
+        ExpenseResponseDTO response = createExpenseFromInvoice(user(), "5.61");
+
+        assertThat(response)
+                .returns(null, from(ExpenseResponseDTO::category))
+                .returns(null, from(ExpenseResponseDTO::categoryId))
+                .returns(null, from(ExpenseResponseDTO::categoryPath));
+    }
+
+    @Test
+    void createExpenseFromInvoiceSavesNoCategory() {
+        createExpenseFromInvoice(user(), "5.61");
+
+        verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense ->
+                expense.getCategory() == null && expense.getFinanceCategory() == null
+        ));
+    }
+
+    @Test
+    void createExpenseFromInvoiceIgnoresTheSubmittedCategory() {
+        createExpenseFromInvoice(user(), "5.61");
+
+        verifyNoInteractions(categoryService);
+    }
+
+    @Test
+    void createExpenseFromAnInvoiceWithAnItemNotLinkedToAProductIsRejected() {
+        givenInvoiceWithAnUnlinkedItem(user());
+
+        assertThatThrownBy(() -> expenseService.createExpenseForCurrentUser(invoiceRequest("5.61")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Link every item on this purchase invoice to a product before creating its expense");
+    }
+
+    @Test
+    void createExpenseFromAnInvoiceWithAnItemNotLinkedToAProductSavesNothing() {
+        givenInvoiceWithAnUnlinkedItem(user());
+
+        catchThrowable(() -> expenseService.createExpenseForCurrentUser(invoiceRequest("5.61")));
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void updateExpenseCreatedFromAnInvoiceKeepsNoCategory() {
+        User user = user();
+        Expense expense = expense(user);
+        expense.setCategory(null);
+        expense.setInvoiceProductDocument(invoiceDocument);
+        givenInvoice(user);
+
+        updateExpenseToBusTicket(user, expense, transportCategory(user));
+
+        assertThat(expense)
+                .returns(null, from(Expense::getCategory))
+                .returns(null, from(Expense::getFinanceCategory));
+    }
+
+    @Test
     void plainExpensesHaveNoInvoiceDetail() {
         User user = user();
         givenExpensesOf(user);
@@ -400,8 +460,6 @@ class ExpenseServiceTest {
         when(currentUserService.getCurrentUser()).thenReturn(user);
         givenInvoice(user);
         when(documentRepository.getReferenceById(INVOICE_ID)).thenReturn(invoiceDocument);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
-                .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         return expenseService.createExpenseForCurrentUser(invoiceRequest(submittedAmount));
@@ -409,6 +467,19 @@ class ExpenseServiceTest {
 
     private void givenInvoice(User user) {
         when(purchaseInvoiceDetails.load(user.getId(), List.of(INVOICE_ID))).thenReturn(Map.of(INVOICE_ID, mercadonaInvoice()));
+    }
+
+    private void givenInvoiceWithAnUnlinkedItem(User user) {
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        ExpenseInvoiceDTO invoice = mercadonaInvoice();
+        List<ExpenseInvoiceLineDTO> lines = List.of(
+                invoice.lines().get(0),
+                new ExpenseInvoiceLineDTO(3L, null, "Saco", BigDecimal.ONE, "un.", new BigDecimal("0.10"), null,
+                        new BigDecimal("0.10"), null, null, null, null)
+        );
+        when(purchaseInvoiceDetails.load(user.getId(), List.of(INVOICE_ID))).thenReturn(Map.of(INVOICE_ID,
+                new ExpenseInvoiceDTO(INVOICE_ID, "Mercadona", invoice.purchaseDate(), "talao.pdf",
+                        new BigDecimal("4.18"), lines)));
     }
 
     private void givenInvoiceAlreadyUsedByAnExpense(User user) {
@@ -438,10 +509,12 @@ class ExpenseServiceTest {
                 "talao.pdf",
                 new BigDecimal("5.61"),
                 List.of(
-                        new InvoiceProductLineResponseDTO(1L, null, "Melancia", BigDecimal.ONE, "un.",
-                                new BigDecimal("4.08"), null, new BigDecimal("4.08"), null),
-                        new InvoiceProductLineResponseDTO(2L, 30L, "Romã", new BigDecimal("0.510"), "kg",
-                                new BigDecimal("3.00"), null, new BigDecimal("1.53"), null)
+                        new ExpenseInvoiceLineDTO(1L, 31L, "Melancia", BigDecimal.ONE, "un.",
+                                new BigDecimal("4.08"), null, new BigDecimal("4.08"), null,
+                                20L, 6L, "Supermercado / Frutas e legumes"),
+                        new ExpenseInvoiceLineDTO(2L, 30L, "Romã", new BigDecimal("0.510"), "kg",
+                                new BigDecimal("3.00"), null, new BigDecimal("1.53"), null,
+                                20L, 6L, "Supermercado / Frutas e legumes")
                 )
         );
     }

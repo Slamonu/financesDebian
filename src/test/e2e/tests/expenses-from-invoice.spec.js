@@ -1,8 +1,10 @@
 const {test, expect} = require("../support/test");
 
 // Issue #87: an expense created from a purchase invoice keeps the invoice detail.
-// Reference data has purchase invoice 501 (Mercadona, 2.45) without an expense; each test adds
-// purchase invoice 502 (Repsol, 2 lines, 60.80) with expense 801, and plain expense 802.
+// Issue #88: that expense has no category of its own; each item carries its catalog product's category.
+// Reference data has purchase invoice 501 (Mercadona, 2.45, linked line) without an expense; each test adds
+// purchase invoice 502 (Repsol, 2 linked lines, 60.80) with expense 801, plain expense 802 (Bebidas),
+// and purchase invoice 503 (Lidl, 1.30) whose second line isn't linked to a catalog product.
 
 function addRepsolInvoiceWithExpense(api) {
     api.state.invoiceDocuments.push({
@@ -16,12 +18,26 @@ function addRepsolInvoiceWithExpense(api) {
         purchaseDate: "2026-02-20",
         productCount: 2,
         products: [
-            {id: 9002, productId: null, name: "Gasolina 95", quantity: 30.94, unit: "l", unitPrice: 1.9392, discountAmount: null, totalPrice: 60.00, notes: null},
-            {id: 9003, productId: null, name: "Água 1,5L", quantity: 2, unit: "un.", unitPrice: 0.45, discountAmount: 0.10, totalPrice: 0.80, notes: null}
+            {id: 9002, productId: 103, name: "Gasolina 95", quantity: 30.94, unit: "l", unitPrice: 1.9392, discountAmount: null, totalPrice: 60.00, notes: null},
+            {id: 9003, productId: 102, name: "Água 1,5L", quantity: 2, unit: "un.", unitPrice: 0.45, discountAmount: 0.10, totalPrice: 0.80, notes: null}
+        ]
+    }, {
+        id: 503,
+        originalFilename: "talao-lidl.pdf",
+        contentType: "application/pdf",
+        sizeBytes: 512,
+        uploadedAt: "2026-02-15T11:00:00Z",
+        vendorId: 20,
+        vendorName: "Lidl Penafiel",
+        purchaseDate: "2026-02-15",
+        productCount: 2,
+        products: [
+            {id: 9004, productId: 102, name: "Água 1 L", quantity: 2, unit: "un.", unitPrice: 0.5, discountAmount: null, totalPrice: 1.00, notes: null},
+            {id: 9005, productId: null, name: "Saco de papel", quantity: 1, unit: "un.", unitPrice: 0.3, discountAmount: null, totalPrice: 0.30, notes: null}
         ]
     });
     api.state.expenses.push(
-        {id: 801, amount: 60.80, date: "2026-02-20", category: "Combustível", categoryId: 30, description: "Repsol",
+        {id: 801, amount: 60.80, date: "2026-02-20", category: null, categoryId: null, description: "Repsol",
             invoiceProductDocumentId: 502, hasInvoiceAttachment: false},
         {id: 802, amount: 12.50, date: "2026-02-18", category: "Bebidas", categoryId: 21, description: "Café",
             invoiceProductDocumentId: null, hasInvoiceAttachment: false}
@@ -29,6 +45,16 @@ function addRepsolInvoiceWithExpense(api) {
 }
 
 const expenseRows = page => page.locator("#expensesTableBody tr[data-record-id]");
+const expenseRow = (page, id) => page.locator(`#expensesTableBody tr[data-record-id="${id}"]`);
+const LIDL_OPTION = "2026-02-15 · Lidl Penafiel · €1.30 · link every item to a product first";
+
+async function filterExpenses(page, categoryId, subcategoryId) {
+    await page.locator("#expenseFilterCategorySelect").selectOption(categoryId);
+    if (subcategoryId) {
+        await page.locator("#expenseFilterSubcategorySelect").selectOption(subcategoryId);
+    }
+    await page.locator('#expenseFilterForm [type="submit"]').click();
+}
 
 test.describe("expenses page", () => {
     test.beforeEach(async ({page, api}) => {
@@ -73,7 +99,8 @@ test.describe("expenses page", () => {
         const picker = page.locator("#expenseInvoiceSelect");
         await expect(picker.locator("option")).toHaveText([
             "None (plain expense)",
-            "2026-03-01 · Mercadona Paços de Ferreira · €2.45"
+            "2026-03-01 · Mercadona Paços de Ferreira · €2.45",
+            LIDL_OPTION
         ]);
 
         await picker.selectOption("501");
@@ -98,18 +125,87 @@ test.describe("expenses page", () => {
         await expect(page.locator("#expenseDescription")).toHaveValue("Fruta da semana");
     });
 
-    test("creating the expense sends the invoice, and the invoice leaves the picker", async ({page, api}) => {
+    test("creating the expense sends the invoice and no category, and the invoice leaves the picker", async ({page, api}) => {
         await page.locator("#expenseInvoiceSelect").selectOption("501");
-        await page.locator("#expenseCategorySelect").selectOption("6");
-        await page.locator("#expenseSubcategorySelect").selectOption("20");
 
         await page.locator('#expenseForm [type="submit"]').click();
 
         await expect(expenseRows(page)).toHaveCount(3);
         const [request] = api.requestsTo("POST", "/api/expenses");
-        expect(request.body).toMatchObject({invoiceProductDocumentId: 501, amount: 2.45, date: "2026-03-01", categoryId: 20});
-        await expect(page.locator("#expenseInvoiceSelect option")).toHaveText(["None (plain expense)"]);
+        expect(request.body).toMatchObject({invoiceProductDocumentId: 501, amount: 2.45, date: "2026-03-01"});
+        expect(request.body.categoryId ?? null).toBeNull();
+        expect(request.body.category ?? null).toBeNull();
+        await expect(page.locator("#expenseInvoiceSelect option")).toHaveText(["None (plain expense)", LIDL_OPTION]);
         await expect(page.locator("#expenseAmount")).toHaveJSProperty("readOnly", false);
+    });
+
+    test("choosing an invoice hides the category fields", async ({page}) => {
+        const picker = page.locator("#expenseInvoiceSelect");
+
+        await picker.selectOption("501");
+
+        await expect(page.locator("#expenseCategorySelect")).toBeHidden();
+        await expect(page.locator("#expenseSubcategorySelect")).toBeHidden();
+
+        await picker.selectOption("");
+
+        await expect(page.locator("#expenseCategorySelect")).toBeVisible();
+        await expect(page.locator("#expenseSubcategorySelect")).toBeVisible();
+    });
+
+    test("an invoice with an item not linked to a product can't be picked", async ({page}) => {
+        await expect(page.locator('#expenseInvoiceSelect option[value="503"]')).toBeDisabled();
+    });
+
+    test("an invoice expense shows its items' categories instead of its own", async ({page}) => {
+        await expect(expenseRow(page, 801).locator("td").nth(1))
+            .toHaveText("Transporte / Combustível, Supermercado / Bebidas");
+        await expect(expenseRow(page, 802).locator("td").nth(1)).toHaveText("Supermercado / Bebidas");
+    });
+
+    test("the expanded invoice shows each item's category", async ({page}) => {
+        await page.locator('[data-invoice-toggle="801"]').click();
+
+        const lines = page.locator('[data-invoice-detail-for="801"] tbody tr');
+        await expect(lines.first()).toContainText("Transporte / Combustível");
+        await expect(lines.nth(1)).toContainText("Supermercado / Bebidas");
+    });
+
+    test("filtering by a category shows only an invoice's matching items and their subtotal", async ({page}) => {
+        await filterExpenses(page, "3");
+
+        await expect(expenseRows(page)).toHaveCount(1);
+        await expect(expenseRow(page, 801).locator("td").nth(3)).toHaveText("€60.00");
+        await expect(page.locator('[data-invoice-toggle="801"]')).toHaveText("Invoice · Repsol Makro Gaia · 1 of 2 items");
+
+        await page.locator('[data-invoice-toggle="801"]').click();
+
+        const detail = page.locator('[data-invoice-detail-for="801"]');
+        await expect(detail.locator("tbody tr")).toHaveCount(1);
+        await expect(detail.locator("tbody tr").first()).toContainText("Gasolina 95");
+        await expect(detail.locator("tfoot")).toContainText("€60.00");
+    });
+
+    test("filtering by a subcategory matches invoice items and plain expenses alike", async ({page}) => {
+        await filterExpenses(page, "6", "21");
+
+        await expect(expenseRows(page)).toHaveCount(2);
+        await expect(expenseRow(page, 801).locator("td").nth(3)).toHaveText("€0.80");
+        await expect(expenseRow(page, 802).locator("td").nth(3)).toHaveText("€12.50");
+    });
+
+    test("editing an invoice expense has no category to change and sends none", async ({page, api}) => {
+        await page.locator('#expensesTableBody [data-record-edit][data-record-id="801"]').click();
+        const editing = page.locator("#expensesTableBody tr.is-editing");
+        await expect(editing.locator("[data-edit-category-select]")).toHaveCount(0);
+
+        await editing.locator("[data-edit-description]").fill("Repsol A4");
+        await editing.locator("[data-record-save]").click();
+
+        await expect(page.locator("#expensesTableBody tr.is-editing")).toHaveCount(0);
+        const [request] = api.requestsTo("PUT", "/api/expenses/801");
+        expect(request.body).toMatchObject({description: "Repsol A4"});
+        expect(request.body.categoryId ?? null).toBeNull();
     });
 
     test("editing an invoice expense keeps the amount read-only", async ({page}) => {
@@ -149,6 +245,14 @@ test.describe("links from the Invoice products page", () => {
         await expect(page.locator('[data-create-expense="501"]')).toHaveAttribute("href", "/expenses?fromInvoice=501");
         await expect(page.locator('[data-view-expense="801"]')).toHaveAttribute("href", "/expenses?expense=801");
         await expect(page.locator('[data-create-expense="502"]')).toHaveCount(0);
+    });
+
+    test("an invoice with an item not linked to a product says so instead of offering Create expense", async ({page}) => {
+        await page.goto("/invoice-products");
+
+        await expect(page.locator('[data-create-expense="503"]')).toHaveCount(0);
+        await expect(page.locator('[data-create-expense-blocked="503"]'))
+            .toHaveText("Link every item to a product to create its expense");
     });
 
     test("deleting an invoice that has an expense explains why it was refused", async ({page}) => {

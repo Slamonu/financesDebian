@@ -70,4 +70,21 @@ class ProdPostgresFlywayIntegrationTests {
                 "uk_expense_invoice_product_document"
         );
     }
+
+    @Test
+    void onlyExpensesCreatedFromAPurchaseInvoiceGoWithoutACategory() {
+        Set<String> constraintNames = Set.copyOf(jdbcTemplate.queryForList("""
+                select conname
+                from pg_constraint
+                where conrelid = 'expense'::regclass
+                """, String.class));
+        String categoryNullable = jdbcTemplate.queryForObject("""
+                select is_nullable
+                from information_schema.columns
+                where table_name = 'expense' and column_name = 'category'
+                """, String.class);
+
+        assertThat(constraintNames).contains("ck_expense_category_or_invoice");
+        assertThat(categoryNullable).isEqualTo("YES");
+    }
 }

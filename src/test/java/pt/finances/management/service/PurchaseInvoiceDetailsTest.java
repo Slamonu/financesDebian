@@ -2,6 +2,7 @@ package pt.finances.management.service;
 
 import org.junit.jupiter.api.Test;
 import pt.finances.management.dto.ExpenseInvoiceDTO;
+import pt.finances.management.dto.ExpenseInvoiceLineDTO;
 import pt.finances.management.dto.InvoiceProductLineResponseDTO;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
 import pt.finances.management.repository.InvoiceProductRepository;
@@ -18,7 +19,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for reading purchase invoice detail for expenses (issue #87). Repositories are mocked.
+ * Unit tests for reading purchase invoice detail for expenses (issues #87 and #88). Repositories are mocked.
  */
 class PurchaseInvoiceDetailsTest {
 
@@ -41,7 +42,7 @@ class PurchaseInvoiceDetailsTest {
         givenMercadonaInvoice();
 
         assertThat(details.load(USER_ID, List.of(INVOICE_ID)).get(INVOICE_ID).lines())
-                .extracting(InvoiceProductLineResponseDTO::name)
+                .extracting(ExpenseInvoiceLineDTO::name)
                 .containsExactly("Melancia", "Romã");
     }
 
@@ -51,11 +52,43 @@ class PurchaseInvoiceDetailsTest {
 
         assertThat(details.load(USER_ID, List.of(INVOICE_ID)).get(INVOICE_ID).lines().get(1))
                 .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
-                .returns(30L, from(InvoiceProductLineResponseDTO::productId))
-                .returns(new BigDecimal("0.510"), from(InvoiceProductLineResponseDTO::quantity))
-                .returns("kg", from(InvoiceProductLineResponseDTO::unit))
-                .returns(new BigDecimal("3.00"), from(InvoiceProductLineResponseDTO::unitPrice))
-                .returns(new BigDecimal("1.53"), from(InvoiceProductLineResponseDTO::totalPrice));
+                .returns(30L, from(ExpenseInvoiceLineDTO::productId))
+                .returns(new BigDecimal("0.510"), from(ExpenseInvoiceLineDTO::quantity))
+                .returns("kg", from(ExpenseInvoiceLineDTO::unit))
+                .returns(new BigDecimal("3.00"), from(ExpenseInvoiceLineDTO::unitPrice))
+                .returns(new BigDecimal("1.53"), from(ExpenseInvoiceLineDTO::totalPrice));
+    }
+
+    @Test
+    void invoiceLineCarriesTheCategoryOfItsCatalogProduct() {
+        givenMercadonaInvoice();
+
+        assertThat(details.load(USER_ID, List.of(INVOICE_ID)).get(INVOICE_ID).lines().get(1))
+                .returns(20L, from(ExpenseInvoiceLineDTO::categoryId))
+                .returns(6L, from(ExpenseInvoiceLineDTO::parentCategoryId))
+                .returns("Supermercado / Frutas e legumes", from(ExpenseInvoiceLineDTO::categoryPath));
+    }
+
+    @Test
+    void lineInARootCategoryHasJustThatCategoryAsPath() {
+        givenMercadonaInvoice();
+
+        assertThat(details.load(USER_ID, List.of(INVOICE_ID)).get(INVOICE_ID).lines().get(0).categoryPath())
+                .isEqualTo("Fruta");
+    }
+
+    @Test
+    void lineWithoutACatalogProductHasNoCategory() {
+        when(documentRepository.findHeaders(USER_ID, List.of(INVOICE_ID)))
+                .thenReturn(Collections.singletonList(new Object[]{INVOICE_ID, "Mercadona", LocalDate.of(2025, 8, 31), "talao.pdf"}));
+        when(lineRepository.findLinesOfDocuments(USER_ID, List.of(INVOICE_ID))).thenReturn(Collections.singletonList(
+                new Object[]{INVOICE_ID, 3L, null, "Saco", BigDecimal.ONE, "un.",
+                        new BigDecimal("0.10"), null, new BigDecimal("0.10"), null, null, null, null, null}
+        ));
+
+        assertThat(details.load(USER_ID, List.of(INVOICE_ID)).get(INVOICE_ID).lines().get(0))
+                .returns(null, from(ExpenseInvoiceLineDTO::categoryId))
+                .returns(null, from(ExpenseInvoiceLineDTO::categoryPath));
     }
 
     @Test
@@ -102,10 +135,12 @@ class PurchaseInvoiceDetailsTest {
         when(documentRepository.findHeaders(USER_ID, List.of(INVOICE_ID)))
                 .thenReturn(Collections.singletonList(new Object[]{INVOICE_ID, "Mercadona", LocalDate.of(2025, 8, 31), "talao.pdf"}));
         when(lineRepository.findLinesOfDocuments(USER_ID, List.of(INVOICE_ID))).thenReturn(List.of(
-                new Object[]{INVOICE_ID, 1L, null, "Melancia", BigDecimal.ONE, "un.",
-                        new BigDecimal("4.08"), null, new BigDecimal("4.08"), null},
+                // Each row: documentId, lineId, productId, name, quantity, unit, unitPrice, discount, total, notes,
+                // then the product's categoryId, parentCategoryId, categoryName, parentCategoryName.
+                new Object[]{INVOICE_ID, 1L, 31L, "Melancia", BigDecimal.ONE, "un.",
+                        new BigDecimal("4.08"), null, new BigDecimal("4.08"), null, 5L, null, "Fruta", null},
                 new Object[]{INVOICE_ID, 2L, 30L, "Romã", new BigDecimal("0.510"), "kg",
-                        new BigDecimal("3.00"), null, new BigDecimal("1.53"), null}
+                        new BigDecimal("3.00"), null, new BigDecimal("1.53"), null, 20L, 6L, "Frutas e legumes", "Supermercado"}
         ));
     }
 
