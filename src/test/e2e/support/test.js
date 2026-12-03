@@ -51,8 +51,52 @@ class MockApi {
             units: {items: this.state.units, view: item => item},
             vendors: {items: this.state.vendors, view: item => item},
             products: {items: this.state.products, view: item => this.productView(item)},
-            "invoice-products": {items: this.state.invoiceDocuments, view: item => item}
+            "invoice-products": {items: this.state.invoiceDocuments, view: item => this.invoiceDocumentView(item)},
+            expenses: {items: this.state.expenses, view: item => this.expenseView(item)},
+            profits: {items: this.state.profits, view: item => item}
         }[resource];
+    }
+
+    /** Like the server: each saved purchase invoice reports its total and the expense created from it. */
+    invoiceDocumentView(document) {
+        const expense = this.state.expenses.find(item => item.invoiceProductDocumentId === document.id);
+        return {...document, total: invoiceTotal(document), expenseId: expense ? expense.id : null};
+    }
+
+    /** Like the server: an expense created from a purchase invoice carries the invoice header and lines. */
+    expenseView(expense) {
+        const category = this.state.categories.find(item => item.id === expense.categoryId);
+        const document = this.state.invoiceDocuments.find(item => item.id === expense.invoiceProductDocumentId);
+        return {
+            ...expense,
+            category: category ? category.name : expense.category,
+            categoryPath: category ? this.categoryView(category).categoryPath : expense.category,
+            parentCategoryId: category ? category.parentCategoryId : null,
+            invoice: document ? {
+                documentId: document.id,
+                vendorName: document.vendorName,
+                purchaseDate: document.purchaseDate,
+                originalFilename: document.originalFilename,
+                total: invoiceTotal(document),
+                lines: document.products
+            } : null
+        };
+    }
+
+    /** POST /api/expenses with invoiceProductDocumentId: amount becomes the invoice total; one expense per invoice. */
+    createExpense(body) {
+        const documentId = body.invoiceProductDocumentId;
+        if (documentId == null) {
+            return {status: 201, item: {id: this.nextId++, ...body}};
+        }
+        const document = this.state.invoiceDocuments.find(item => item.id === documentId);
+        if (!document) {
+            return {status: 404, item: {message: "Purchase invoice not found"}};
+        }
+        if (this.state.expenses.some(item => item.invoiceProductDocumentId === documentId)) {
+            return {status: 409, item: {message: "This purchase invoice already has an expense"}};
+        }
+        return {status: 201, item: {id: this.nextId++, ...body, amount: invoiceTotal(document)}};
     }
 
     async handle(route) {
@@ -82,6 +126,14 @@ class MockApi {
         if (method === "GET" && !id) {
             return json(route, collection.items.map(collection.view));
         }
+        if (resource === "expenses" && method === "POST" && !id) {
+            const {status, item} = this.createExpense(body || {});
+            if (status !== 201) {
+                return json(route, item, status);
+            }
+            collection.items.push(item);
+            return json(route, collection.view(item), 201);
+        }
         if (method === "POST" && !id) {
             const item = resource === "invoice-products" ? this.invoiceDocumentFromUpload(raw) : {id: this.nextId++, ...body};
             collection.items.push(item);
@@ -96,6 +148,9 @@ class MockApi {
             return json(route, collection.view(collection.items[index]));
         }
         if (method === "DELETE") {
+            if (resource === "invoice-products" && this.state.expenses.some(item => String(item.invoiceProductDocumentId) === id)) {
+                return json(route, {message: "This purchase invoice is used by an expense. Delete that expense first."}, 409);
+            }
             collection.items.splice(index, 1);
             return route.fulfill({status: 204});
         }
@@ -119,6 +174,11 @@ class MockApi {
             products: lines.map((line, index) => ({id: 9100 + index, productId: null, ...line}))
         };
     }
+}
+
+function invoiceTotal(document) {
+    const cents = (document.products || []).reduce((sum, line) => sum + Math.round(Number(line.totalPrice) * 100), 0);
+    return cents / 100;
 }
 
 /** Text fields of a multipart/form-data body, keyed by field name (file parts are skipped). */

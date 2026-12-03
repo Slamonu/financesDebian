@@ -66,8 +66,12 @@ const invoiceDocuments = [
     }
 ];
 
+// Expenses and incomes start empty; specs that need some add them to api.state before opening the page.
+const expenses = [];
+const profits = [];
+
 function referenceData() {
-    return structuredClone({categories, units, vendors, products, invoiceDocuments});
+    return structuredClone({categories, units, vendors, products, invoiceDocuments, expenses, profits});
 }
 
 module.exports = {referenceData};

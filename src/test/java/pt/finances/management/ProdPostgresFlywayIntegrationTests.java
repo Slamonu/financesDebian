@@ -56,4 +56,18 @@ class ProdPostgresFlywayIntegrationTests {
                 "profit"
         );
     }
+
+    @Test
+    void expenseReferencesAtMostOnePurchaseInvoiceEach() {
+        Set<String> constraintNames = Set.copyOf(jdbcTemplate.queryForList("""
+                select conname
+                from pg_constraint
+                where conrelid = 'expense'::regclass
+                """, String.class));
+
+        assertThat(constraintNames).contains(
+                "fk_expense_invoice_product_document",
+                "uk_expense_invoice_product_document"
+        );
+    }
 }

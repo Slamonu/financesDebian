@@ -3,30 +3,39 @@ package pt.finances.management.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import pt.finances.management.dto.CreateExpenseRequestDTO;
+import pt.finances.management.dto.ExpenseInvoiceDTO;
 import pt.finances.management.dto.ExpenseResponseDTO;
 import pt.finances.management.dto.InvoiceAttachmentDTO;
+import pt.finances.management.dto.InvoiceProductLineResponseDTO;
 import pt.finances.management.entity.Expense;
 import pt.finances.management.entity.ExpenseInvoiceAttachment;
 import pt.finances.management.entity.FinanceCategory;
+import pt.finances.management.entity.InvoiceProductDocument;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.ExpenseMapper;
 import pt.finances.management.repository.ExpenseInvoiceAttachmentRepository;
 import pt.finances.management.repository.ExpenseRepository;
+import pt.finances.management.repository.InvoiceProductDocumentRepository;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.from;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,13 +45,20 @@ class ExpenseServiceTest {
     private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
     private final ExpenseInvoiceAttachmentRepository attachmentRepository = mock(ExpenseInvoiceAttachmentRepository.class);
     private final CategoryService categoryService = mock(CategoryService.class);
+    private final InvoiceProductDocumentRepository documentRepository = mock(InvoiceProductDocumentRepository.class);
+    private final PurchaseInvoiceDetails purchaseInvoiceDetails = mock(PurchaseInvoiceDetails.class);
     private final ExpenseService expenseService = new ExpenseService(
             currentUserService,
             expenseRepository,
             attachmentRepository,
             new ExpenseMapper(),
-            categoryService
+            categoryService,
+            documentRepository,
+            purchaseInvoiceDetails
     );
+
+    private static final long INVOICE_ID = 7L;
+    private final InvoiceProductDocument invoiceDocument = invoiceDocument();
 
     @Test
     void getCurrentUserExpensesMapsResponses() {
@@ -287,6 +303,147 @@ class ExpenseServiceTest {
 
         assertThatThrownBy(() -> expenseService.deleteExpenseForCurrentUser(10L))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void createExpenseFromInvoiceUsesTheInvoiceTotalAsAmount() {
+        ExpenseResponseDTO response = createExpenseFromInvoice(user(), "1.00");
+
+        assertThat(response.amount()).isEqualByComparingTo("5.61");
+    }
+
+    @Test
+    void createExpenseFromInvoiceKeepsTheInvoiceDetail() {
+        ExpenseResponseDTO response = createExpenseFromInvoice(user(), "5.61");
+
+        assertThat(response.invoice()).isEqualTo(mercadonaInvoice());
+    }
+
+    @Test
+    void createExpenseFromInvoiceLinksTheInvoiceDocument() {
+        createExpenseFromInvoice(user(), "5.61");
+
+        verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense ->
+                expense.getInvoiceProductDocument() == invoiceDocument
+                        && expense.getAmount().compareTo(new BigDecimal("5.61")) == 0
+        ));
+    }
+
+    @Test
+    void createExpenseFromAMissingOrForeignInvoiceIsRejected() {
+        User user = user();
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(purchaseInvoiceDetails.load(user.getId(), List.of(INVOICE_ID))).thenReturn(Map.of());
+
+        assertThatThrownBy(() -> expenseService.createExpenseForCurrentUser(invoiceRequest("5.61")))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Purchase invoice not found");
+    }
+
+    @Test
+    void createExpenseFromAnInvoiceThatAlreadyHasAnExpenseIsRejected() {
+        givenInvoiceAlreadyUsedByAnExpense(user());
+
+        assertThatThrownBy(() -> expenseService.createExpenseForCurrentUser(invoiceRequest("5.61")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("This purchase invoice already has an expense");
+    }
+
+    @Test
+    void createExpenseFromAnInvoiceThatAlreadyHasAnExpenseSavesNothing() {
+        givenInvoiceAlreadyUsedByAnExpense(user());
+
+        catchThrowable(() -> expenseService.createExpenseForCurrentUser(invoiceRequest("5.61")));
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void updateExpenseCreatedFromAnInvoiceKeepsTheInvoiceTotal() {
+        User user = user();
+        Expense expense = expense(user);
+        expense.setInvoiceProductDocument(invoiceDocument);
+        givenInvoice(user);
+
+        updateExpenseToBusTicket(user, expense, transportCategory(user));
+
+        assertThat(expense.getAmount()).isEqualByComparingTo("5.61");
+    }
+
+    @Test
+    void getCurrentUserExpensesAttachesTheInvoiceDetail() {
+        User user = user();
+        Expense expense = expense(user);
+        expense.setInvoiceProductDocument(invoiceDocument);
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId())).thenReturn(List.of(expense));
+        when(purchaseInvoiceDetails.load(user.getId(), Set.of(INVOICE_ID))).thenReturn(Map.of(INVOICE_ID, mercadonaInvoice()));
+
+        assertThat(expenseService.getCurrentUserExpenses())
+                .singleElement()
+                .returns(mercadonaInvoice(), from(ExpenseResponseDTO::invoice));
+    }
+
+    @Test
+    void plainExpensesHaveNoInvoiceDetail() {
+        User user = user();
+        givenExpensesOf(user);
+        // Like the real loader: no linked invoices gives an immutable empty map, which rejects null keys.
+        when(purchaseInvoiceDetails.load(user.getId(), Set.of())).thenReturn(Map.of());
+
+        assertThat(expenseService.getCurrentUserExpenses())
+                .singleElement()
+                .returns(null, from(ExpenseResponseDTO::invoice));
+    }
+
+    private ExpenseResponseDTO createExpenseFromInvoice(User user, String submittedAmount) {
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenInvoice(user);
+        when(documentRepository.getReferenceById(INVOICE_ID)).thenReturn(invoiceDocument);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
+                .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        return expenseService.createExpenseForCurrentUser(invoiceRequest(submittedAmount));
+    }
+
+    private void givenInvoice(User user) {
+        when(purchaseInvoiceDetails.load(user.getId(), List.of(INVOICE_ID))).thenReturn(Map.of(INVOICE_ID, mercadonaInvoice()));
+    }
+
+    private void givenInvoiceAlreadyUsedByAnExpense(User user) {
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenInvoice(user);
+        when(expenseRepository.existsByInvoiceProductDocumentId(INVOICE_ID)).thenReturn(true);
+    }
+
+    private CreateExpenseRequestDTO invoiceRequest(String submittedAmount) {
+        CreateExpenseRequestDTO request = request();
+        request.setAmount(new BigDecimal(submittedAmount));
+        request.setInvoiceProductDocumentId(INVOICE_ID);
+        return request;
+    }
+
+    private static InvoiceProductDocument invoiceDocument() {
+        InvoiceProductDocument document = new InvoiceProductDocument();
+        document.setId(INVOICE_ID);
+        return document;
+    }
+
+    private static ExpenseInvoiceDTO mercadonaInvoice() {
+        return new ExpenseInvoiceDTO(
+                INVOICE_ID,
+                "Mercadona",
+                LocalDate.of(2025, 8, 31),
+                "talao.pdf",
+                new BigDecimal("5.61"),
+                List.of(
+                        new InvoiceProductLineResponseDTO(1L, null, "Melancia", BigDecimal.ONE, "un.",
+                                new BigDecimal("4.08"), null, new BigDecimal("4.08"), null),
+                        new InvoiceProductLineResponseDTO(2L, 30L, "Romã", new BigDecimal("0.510"), "kg",
+                                new BigDecimal("3.00"), null, new BigDecimal("1.53"), null)
+                )
+        );
     }
 
     private void givenExpensesOf(User user) {

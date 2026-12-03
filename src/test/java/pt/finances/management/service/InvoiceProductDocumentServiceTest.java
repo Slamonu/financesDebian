@@ -17,7 +17,9 @@ import pt.finances.management.entity.InvoiceProductDocument;
 import pt.finances.management.entity.Product;
 import pt.finances.management.entity.User;
 import pt.finances.management.entity.Vendor;
+import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
+import pt.finances.management.repository.ExpenseRepository;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
 import pt.finances.management.repository.ProductRepository;
 
@@ -63,8 +65,10 @@ class InvoiceProductDocumentServiceTest {
     private final UnitService unitService = mock(UnitService.class);
     private final VendorService vendorService = mock(VendorService.class);
     private final ProductRepository productRepository = mock(ProductRepository.class);
+    private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
     private final InvoiceProductDocumentService service = new InvoiceProductDocumentService(
-            currentUserService, documentRepository, unitService, vendorService, productRepository);
+            currentUserService, documentRepository, unitService, vendorService, productRepository, expenseRepository);
+    private static final long DOCUMENT_ID = 501L;
     private final List<InvoiceProductDocument> savedDocuments = new ArrayList<>();
 
     private User user;
@@ -370,6 +374,86 @@ class InvoiceProductDocumentServiceTest {
 
     static Stream<Object> invalidUploadFiles() {
         return invalidUploads().map(arguments -> arguments.get()[0]);
+    }
+
+    @Test
+    void deletingAPurchaseInvoiceUsedByAnExpenseIsRejected() {
+        givenStoredDocumentUsedByAnExpense();
+
+        assertThatThrownBy(() -> service.deleteDocumentForCurrentUser(DOCUMENT_ID))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("This purchase invoice is used by an expense. Delete that expense first.");
+    }
+
+    @Test
+    void deletingAPurchaseInvoiceUsedByAnExpenseKeepsIt() {
+        givenStoredDocumentUsedByAnExpense();
+
+        catchThrowable(() -> service.deleteDocumentForCurrentUser(DOCUMENT_ID));
+
+        verify(documentRepository, never()).delete(any(InvoiceProductDocument.class));
+    }
+
+    @Test
+    void deletingAPurchaseInvoiceWithoutExpenseDeletesIt() {
+        InvoiceProductDocument document = storedDocument();
+        when(documentRepository.findByIdAndUserId(DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(document));
+
+        service.deleteDocumentForCurrentUser(DOCUMENT_ID);
+
+        verify(documentRepository).delete(document);
+    }
+
+    @Test
+    void listedPurchaseInvoicesCarryTheirTotalAndTheExpenseCreatedFromThem() {
+        when(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(USER_ID)).thenReturn(List.of(storedDocument()));
+        when(expenseRepository.findInvoiceDocumentLinks(USER_ID))
+                .thenReturn(Collections.singletonList(new Object[]{DOCUMENT_ID, 42L}));
+
+        assertThat(service.getCurrentUserDocuments())
+                .singleElement()
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .returns(new BigDecimal("19.54"), from(InvoiceProductDocumentResponseDTO::total))
+                .returns(42L, from(InvoiceProductDocumentResponseDTO::expenseId));
+    }
+
+    @Test
+    void listedPurchaseInvoicesWithoutExpenseHaveNoExpenseId() {
+        when(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(USER_ID)).thenReturn(List.of(storedDocument()));
+
+        assertThat(service.getCurrentUserDocuments())
+                .singleElement()
+                .returns(null, from(InvoiceProductDocumentResponseDTO::expenseId));
+    }
+
+    private void givenStoredDocumentUsedByAnExpense() {
+        when(documentRepository.findByIdAndUserId(DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(storedDocument()));
+        when(expenseRepository.existsByInvoiceProductDocumentId(DOCUMENT_ID)).thenReturn(true);
+    }
+
+    private InvoiceProductDocument storedDocument() {
+        InvoiceProductDocument document = new InvoiceProductDocument();
+        document.setId(DOCUMENT_ID);
+        document.setUser(user);
+        document.setVendor(vendor);
+        document.setPurchaseDate(LocalDate.parse(PURCHASE_DATE));
+        document.setOriginalFilename("receipt.pdf");
+        document.setProducts(List.of(
+                storedLine(document, "Gasolina 95", "4.08"),
+                storedLine(document, "Lavagem", "15.46")
+        ));
+        return document;
+    }
+
+    private static InvoiceProduct storedLine(InvoiceProductDocument document, String name, String total) {
+        InvoiceProduct line = new InvoiceProduct();
+        line.setDocument(document);
+        line.setName(name);
+        line.setQuantity(BigDecimal.ONE);
+        line.setUnit("un.");
+        line.setUnitPrice(new BigDecimal(total));
+        line.setTotalPrice(new BigDecimal(total));
+        return line;
     }
 
     private InvoiceProductDocumentResponseDTO save(InvoiceProductLineRequestDTO request) {
