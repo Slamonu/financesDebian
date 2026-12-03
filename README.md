@@ -17,6 +17,8 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Dashboard totals for income, spending, and savings.
 - Chart views for income, expenses, savings, and date-based grouping.
 - Search and filter controls for transaction history.
+- Purchase invoices (store, date, file and product lines) linked to catalog products, so prices can be compared per product and store.
+- Expenses created from a purchase invoice: the expense keeps the invoice, its amount is the invoice total, and the expense list expands to every line bought.
 - Invoice PDF reader for local Tesseract OCR and raw text review.
 - Portuguese and English UI localization.
 - PWA manifest, service worker, app icons, and offline fallback page.
@@ -167,7 +169,7 @@ There is no minimum coverage rule yet; use the report to find untested branches.
 
 ### Browser tests
 
-Playwright tests in `src/test/e2e` open the real pages (Products, Categories, Vendors and Invoice products) in
+Playwright tests in `src/test/e2e` open the real pages (Products, Categories, Vendors, Invoice products and Expenses) in
 Chromium. Every `/api` call is answered by an in-memory mock, so they never read or change your database. They
 also fail on any uncaught JavaScript error in the page.
 
@@ -254,6 +256,25 @@ GET    /api/expenses/{expenseId}
 PUT    /api/expenses/{expenseId}
 DELETE /api/expenses/{expenseId}
 ```
+
+**Expense from a purchase invoice.** `POST /api/expenses` accepts an optional `invoiceProductDocumentId`. The expense then keeps a reference to that purchase invoice and its `amount` is replaced by the invoice total, on create and on every update. Expense responses carry an `invoice` object (`documentId`, `vendorName`, `purchaseDate`, `originalFilename`, `total`, `lines`), or `null` for plain expenses.
+
+| Case | Response |
+| --- | --- |
+| The invoice doesn't exist or belongs to another user | `404` |
+| The invoice already has an expense | `409` "This purchase invoice already has an expense" |
+| Deleting a purchase invoice that has an expense | `409` "This purchase invoice is used by an expense. Delete that expense first." |
+
+Purchase invoices:
+
+```text
+GET    /api/invoice-products                     each invoice includes total and expenseId (null when none)
+POST   /api/invoice-products                     multipart: file, products (JSON array), vendorId, purchaseDate
+GET    /api/invoice-products/{documentId}/file
+DELETE /api/invoice-products/{documentId}
+```
+
+In the UI, each saved purchase invoice has **Create expense** (opens Expenses with that invoice chosen in *From purchase invoice*) or **View expense** once one exists.
 
 Income:
 

@@ -153,7 +153,7 @@ A Unit can't be deleted while a Product uses it (INV-CAT-8).
 
 **PurchaseLine (E)**: `name` (1–255 characters), `Quantity` (> 0, scale 4), `UnitName` snapshot (must exist among the owner's Units at the time of saving, INV-PUR-4), `UnitPrice` (> 0, scale 4), `lineTotal` (= round(quantity × unitPrice, 2, HALF_UP), INV-PUR-3), `notes` (up to 255 characters).
 
-> A Purchase invoice does **not** create or change ledger money. If the same purchase should appear in the Ledger, the User records an Expense (optionally from the same captured draft). Linking the two is future work ([DEV-09](deviations.md#dev-09)).
+> A Purchase invoice does **not** create or change ledger money by itself. To put the purchase in the Ledger, the User creates an Expense **from** the invoice: the Expense references it, its amount is the invoice total, and the Expense shows the invoice lines (ASM-13, INV-LED-16, INV-LED-17, #87). An invoice used by an Expense can't be deleted (INV-PUR-7).
 
 ### 5.5 Invoice Capture (stateless process model)
 

@@ -157,9 +157,11 @@ PurchaseInvoice --> StoredFile
 
 User ..> OwnerId : identity\nbecomes owner
 
+Expense "0..1" --> "0..1" PurchaseInvoice : created from\n(amount = invoice total)
+
 note bottom of PurchaseInvoice
-  Not linked to Expense or Product yet
-  (ASM-13, DEV-09)
+  Backs at most one Expense; can't be deleted
+  while an Expense uses it (INV-LED-16, INV-PUR-7)
 end note
 
 note right of Expense

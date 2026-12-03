@@ -14,7 +14,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 | [DEV-06](#dev-06) | Deleting a Category or Unit used by a Product fails only at the database foreign key (generic 409) | Medium | #55 |
 | [DEV-07](#dev-07) | Case-insensitive uniqueness is checked in services but database indexes are case-sensitive | Low | #56 |
 | [DEV-08](#dev-08) | Stored file types are taken from the client-declared `Content-Type` | Medium | #15 |
-| [DEV-09](#dev-09) | Purchase invoices are not linked to Expenses or catalog Products | Low | #57 |
+| [DEV-09](#dev-09) | ~~Purchase invoices are not linked to Expenses or catalog Products~~ Resolved: lines link to Products (#69), Expenses can be created from invoices (#87) | Resolved | #57 |
 | [DEV-10](#dev-10) | Reporting is computed in the browser from full transaction lists | Accepted | — |
 | [DEV-11](#dev-11) | Code is packaged by technical layer, not by bounded context; capture orchestration is one 1,386-line class | Low | #58 |
 | [DEV-12](#dev-12) | `invoiceReviewMetadata` is unbounded, unvalidated free text | Low | #59 |
@@ -103,12 +103,13 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 
 ## DEV-09
 
-**Purchases are isolated.**
+**Purchases are isolated.** *Resolved.*
 
-- **Model (target):** a Purchase invoice can be linked to the Expense that paid for it, and Purchase lines can be linked to catalog Products. This enables price history and avoids entering the same purchase twice (ASM-13).
-- **Code:** there is no reference from `invoice_product_document` to `expense`, and no reference from `invoice_product` to `product`. Lines store only names.
-- **Impact:** today this is a missing feature rather than a bug; the model marks it as optional (ASM-13).
-- **Fix direction:** add nullable references plus a "match to catalog Product" step in the Purchases UI.
+- **Model:** a Purchase invoice can back the Expense that paid for it, and Purchase lines link to catalog Products (ASM-13).
+- **Resolution:**
+  - `invoice_product.product_id` links lines to catalog Products by name (V11, #69).
+  - `expense.invoice_product_document_id` (nullable, unique, V12, #87) links an Expense to the invoice it was created from. The Expense's amount is the invoice total (INV-LED-17), an invoice backs at most one Expense (INV-LED-16), and an invoice used by an Expense can't be deleted (INV-PUR-7).
+- **Still open:** one invoice can't be split across several Expenses (see ASM-13).
 
 ## DEV-10
 

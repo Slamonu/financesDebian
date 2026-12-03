@@ -30,7 +30,7 @@ Status: **Confirmed** = stated by the product owner or visibly designed into the
 | **ASM-10** | Categories are personal and user-defined. There is no global or system taxonomy and no seed set (except the demo user's H2 data). | Confirmed | Add system categories plus per-user overrides, or seed categories on `UserRegistered`. |
 | **ASM-11** | Two levels of categories (root and subcategory) are enough. | Confirmed (INV-LED-3) | Allow deeper trees, which needs cycle prevention and path computation. |
 | **ASM-12** | The default units `un.`, `kg` and `g` fit typical Portuguese grocery receipts; others are added by hand. | Confirmed (`DEFAULT_UNITS`) | Change the default list, or seed per locale. |
-| **ASM-13** | A Purchase invoice records **what** was bought, separately from the Ledger. Linking a Purchase invoice to an Expense, or a Purchase line to a catalog Product, is not required yet. | Inferred (no foreign keys between them) | Add `PurchaseInvoice → ExpenseId` and `PurchaseLine → ProductId` references; this enables price history and avoids recording the same purchase twice ([DEV-09](deviations.md#dev-09)). |
+| **ASM-13** | A Purchase invoice records **what** was bought; the Ledger records the money. An Expense can be created **from** a Purchase invoice: it then references that invoice, its amount is the invoice total, and it shows the invoice lines. An invoice backs **at most one** Expense, and plain Expenses (no invoice) remain normal. Purchase lines link to catalog Products by name (#69). | Confirmed (2026-12-03, #87; INV-LED-16, INV-LED-17, INV-PUR-7) | Split one invoice across several Expenses (e.g. groceries and household items paid together), which needs per-line allocation. |
 | **ASM-14** | A Purchase line's unit is a **snapshot** of a unit name, so history is not rewritten when Units change. | Confirmed (INV-PUR-4) | Store `UnitId` plus the snapshot name if unit-level analytics become necessary. |
 
 ## Invoices and capture
@@ -59,5 +59,4 @@ The following are marked *Inferred* or *Unconfirmed* but have a real impact. Con
 
 1. **ASM-04**: should registration stay open on the deployed instance?
 2. **ASM-05**: EUR only, permanently?
-3. **ASM-13**: should a Purchase invoice be linked to the Expense it belongs to?
-4. **ASM-24**: what is the acceptable data loss (RPO)?
+3. **ASM-24**: what is the acceptable data loss (RPO)?

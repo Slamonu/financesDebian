@@ -58,6 +58,8 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-LED-13** | An Expense has at most one invoice attachment; attaching a new file replaces the old one. | `Svc` + `DB` unique `expense_id` | ✅ |
 | **INV-LED-14** | Deleting an Expense deletes its attachment. | JPA `orphanRemoval` + `DB` `ON DELETE CASCADE` | ✅ |
 | **INV-LED-15** | The invoice review record, when present, is a bounded, well-formed record of what the User confirmed (not arbitrary text). | `Svc` trims only; unbounded `TEXT` | ❌ [DEV-12](deviations.md#dev-12) |
+| **INV-LED-16** | An Expense references at most one Purchase invoice, which belongs to the same owner; a Purchase invoice backs at most one Expense. The reference is set on creation and can't be changed. | `Svc` + `DB` unique `invoice_product_document_id` + FK | ✅ (#87) |
+| **INV-LED-17** | The amount of an Expense created from a Purchase invoice always equals the invoice total (sum of its line totals); a different submitted amount is replaced. | `Svc` (create and update) | ✅ (#87) |
 
 ## Catalog
 
@@ -82,6 +84,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-PUR-4** | Each line's unit is the name of one of the owner's Units **at the time of saving** (a snapshot; later Unit changes don't rewrite history). | `Svc` | ✅ |
 | **INV-PUR-5** | Quantity and unit price are greater than 0; name is 1–255 characters; notes are at most 255 characters. | `DTO` + `Svc` | ✅ |
 | **INV-PUR-6** | Deleting a Purchase invoice deletes its lines and file. | JPA cascade + `DB` `ON DELETE CASCADE` | ✅ |
+| **INV-PUR-7** | A Purchase invoice used by an Expense can't be deleted; the Expense must be deleted first. | `Svc` (409 with a clear message) + `DB` FK | ✅ (#87) |
 
 ## Invoice Capture (process rules)
 
