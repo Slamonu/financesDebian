@@ -788,6 +788,20 @@ td {
     text-align: right;
 }
 
+/* Transaction tables: long categories and descriptions wrap instead of stretching the table, and Edit/Delete
+   stay on one line (#93). */
+.record-category-cell,
+.record-description-column {
+    min-width: 140px;
+    max-width: 320px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.record-actions-cell .table-action-row {
+    flex-wrap: nowrap;
+}
+
 .table-action-row {
     display: flex;
     align-items: center;

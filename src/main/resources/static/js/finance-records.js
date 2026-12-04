@@ -300,7 +300,7 @@
             </td>
             <td>
                 ${record.invoice
-                    ? `<span class="record-category-from-items" title="${escapeHtml(t("expenseCategoryFromItems", "Categories come from the invoice items."))}">${escapeHtml(categoryLabel(record))}</span>`
+                    ? `<span class="record-category-from-items" title="${escapeHtml(`${t("expenseCategoryFromItems", "Categories come from the invoice items.")} ${categoryTitle(record)}`)}">${escapeHtml(categoryLabel(record))}</span>`
                     : `<div class="inline-edit-stack">
                     <select name="categorySelect" data-edit-category-select></select>
                     <select name="subcategorySelect" data-edit-subcategory-select></select>
@@ -667,8 +667,8 @@
         tableBody.innerHTML = visibleRecords.map(record => `
             <tr data-record-id="${escapeHtml(record.id)}" data-record-type="${escapeHtml(recordType)}">
                 <td>${escapeHtml(record.date)}</td>
-                <td>${escapeHtml(categoryLabel(record))}</td>
-                <td>${renderDescriptionCell(record)}</td>
+                <td class="record-category-cell" title="${escapeHtml(categoryTitle(record))}">${escapeHtml(categoryLabel(record))}</td>
+                <td class="record-description-column">${renderDescriptionCell(record)}</td>
                 <td class="${amountClass}">${formatMoney(record.amount)}</td>
                 ${hasActions ? renderRecordActions(record, recordType) : ""}
             </tr>
@@ -914,7 +914,7 @@
 
     function renderRecordActions(record, recordType) {
         return `
-            <td class="actions-column">
+            <td class="actions-column record-actions-cell">
                 <div class="table-action-row">
                     <button class="secondary-action" type="button" data-record-edit
                             data-record-id="${escapeHtml(record.id)}"
@@ -958,8 +958,8 @@
                 <tr>
                     <td>${escapeHtml(record.date)}</td>
                     <td>${escapeHtml(typeLabel)}</td>
-                    <td>${escapeHtml(categoryLabel(record))}</td>
-                    <td>${escapeHtml(record.description || "")}</td>
+                    <td class="record-category-cell" title="${escapeHtml(categoryTitle(record))}">${escapeHtml(categoryLabel(record))}</td>
+                    <td class="record-description-column">${escapeHtml(record.description || "")}</td>
                     <td class="${amountClass}">${formatMoney(record.amount)}</td>
                 </tr>
             `;
@@ -1169,12 +1169,38 @@
         return description || null;
     }
 
+    /**
+     * An expense from a purchase invoice has no category of its own: it shows its items' categories (#88). An invoice
+     * can span many categories, so only the two with the largest subtotals are named, then "+N more" (#93).
+     */
     function categoryLabel(record) {
         if (record.invoice) {
-            // An expense from a purchase invoice has no category of its own: list its items' categories (#88).
-            return [...new Set(invoiceLines(record.invoice).map(line => line.categoryPath).filter(Boolean))].join(", ");
+            const categories = invoiceCategoriesBySubtotal(record.invoice);
+            const shown = categories.slice(0, 2).join(", ");
+            return categories.length > 2
+                ? `${shown} ${t("expenseMoreCategories", "+{count} more").replace("{count}", categories.length - 2)}`
+                : shown;
         }
         return record.categoryPath || record.category || "";
+    }
+
+    /** Every category of an invoice expense, for its tooltip; empty for other records. */
+    function categoryTitle(record) {
+        return record.invoice ? invoiceCategoriesBySubtotal(record.invoice).join(", ") : "";
+    }
+
+    /** Category paths of an invoice's lines, the one with the largest subtotal first (ties keep line order). */
+    function invoiceCategoriesBySubtotal(invoice) {
+        const subtotals = new Map();
+        invoiceLines(invoice).forEach(line => {
+            if (line.categoryPath) {
+                const cents = Math.round(Number(line.totalPrice || 0) * 100);
+                subtotals.set(line.categoryPath, (subtotals.get(line.categoryPath) || 0) + cents);
+            }
+        });
+        return [...subtotals.entries()]
+            .sort((first, second) => second[1] - first[1])
+            .map(([categoryPath]) => categoryPath);
     }
 
     function findLoadedRecord(type, recordId) {
