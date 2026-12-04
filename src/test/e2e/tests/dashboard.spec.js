@@ -33,6 +33,8 @@ test.describe("overview chart filters apply on change", () => {
     test.beforeEach(async ({page, api}) => {
         addTransactions(api);
         await page.goto("/dashboard");
+        // The chart opens on the current year; these tests start from every year.
+        await page.locator("#financeChartAllData").check();
         await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
     });
 
@@ -85,6 +87,49 @@ test.describe("overview chart filters apply on change", () => {
     });
 });
 
+// The overview chart opens on the current year; All data and Clear still show every year.
+
+const MONTHS_OF_2026 = [
+    "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06",
+    "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"
+];
+
+test.describe("overview chart opens on the current year", () => {
+    test.beforeEach(async ({page, api}) => {
+        addTransactions(api);
+        await page.clock.setFixedTime(new Date("2026-10-15T12:00:00"));
+        await page.goto("/dashboard");
+    });
+
+    test("it shows the months of the current year", async ({page}) => {
+        await expect.poll(() => chartLabels(page)).toEqual(MONTHS_OF_2026);
+    });
+
+    test("the Year filter holds the current year", async ({page}) => {
+        await expect(page.locator("#financeChartYear")).toHaveValue("2026");
+    });
+
+    test("All data starts unticked", async ({page}) => {
+        await expect(page.locator("#financeChartAllData")).not.toBeChecked();
+    });
+
+    test("ticking All data shows every year", async ({page}) => {
+        await expect.poll(() => chartLabels(page)).toEqual(MONTHS_OF_2026);
+
+        await page.locator("#financeChartAllData").check();
+
+        await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
+    });
+
+    test("Clear shows every year", async ({page}) => {
+        await expect.poll(() => chartLabels(page)).toEqual(MONTHS_OF_2026);
+
+        await page.locator('#financeChartFilters [type="reset"]').click();
+
+        await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
+    });
+});
+
 // Issue #92: clicking a bar opens the Expenses or Incomes behind it, filtered to that bar's period.
 // The Expenses and Incomes date filters are exclusive (Date after / Date before), so September 2026 is
 // dateFrom=2026-08-31 and dateTo=2026-10-01.
@@ -117,6 +162,8 @@ test.describe("clicking a bar opens the transactions behind it", () => {
     test.beforeEach(async ({page, api}) => {
         addTransactions(api);
         await page.goto("/dashboard");
+        // The chart opens on the current year; these tests start from every year.
+        await page.locator("#financeChartAllData").check();
         await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
     });
 
