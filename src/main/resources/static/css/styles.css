@@ -2851,3 +2851,34 @@ a.secondary-action {
 .record-category-from-items {
     color: #475569;
 }
+
+/* A checkbox with its label on one line (category "Leave out of charts"). */
+.check-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.check-control input {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.check-control.inline-check {
+    margin-top: 6px;
+    font-size: 0.85rem;
+}
+
+.category-flag {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 0.75rem;
+    white-space: nowrap;
+}

@@ -34,6 +34,10 @@
                 <select id="expenseParentCategorySelect" name="parentCategoryId">
                     <option value="" th:text="#{category.noParent}">Main category</option>
                 </select>
+                <label class="check-control" for="expenseCategoryExcludedFromCharts">
+                    <input id="expenseCategoryExcludedFromCharts" name="excludedFromCharts" type="checkbox">
+                    <span th:text="#{categories.excludedFromCharts}">Leave out of charts</span>
+                </label>
                 <button type="submit" th:text="#{categories.create}">Create category</button>
             </form>
         </section>
@@ -49,6 +53,10 @@
                 <select id="incomeParentCategorySelect" name="parentCategoryId">
                     <option value="" th:text="#{category.noParent}">Main category</option>
                 </select>
+                <label class="check-control" for="incomeCategoryExcludedFromCharts">
+                    <input id="incomeCategoryExcludedFromCharts" name="excludedFromCharts" type="checkbox">
+                    <span th:text="#{categories.excludedFromCharts}">Leave out of charts</span>
+                </label>
                 <button type="submit" th:text="#{categories.create}">Create category</button>
             </form>
         </section>

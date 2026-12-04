@@ -57,4 +57,8 @@ public class FinanceCategory {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "PARENT_CATEGORY_ID")
     private FinanceCategory parentCategory;
+
+    /** Its records (and its subcategories') are not drawn in the dashboard charts; they still count in the totals. */
+    @Column(nullable = false)
+    private boolean excludedFromCharts;
 }

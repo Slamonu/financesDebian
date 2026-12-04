@@ -17,7 +17,8 @@ public class CategoryMapper {
                 category.getType(),
                 parentCategory == null ? null : parentCategory.getId(),
                 parentCategory == null ? null : parentCategory.getName(),
-                parentCategory == null ? category.getName() : parentCategory.getName() + " / " + category.getName()
+                parentCategory == null ? category.getName() : parentCategory.getName() + " / " + category.getName(),
+                category.isExcludedFromCharts()
         );
     }
 

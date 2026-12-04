@@ -109,6 +109,7 @@
         const formData = new FormData(form);
         const name = String(formData.get("name") || "").trim();
         const parentCategoryId = numberOrNull(formData.get("parentCategoryId"));
+        const excludedFromCharts = formData.get("excludedFromCharts") === "on";
         if (!name) {
             setStatus(t("categoryRequired", "Choose or create a category."), "error");
             return;
@@ -120,7 +121,8 @@
                 body: JSON.stringify({
                     name: name,
                     type: form.dataset.categoryType,
-                    parentCategoryId: parentCategoryId
+                    parentCategoryId: parentCategoryId,
+                    excludedFromCharts: excludedFromCharts
                 })
             });
             form.reset();
@@ -172,8 +174,14 @@
                 <td>${escapeHtml(category.parentCategoryName || "")}</td>
                 <td>
                     ${editing
-                        ? `<input class="inline-input" type="text" maxlength="100" value="${escapeHtml(category.name)}" aria-label="${escapeHtml(t("categoryName", "Category name"))}" data-category-name>`
-                        : `<span data-category-name-text>${escapeHtml(category.name)}</span>`}
+                        ? `<input class="inline-input" type="text" maxlength="100" value="${escapeHtml(category.name)}" aria-label="${escapeHtml(t("categoryName", "Category name"))}" data-category-name>
+                        <label class="check-control inline-check">
+                            <input type="checkbox" data-category-excluded-input${category.excludedFromCharts ? " checked" : ""}>
+                            <span>${escapeHtml(t("categoryExcludedFromCharts", "Leave out of charts"))}</span>
+                        </label>`
+                        : `<span data-category-name-text>${escapeHtml(category.name)}</span>${category.excludedFromCharts
+                            ? `<span class="category-flag" data-category-excluded>${escapeHtml(t("categoryNotInCharts", "Not in charts"))}</span>`
+                            : ""}`}
                 </td>
                 <td class="actions-column">
                     <div class="table-action-row">
@@ -227,7 +235,8 @@
                 body: JSON.stringify({
                     name: name,
                     type: row.dataset.categoryType,
-                    parentCategoryId: numberOrNull(row.dataset.parentCategoryId)
+                    parentCategoryId: numberOrNull(row.dataset.parentCategoryId),
+                    excludedFromCharts: Boolean(row.querySelector("[data-category-excluded-input]")?.checked)
                 })
             });
             editingKeys.delete(categoryKey(row.dataset.categoryId));

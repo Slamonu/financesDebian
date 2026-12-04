@@ -21,13 +21,18 @@
         }
 
         initChartFilters();
-        const [expensesResponse, profitsResponse] = await Promise.all([
+        const [expensesResponse, profitsResponse, categoriesResponse] = await Promise.all([
             fetch("/api/expenses", {
                 headers: {
                     "Authorization": `Bearer ${window.financeAuth.getToken()}`
                 }
             }),
             fetch("/api/profits", {
+                headers: {
+                    "Authorization": `Bearer ${window.financeAuth.getToken()}`
+                }
+            }),
+            fetch("/api/categories", {
                 headers: {
                     "Authorization": `Bearer ${window.financeAuth.getToken()}`
                 }
@@ -48,16 +53,22 @@
 
         const expenses = await expensesResponse.json();
         const profits = await profitsResponse.json();
-        financeData = [
+        // Without the categories the charts can't tell what to leave out, so they draw everything.
+        const categories = categoriesResponse.ok ? await categoriesResponse.json() : [];
+        const allRecords = [
             ...expenses.map(expense => ({...expense, financeType: "EXPENSE"})),
             ...profits.map(profit => ({...profit, financeType: "INCOME"}))
         ];
+        // Records of a category left out of the charts (or of its subcategories) are not drawn,
+        // but they still count in the savings total.
+        const leftOut = categoryIdsLeftOutOfCharts(categories);
+        financeData = allRecords.filter(record => !leftOut.has(record.categoryId));
 
         populateYearOptions();
         populateMonthOptions();
         applyDefaultChartYear();
         renderFinanceChart(applyFinanceChartFilters(financeData));
-        renderSavingsChart(financeData);
+        renderSavingsChart(financeData, allRecords);
         renderMonthlyTotals(financeData);
     }
 
@@ -127,6 +138,17 @@
             });
         });
         syncChartFilterState();
+    }
+
+    /** Ids of the categories marked "Leave out of charts" and of their subcategories. */
+    function categoryIdsLeftOutOfCharts(categories) {
+        const flagged = new Set(categories
+            .filter(category => category.excludedFromCharts)
+            .map(category => category.id));
+        categories
+            .filter(category => flagged.has(category.parentCategoryId))
+            .forEach(category => flagged.add(category.id));
+        return flagged;
     }
 
     /**
@@ -414,7 +436,7 @@
         }
     }
 
-    function renderSavingsChart(financeData) {
+    function renderSavingsChart(financeData, allRecords) {
         const container = document.getElementById("savingsChart");
         const summary = document.getElementById("dailySavingsSummary");
         if (!container) {
@@ -425,7 +447,9 @@
         const aggregated = aggregateByMonth(financeData);
         const labels = Object.keys(aggregated).sort();
         const valuesSavings = labels.map(month => aggregated[month].income - aggregated[month].expense);
-        const totalSavings = valuesSavings.reduce((total, value) => total + value, 0);
+        // The total covers every record, including those left out of the charts, so it matches the balance.
+        const totalSavings = (allRecords || financeData).reduce((total, record) =>
+            total + (record.financeType === "INCOME" ? Number(record.amount) || 0 : -(Number(record.amount) || 0)), 0);
 
         if (summary) {
             summary.textContent = formatMoney(totalSavings);

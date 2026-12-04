@@ -64,6 +64,7 @@ public class CategoryService {
                 .type(request.getType())
                 .parentCategory(parentCategory)
                 .user(user)
+                .excludedFromCharts(Boolean.TRUE.equals(request.getExcludedFromCharts()))
                 .build());
         return categoryMapper.toResponseDTO(category);
     }
@@ -90,6 +91,9 @@ public class CategoryService {
 
         String previousName = category.getName();
         category.setName(nextName);
+        if (request.getExcludedFromCharts() != null) {
+            category.setExcludedFromCharts(request.getExcludedFromCharts());
+        }
 
         if (category.getType() == CategoryType.EXPENSE) {
             expenseRepository.updateCategoryByUserIdAndCategoryId(user.getId(), category.getId(), nextName);

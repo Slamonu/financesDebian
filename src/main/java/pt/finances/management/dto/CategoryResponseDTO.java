@@ -8,6 +8,7 @@ public record CategoryResponseDTO(
         CategoryType type,
         Long parentCategoryId,
         String parentCategoryName,
-        String categoryPath
+        String categoryPath,
+        boolean excludedFromCharts
 ) {
 }

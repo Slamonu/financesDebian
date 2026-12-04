@@ -19,4 +19,7 @@ public class CategoryRequestDTO {
     private CategoryType type;
 
     private Long parentCategoryId;
+
+    /** Null keeps the current value on update; a new category is in the charts unless this is true. */
+    private Boolean excludedFromCharts;
 }
