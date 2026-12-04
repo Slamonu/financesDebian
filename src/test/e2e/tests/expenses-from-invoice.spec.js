@@ -53,7 +53,7 @@ async function filterExpenses(page, categoryId, subcategoryId) {
     if (subcategoryId) {
         await page.locator("#expenseFilterSubcategorySelect").selectOption(subcategoryId);
     }
-    await page.locator('#expenseFilterForm [type="submit"]').click();
+    // The filters apply as soon as they change (#91).
 }
 
 test.describe("expenses page", () => {
@@ -89,7 +89,6 @@ test.describe("expenses page", () => {
 
     test("searching finds an expense by a product on its invoice", async ({page}) => {
         await page.locator("#expenseSearchQuery").fill("gasolina");
-        await page.locator('#expenseFilterForm [type="submit"]').click();
 
         await expect(expenseRows(page)).toHaveCount(1);
         await expect(expenseRows(page).first()).toHaveAttribute("data-record-id", "801");
