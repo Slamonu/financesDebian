@@ -298,9 +298,9 @@
             <td>
                 <input class="inline-input" type="date" name="date" value="${escapeHtml(record.date)}" data-edit-date required>
             </td>
-            <td>
+            <td class="record-category-cell">
                 ${record.invoice
-                    ? `<span class="record-category-from-items" title="${escapeHtml(`${t("expenseCategoryFromItems", "Categories come from the invoice items.")} ${categoryTitle(record)}`)}">${escapeHtml(categoryLabel(record))}</span>`
+                    ? `<span class="record-category-from-items" title="${escapeHtml(t("expenseCategoryFromItems", "Categories come from the invoice items."))}">${escapeHtml(categoryLabel(record))}</span>`
                     : `<div class="inline-edit-stack">
                     <select name="categorySelect" data-edit-category-select></select>
                     <select name="subcategorySelect" data-edit-subcategory-select></select>
@@ -667,7 +667,7 @@
         tableBody.innerHTML = visibleRecords.map(record => `
             <tr data-record-id="${escapeHtml(record.id)}" data-record-type="${escapeHtml(recordType)}">
                 <td>${escapeHtml(record.date)}</td>
-                <td class="record-category-cell" title="${escapeHtml(categoryTitle(record))}">${escapeHtml(categoryLabel(record))}</td>
+                <td class="record-category-cell">${escapeHtml(categoryLabel(record))}</td>
                 <td class="record-description-column">${renderDescriptionCell(record)}</td>
                 <td class="${amountClass}">${formatMoney(record.amount)}</td>
                 ${hasActions ? renderRecordActions(record, recordType) : ""}
@@ -958,7 +958,7 @@
                 <tr>
                     <td>${escapeHtml(record.date)}</td>
                     <td>${escapeHtml(typeLabel)}</td>
-                    <td class="record-category-cell" title="${escapeHtml(categoryTitle(record))}">${escapeHtml(categoryLabel(record))}</td>
+                    <td class="record-category-cell">${escapeHtml(categoryLabel(record))}</td>
                     <td class="record-description-column">${escapeHtml(record.description || "")}</td>
                     <td class="${amountClass}">${formatMoney(record.amount)}</td>
                 </tr>
@@ -1169,24 +1169,13 @@
         return description || null;
     }
 
-    /**
-     * An expense from a purchase invoice has no category of its own: it shows its items' categories (#88). An invoice
-     * can span many categories, so only the two with the largest subtotals are named, then "+N more" (#93).
-     */
     function categoryLabel(record) {
         if (record.invoice) {
-            const categories = invoiceCategoriesBySubtotal(record.invoice);
-            const shown = categories.slice(0, 2).join(", ");
-            return categories.length > 2
-                ? `${shown} ${t("expenseMoreCategories", "+{count} more").replace("{count}", categories.length - 2)}`
-                : shown;
+            // An expense from a purchase invoice has no category of its own: list its items' categories (#88),
+            // the one with the largest subtotal first. The cell wraps, however many there are (#93).
+            return invoiceCategoriesBySubtotal(record.invoice).join(", ");
         }
         return record.categoryPath || record.category || "";
-    }
-
-    /** Every category of an invoice expense, for its tooltip; empty for other records. */
-    function categoryTitle(record) {
-        return record.invoice ? invoiceCategoriesBySubtotal(record.invoice).join(", ") : "";
     }
 
     /** Category paths of an invoice's lines, the one with the largest subtotal first (ties keep line order). */

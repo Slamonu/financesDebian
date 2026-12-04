@@ -788,14 +788,25 @@ td {
     text-align: right;
 }
 
-/* Transaction tables: long categories and descriptions wrap instead of stretching the table, and Edit/Delete
-   stay on one line (#93). */
+/* Transaction tables: long categories and descriptions wrap onto several lines instead of widening the table,
+   so it never scrolls sideways; Edit/Delete stay on one line (#93). */
 .record-category-cell,
 .record-description-column {
-    min-width: 140px;
-    max-width: 320px;
+    min-width: 160px;
     white-space: normal;
     overflow-wrap: anywhere;
+}
+
+.record-category-cell {
+    max-width: 420px;
+}
+
+.record-description-column {
+    max-width: 360px;
+}
+
+.record-actions-cell {
+    white-space: nowrap;
 }
 
 .record-actions-cell .table-action-row {
