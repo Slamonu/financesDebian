@@ -190,6 +190,7 @@ There is no aggregate. Views:
 - **Period totals**: Σ Income, Σ Expenses and Savings (= Income − Expenses) for a period.
 - **Overview chart**: stacked income vs expense by day, month or year, filtered by year and month. The filters apply as soon as one changes (#91).
 - **Monthly charts**: income and expenses per month.
+- **Drill-down**: clicking a bar of the overview or monthly charts opens the Expenses or Incomes behind it, filtered to that bar's period (narrowed by the chart's own filters) (#92).
 
 Today these are computed in the browser from the full Transaction lists ([DEV-10](deviations.md#dev-10)). That is acceptable while ASM-01 (few users, modest volumes) holds.
 
