@@ -16,6 +16,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Expense and income categories with one level of subcategories.
 - Dashboard totals for income, spending, and savings.
 - Chart views for income, expenses, savings, and date-based grouping.
+- The dashboard's Financial Overview chart opens on the current year (the Year filter is filled in and All data is off); tick All data or press Clear to see every year again. The totals and the savings chart always cover all records.
 - Clickable dashboard bars: an Expense or Income bar opens the Expenses or Incomes page filtered to that bar's day, month or year (both pages read their filters from the address, e.g. `/expenses?dateFrom=2026-08-31&dateTo=2026-10-01` for September 2026).
 - Search and filter controls for transaction history; the Expenses, Incomes and dashboard chart filters apply as soon as one changes, with no Apply button. The Subcategory filter names each subcategory's category (`Category / Subcategory`), so subcategories with the same name in different categories can be told apart.
 - Purchase invoices (store, date, file and product lines) linked to catalog products, so prices can be compared per product and store.
