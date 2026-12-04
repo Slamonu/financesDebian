@@ -28,7 +28,7 @@ PT = the Portuguese UI label (`messages_pt.properties`).
 | **Category type** | Whether a Category classifies Expenses or Incomes. Fixed when the Category is created. | `CategoryType.EXPENSE / INCOME` | — |
 | **Root category** | A Category with no parent. | `parentCategory == null` | Categoria principal |
 | **Subcategory** | A Category under a root category. The hierarchy is at most two levels deep. | `parentCategory != null` | Subcategoria |
-| **Category path** | Display form `Parent / Child`, or just `Name` for a root category. | `categoryPath` (DTO) | — |
+| **Category path** | Display form `Parent / Child`, or just `Name` for a root category. The Expenses and Incomes Subcategory filters label their options this way (#90). | `categoryPath` (DTO) | — |
 | **Description** | Optional free text on a Transaction, up to 255 characters. | `description` | Descrição |
 | **Invoice attachment** | The original invoice file kept as proof of an Expense. At most one per Expense. | `ExpenseInvoiceAttachment` | Fatura |
 | **Invoice review record** | What the User confirmed when an Expense was created from a captured invoice (fields, decisions). | `invoiceReviewMetadata` (opaque JSON text) | — |
