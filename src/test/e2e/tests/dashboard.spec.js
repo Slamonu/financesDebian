@@ -130,6 +130,53 @@ test.describe("overview chart opens on the current year", () => {
     });
 });
 
+// Records whose category (or its parent) is marked "Leave out of charts" are not drawn in the charts,
+// but they still count in the savings total, so the balance stays right.
+
+/** The periods (x-axis labels) of any dashboard chart. */
+function labelsOf(page, containerId) {
+    return page.evaluate(id => {
+        const canvas = document.querySelector(`#${id} canvas`);
+        const chart = canvas ? window.Chart.getChart(canvas) : null;
+        return chart ? [...chart.data.labels] : [];
+    }, containerId);
+}
+
+test.describe("categories left out of the charts", () => {
+    test.beforeEach(async ({page, api}) => {
+        addTransactions(api);
+        api.state.categories.push(
+            {id: 90, name: "Ajuste de saldo", type: "EXPENSE", parentCategoryId: null, excludedFromCharts: true},
+            {id: 91, name: "Ajuste antigo", type: "EXPENSE", parentCategoryId: 90}
+        );
+        api.state.expenses.push(
+            {id: 704, amount: 50000.00, date: "2024-01-10", category: "Ajuste de saldo", categoryId: 90,
+                description: "Ajuste de saldo", invoiceProductDocumentId: null, hasInvoiceAttachment: false},
+            {id: 705, amount: 100.00, date: "2024-02-10", category: "Ajuste antigo", categoryId: 91,
+                description: "Ajuste antigo", invoiceProductDocumentId: null, hasInvoiceAttachment: false}
+        );
+        await page.goto("/dashboard");
+        await page.locator("#financeChartAllData").check();
+    });
+
+    test("the overview chart doesn't draw them", async ({page}) => {
+        await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
+    });
+
+    test("the expenses-per-month chart doesn't draw them", async ({page}) => {
+        await expect.poll(() => labelsOf(page, "monthlyExpenseChart")).toEqual(ALL_MONTHS);
+    });
+
+    test("the savings-per-month chart doesn't draw them", async ({page}) => {
+        await expect.poll(() => labelsOf(page, "savingsChart")).toEqual(ALL_MONTHS);
+    });
+
+    test("the savings total still counts them", async ({page}) => {
+        // 2 400.00 income - (5 842.66 + 50 000.00 + 100.00) expenses
+        await expect(page.locator("#dailySavingsSummary")).toContainText("53,542.66");
+    });
+});
+
 // Issue #92: clicking a bar opens the Expenses or Incomes behind it, filtered to that bar's period.
 // The Expenses and Incomes date filters are exclusive (Date after / Date before), so September 2026 is
 // dateFrom=2026-08-31 and dateTo=2026-10-01.

@@ -33,16 +33,16 @@ test.describe("categories and units", () => {
         await expect(expenseRow(page, 20)).toContainText("Fruta e legumes");
         await expect(expenseRow(page, 20).locator("input")).toHaveCount(0);
         expect(api.requestsTo("PUT", "/api/categories/20")[0].body)
-            .toEqual({name: "Fruta e legumes", type: "EXPENSE", parentCategoryId: 6});
+            .toEqual({name: "Fruta e legumes", type: "EXPENSE", parentCategoryId: 6, excludedFromCharts: false});
     });
 
     test("editing one row keeps the other rows read-only", async ({page}) => {
         await expenseRow(page, 20).locator("[data-category-edit]").click();
         await unitRow(page, 2).locator("[data-unit-edit]").click();
 
-        await expect(page.locator("tbody input")).toHaveCount(2);
+        await expect(page.locator('tbody input[type="text"]')).toHaveCount(2);
         await unitRow(page, 2).locator("[data-unit-cancel]").click();
-        await expect(page.locator("tbody input")).toHaveCount(1);
+        await expect(page.locator('tbody input[type="text"]')).toHaveCount(1);
         await expect(expenseRow(page, 20)).toHaveClass(/is-editing/);
     });
 
@@ -53,6 +53,44 @@ test.describe("categories and units", () => {
 
         await expect(unitRow(page, 4)).toContainText("L");
         expect(api.requestsTo("PUT", "/api/units/4")[0].body).toEqual({name: "L"});
+    });
+});
+
+// A category can be left out of the dashboard charts (e.g. a balance adjustment).
+test.describe("leaving a category out of the charts", () => {
+    test.beforeEach(async ({page, api}) => {
+        api.state.categories.push(
+            {id: 90, name: "Ajuste de saldo", type: "EXPENSE", parentCategoryId: null, excludedFromCharts: true});
+        await page.goto("/categories");
+        await expect(page.locator("#expenseCategoriesTableBody tr[data-category-id]")).toHaveCount(8);
+    });
+
+    test("a new category can be left out of the charts", async ({page, api}) => {
+        await page.locator("#expenseCategoryName").fill("Transferências internas");
+        await page.locator("#expenseCategoryExcludedFromCharts").check();
+        await page.locator('#expenseCategoryForm [type="submit"]').click();
+
+        await expect.poll(() => api.requestsTo("POST", "/api/categories").length).toBe(1);
+        expect(api.requestsTo("POST", "/api/categories")[0].body).toEqual(
+            {name: "Transferências internas", type: "EXPENSE", parentCategoryId: null, excludedFromCharts: true});
+    });
+
+    test("a category left out of the charts says so", async ({page}) => {
+        await expect(expenseRow(page, 90).locator("[data-category-excluded]")).toBeVisible();
+        await expect(expenseRow(page, 20).locator("[data-category-excluded]")).toHaveCount(0);
+    });
+
+    test("Edit can put a category back in the charts", async ({page, api}) => {
+        await expenseRow(page, 90).locator("[data-category-edit]").click();
+        const checkbox = expenseRow(page, 90).locator("[data-category-excluded-input]");
+        await expect(checkbox).toBeChecked();
+
+        await checkbox.uncheck();
+        await expenseRow(page, 90).locator("[data-category-save]").click();
+
+        await expect(expenseRow(page, 90).locator("[data-category-excluded]")).toHaveCount(0);
+        expect(api.requestsTo("PUT", "/api/categories/90")[0].body).toEqual(
+            {name: "Ajuste de saldo", type: "EXPENSE", parentCategoryId: null, excludedFromCharts: false});
     });
 });
 
