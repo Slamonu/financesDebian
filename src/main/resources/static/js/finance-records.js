@@ -1079,7 +1079,8 @@
         subcategories.forEach(category => {
             const option = document.createElement("option");
             option.value = category.id;
-            option.textContent = category.name;
+            // A filter can list subcategories of every category, so it names the category too (#90).
+            option.textContent = includeAllSubcategories ? categoryPathLabel(category) : category.name;
             option.dataset.name = category.name;
             select.appendChild(option);
         });
@@ -1088,6 +1089,13 @@
         if (subcategories.some(category => String(category.id) === selectedValue)) {
             select.value = selectedValue;
         }
+    }
+
+    function categoryPathLabel(category) {
+        if (category.categoryPath) {
+            return category.categoryPath;
+        }
+        return category.parentCategoryName ? `${category.parentCategoryName} / ${category.name}` : category.name;
     }
 
     function selectedCategory(container) {
