@@ -28,6 +28,7 @@ const Utils = (function () {
                 }]
             },
             options: {
+                ...barClickOptions(options.onBarClick),
                 responsive: true,  // <--- enable resizing
                 maintainAspectRatio: true, // allow it to stretch to div size
                 interaction: {
@@ -119,7 +120,7 @@ const Utils = (function () {
         });
     }
 
-    function drawMonthlyBarChart(containerId, labels, values, label, color, existingChart) {
+    function drawMonthlyBarChart(containerId, labels, values, label, color, existingChart, options = {}) {
         if (existingChart) {
             existingChart.destroy();
         }
@@ -140,6 +141,7 @@ const Utils = (function () {
                 }]
             },
             options: {
+                ...barClickOptions(options.onBarClick),
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
@@ -174,6 +176,32 @@ const Utils = (function () {
                 }
             }
         });
+    }
+
+    /**
+     * Makes the bars clickable (#92): onBarClick(datasetIndex, index) gets the bar nearest the pointer along the
+     * x axis, so a short bar can be clicked anywhere in its column. Bars with no amount are not clickable.
+     */
+    function barClickOptions(onBarClick) {
+        if (typeof onBarClick !== "function") {
+            return {};
+        }
+        return {
+            onClick(event, elements, chart) {
+                const bar = barAtEvent(chart, event);
+                if (bar) {
+                    onBarClick(bar.datasetIndex, bar.index);
+                }
+            },
+            onHover(event, elements, chart) {
+                chart.canvas.style.cursor = barAtEvent(chart, event) ? "pointer" : "default";
+            }
+        };
+    }
+
+    function barAtEvent(chart, event) {
+        const bars = chart.getElementsAtEventForMode(event, "nearest", {intersect: false, axis: "x"}, true);
+        return bars.find(bar => Number(chart.data.datasets[bar.datasetIndex].data[bar.index]) !== 0) || null;
     }
 
     function formatDayLabel(value) {

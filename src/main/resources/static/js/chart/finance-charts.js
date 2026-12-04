@@ -148,7 +148,13 @@
         const labels = chartPeriodLabels(recordLabels, range, groupBy);
         const valuesIncome = labels.map(label => aggregated[label] ? aggregated[label].income : 0);
         const valuesExpense = labels.map(label => aggregated[label] ? aggregated[label].expense : 0);
-        chart = Utils.drawTwoStackBarChart("financeChart", labels, valuesIncome, valuesExpense, chart, {xAxis: groupBy});
+        chart = Utils.drawTwoStackBarChart("financeChart", labels, valuesIncome, valuesExpense, chart, {
+            xAxis: groupBy,
+            // Dataset 0 is income, 1 is expense (#92).
+            onBarClick: (datasetIndex, index) => {
+                openTransactions(datasetIndex === 0 ? "INCOME" : "EXPENSE", overviewBarRange(labels[index], groupBy));
+            }
+        });
     }
 
     function applyFinanceChartFilters(data) {
@@ -433,7 +439,8 @@
                     labels.map(month => aggregated[month].income),
                     t("chartMonthlyIncome", "Income per month"),
                     "#047857",
-                    monthlyIncomeChart
+                    monthlyIncomeChart,
+                    {onBarClick: (datasetIndex, index) => openTransactions("INCOME", periodRange(labels[index], "month"))}
                 );
             }
         }
@@ -449,10 +456,55 @@
                     labels.map(month => aggregated[month].expense),
                     t("chartMonthlyExpense", "Expenses per month"),
                     "#dc2626",
-                    monthlyExpenseChart
+                    monthlyExpenseChart,
+                    {onBarClick: (datasetIndex, index) => openTransactions("EXPENSE", periodRange(labels[index], "month"))}
                 );
             }
         }
+    }
+
+    /**
+     * The dates behind a bar of the overview chart: its day, month or year, narrowed by the chart's own filters
+     * (a date range, or a month without a year while seen by year).
+     */
+    function overviewBarRange(label, groupBy) {
+        let range = periodRange(label, groupBy);
+        const monthOnly = selectedMonthOnly();
+        if (monthOnly !== null && groupBy === "year") {
+            range = periodRange(`${label}-${String(monthOnly).padStart(2, "0")}`, "month");
+        }
+        return combineRanges(range, selectedChartDateRange());
+    }
+
+    /** First and last day (inclusive) of a chart period label: "2026", "2026-09" or "2026-09-15". */
+    function periodRange(label, groupBy) {
+        if (groupBy === "year") {
+            return {from: `${label}-01-01`, to: `${label}-12-31`};
+        }
+        if (groupBy === "month") {
+            const [year, month] = String(label).split("-").map(Number);
+            return {from: `${label}-01`, to: formatDate(new Date(year, month, 0))};
+        }
+        return {from: label, to: label};
+    }
+
+    /**
+     * Opens Expenses or Incomes filtered to the range (#92). Their date filters are exclusive (Date after /
+     * Date before), so they get the day before the first day and the day after the last.
+     */
+    function openTransactions(financeType, range) {
+        const page = financeType === "EXPENSE" ? "/expenses" : "/incomes";
+        const parameters = new URLSearchParams({
+            dateFrom: shiftDate(range.from, -1),
+            dateTo: shiftDate(range.to, 1)
+        });
+        window.location.assign(`${page}?${parameters}`);
+    }
+
+    function shiftDate(value, days) {
+        const date = parseDate(value);
+        date.setDate(date.getDate() + days);
+        return formatDate(date);
     }
 
     function populateYearOptions() {

@@ -31,6 +31,9 @@
     // ?fromInvoice=<id> preselects a purchase invoice; ?expense=<id> opens that expense's invoice lines.
     let pendingInvoiceId = pageParameters.get("fromInvoice");
     let pendingExpenseId = pageParameters.get("expense");
+    // Filter fields in the address (e.g. ?dateFrom=2026-08-31&dateTo=2026-10-01 from a dashboard bar, #92) fill
+    // the search filters once, after the categories are loaded.
+    let pendingAddressFilters = true;
     let availableInvoices = [];
     let expandedInvoiceExpenseId = null;
     const tablePageState = {};
@@ -139,6 +142,7 @@
             populateSubcategorySelect(profitSubcategorySelect, loadedIncomeCategories, valueOf(profitCategorySelect), false);
             populateMainCategorySelect(profitFilterCategorySelect, loadedIncomeCategories, t("categoryAllPlaceholder", "All categories"));
             populateSubcategorySelect(profitFilterSubcategorySelect, loadedIncomeCategories, valueOf(profitFilterCategorySelect), true);
+            applyAddressFilters();
             populateInvoiceSelect(invoices);
             showPendingExpense();
             renderFilteredTables();
@@ -438,6 +442,28 @@
             applyFilters();
         });
         filterForm.addEventListener("reset", resetFilters);
+    }
+
+    function applyAddressFilters() {
+        if (!pendingAddressFilters) {
+            return;
+        }
+        pendingAddressFilters = false;
+        [
+            [expenseFilterForm, expenseFilterSubcategorySelect, loadedExpenseCategories, expenseFilterCategorySelect],
+            [profitFilterForm, profitFilterSubcategorySelect, loadedIncomeCategories, profitFilterCategorySelect]
+        ].forEach(([filterForm, subcategorySelect, categories, categorySelect]) => {
+            if (!filterForm) {
+                return;
+            }
+            pageParameters.forEach((value, name) => {
+                const field = filterForm.elements.namedItem(name);
+                if (field && "value" in field) {
+                    field.value = value;
+                }
+            });
+            populateSubcategorySelect(subcategorySelect, categories, valueOf(categorySelect), true);
+        });
     }
 
     function applyFilters() {
