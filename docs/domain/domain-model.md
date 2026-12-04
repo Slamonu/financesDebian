@@ -83,8 +83,9 @@ Domain services: `PasswordPolicy` (8–128 characters), `TokenIssuer` (JWT). Rep
 | `CategoryName` | VO | Trimmed, 1–100 characters (INV-LED-1) |
 | `CategoryType` | VO (enum) | `EXPENSE` or `INCOME`; immutable (INV-LED-5) |
 | `→ parent: CategoryId?` | reference | Optional; only a root category can be a parent (INV-LED-3); same type as the child (INV-LED-4); immutable (INV-LED-5) |
+| `excludedFromCharts` | VO (flag) | Default false. When set, the Category's Transactions, and those of its subcategories, are left out of the dashboard charts but still count in the totals and the savings balance (for example a balance adjustment) |
 
-Behaviour: `create(owner, name, type, parent?)`, `rename(name)`, `delete()`, which is only allowed when no subcategories, transactions or products use it (INV-LED-6, INV-LED-7, INV-LED-8).
+Behaviour: `create(owner, name, type, parent?, excludedFromCharts?)`, `rename(name)`, `setExcludedFromCharts(flag)`, `delete()`, which is only allowed when no subcategories, transactions or products use it (INV-LED-6, INV-LED-7, INV-LED-8).
 
 Why a separate aggregate: Categories change on their own lifecycle and are referenced by many Transactions and Products. Putting them inside a Transaction would duplicate them.
 
@@ -190,6 +191,7 @@ There is no aggregate. Views:
 - **Period totals**: Σ Income, Σ Expenses and Savings (= Income − Expenses) for a period.
 - **Overview chart**: stacked income vs expense by day, month or year, filtered by year and month. The filters apply as soon as one changes (#91).
 - **Monthly charts**: income and expenses per month.
+- **Left out of the charts**: Transactions whose Category (or its parent) is marked `excludedFromCharts` are not drawn in the overview, savings-per-month or monthly charts, but they still count in the period totals and in the savings total, so the balance stays right.
 - **Drill-down**: clicking a bar of the overview or monthly charts opens the Expenses or Incomes behind it, filtered to that bar's period (narrowed by the chart's own filters) (#92).
 
 Today these are computed in the browser from the full Transaction lists ([DEV-10](deviations.md#dev-10)). That is acceptable while ASM-01 (few users, modest volumes) holds.
