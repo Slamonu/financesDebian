@@ -96,6 +96,7 @@
                         clearDateFields();
                     }
                     syncChartFilterState();
+                    renderFinanceChart(applyFinanceChartFilters(financeData));
                 });
             }
         });
@@ -108,9 +109,11 @@
                         clearYearMonthFields();
                     }
                     syncChartFilterState();
+                    renderFinanceChart(applyFinanceChartFilters(financeData));
                 });
             }
         });
+        // Every filter redraws the chart as soon as it changes (#91); Enter must not submit the form.
         filterForm.addEventListener("submit", event => {
             event.preventDefault();
             renderFinanceChart(applyFinanceChartFilters(financeData));
@@ -178,7 +181,7 @@
     }
 
     function yearMonthRange(yearValue, monthValue) {
-        const year = numberOrNull(yearValue);
+        const year = fullYearOrNull(yearValue);
         const month = monthOrNull(monthValue);
         if (!year) {
             return {from: "", to: ""};
@@ -203,7 +206,7 @@
     }
 
     function selectedMonthOnly() {
-        const year = numberOrNull(valueOf("financeChartYear"));
+        const year = fullYearOrNull(valueOf("financeChartYear"));
         if (year) {
             return null;
         }
@@ -749,6 +752,11 @@
             return null;
         }
         return number;
+    }
+
+    /** A year applies only once it has four digits, so the chart doesn't empty while one is being typed. */
+    function fullYearOrNull(value) {
+        return /^\d{4}$/.test(String(value || "").trim()) ? numberOrNull(value) : null;
     }
 
     function monthOrNull(value) {

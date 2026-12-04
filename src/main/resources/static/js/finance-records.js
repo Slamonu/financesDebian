@@ -55,8 +55,7 @@
             expenseInvoiceSelect.addEventListener("change", applySelectedInvoice);
         }
         if (expenseFilterForm) {
-            expenseFilterForm.addEventListener("submit", applyFilters);
-            expenseFilterForm.addEventListener("reset", resetFilters);
+            listenToFilterChanges(expenseFilterForm);
         }
         if (expenseCategorySelect) {
             expenseCategorySelect.addEventListener("change", () => {
@@ -66,16 +65,13 @@
         if (expenseFilterCategorySelect) {
             expenseFilterCategorySelect.addEventListener("change", () => {
                 populateSubcategorySelect(expenseFilterSubcategorySelect, loadedExpenseCategories, expenseFilterCategorySelect.value, true);
-                resetTablePages();
-                renderFilteredTables();
             });
         }
         if (profitForm) {
             profitForm.addEventListener("submit", createProfit);
         }
         if (profitFilterForm) {
-            profitFilterForm.addEventListener("submit", applyFilters);
-            profitFilterForm.addEventListener("reset", resetFilters);
+            listenToFilterChanges(profitFilterForm);
         }
         if (profitCategorySelect) {
             profitCategorySelect.addEventListener("change", () => {
@@ -85,8 +81,6 @@
         if (profitFilterCategorySelect) {
             profitFilterCategorySelect.addEventListener("change", () => {
                 populateSubcategorySelect(profitFilterSubcategorySelect, loadedIncomeCategories, profitFilterCategorySelect.value, true);
-                resetTablePages();
-                renderFilteredTables();
             });
         }
         document.querySelectorAll("[data-page-size-for]").forEach(select => {
@@ -432,11 +426,23 @@
         }
     }
 
-    function applyFilters(event) {
-        event.preventDefault();
+    /**
+     * The search filters apply as soon as one changes (#91): typing, picking a date or a category. Filtering runs
+     * in the browser over the loaded records, so doing it on every keystroke is cheap. Enter must not submit the form.
+     */
+    function listenToFilterChanges(filterForm) {
+        filterForm.addEventListener("input", applyFilters);
+        filterForm.addEventListener("change", applyFilters);
+        filterForm.addEventListener("submit", event => {
+            event.preventDefault();
+            applyFilters();
+        });
+        filterForm.addEventListener("reset", resetFilters);
+    }
+
+    function applyFilters() {
         resetTablePages();
         renderFilteredTables();
-        setStatus(t("filtersApplied", "Filters applied."), "success");
     }
 
     function resetFilters() {
