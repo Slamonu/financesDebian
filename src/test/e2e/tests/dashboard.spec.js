@@ -84,3 +84,142 @@ test.describe("overview chart filters apply on change", () => {
         await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
     });
 });
+
+// Issue #92: clicking a bar opens the Expenses or Incomes behind it, filtered to that bar's period.
+// The Expenses and Incomes date filters are exclusive (Date after / Date before), so September 2026 is
+// dateFrom=2026-08-31 and dateTo=2026-10-01.
+
+const INCOME = 0;
+const EXPENSE = 1;
+
+/** Where a bar of a chart is, from Chart.js itself, relative to its canvas. */
+function barPosition(page, containerId, datasetIndex, label) {
+    return page.locator(`#${containerId} canvas`).evaluate((canvas, [datasetIndex, label]) => {
+        const chart = window.Chart.getChart(canvas);
+        const element = chart.getDatasetMeta(datasetIndex).data[chart.data.labels.indexOf(label)];
+        const bar = element.getProps(["x", "y", "base"], true); // final position, not mid-animation
+        return {x: Math.round(bar.x), y: Math.round((bar.y + bar.base) / 2)};
+    }, [datasetIndex, label]);
+}
+
+async function clickBar(page, containerId, datasetIndex, label) {
+    const position = await barPosition(page, containerId, datasetIndex, label);
+    await page.locator(`#${containerId} canvas`).click({position});
+}
+
+async function shownIds(page, tableBodyId) {
+    const ids = await page.locator(`#${tableBodyId} tr[data-record-id]`)
+        .evaluateAll(rows => rows.map(row => Number(row.dataset.recordId)));
+    return ids.sort((first, second) => first - second);
+}
+
+test.describe("clicking a bar opens the transactions behind it", () => {
+    test.beforeEach(async ({page, api}) => {
+        addTransactions(api);
+        await page.goto("/dashboard");
+        await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
+    });
+
+    test("an expense bar opens that month's expenses", async ({page}) => {
+        await clickBar(page, "financeChart", EXPENSE, "2026-09");
+
+        await expect(page).toHaveURL(/\/expenses\?dateFrom=2026-08-31&dateTo=2026-10-01$/);
+        await expect(page.locator("#expenseDateFrom")).toHaveValue("2026-08-31");
+        await expect(page.locator("#expenseDateTo")).toHaveValue("2026-10-01");
+        await expect.poll(() => shownIds(page, "expensesTableBody")).toEqual([703]);
+    });
+
+    test("an income bar opens that month's incomes", async ({page}) => {
+        await clickBar(page, "financeChart", INCOME, "2026-09");
+
+        await expect(page).toHaveURL(/\/incomes\?dateFrom=2026-08-31&dateTo=2026-10-01$/);
+        await expect.poll(() => shownIds(page, "profitsTableBody")).toEqual([602]);
+    });
+
+    test("seen by year, a bar opens that year", async ({page}) => {
+        await page.locator("#financeChartGroupBy").selectOption("year");
+        await expect.poll(() => chartLabels(page)).toEqual(["2025", "2026"]);
+
+        await clickBar(page, "financeChart", EXPENSE, "2025");
+
+        await expect(page).toHaveURL(/\/expenses\?dateFrom=2024-12-31&dateTo=2026-01-01$/);
+        await expect.poll(() => shownIds(page, "expensesTableBody")).toEqual([701]);
+    });
+
+    test("seen by day, a bar opens that day", async ({page}) => {
+        await page.locator("#financeChartGroupBy").selectOption("day");
+        await expect.poll(() => chartLabels(page)).toContain("2026-08-10");
+
+        await clickBar(page, "financeChart", EXPENSE, "2026-08-10");
+
+        await expect(page).toHaveURL(/\/expenses\?dateFrom=2026-08-09&dateTo=2026-08-11$/);
+        await expect.poll(() => shownIds(page, "expensesTableBody")).toEqual([702]);
+    });
+
+    test("the chart's own date range narrows the period", async ({page}) => {
+        await page.locator("#financeChartAllData").uncheck();
+        await page.locator("#financeChartDateFrom").fill("2026-09-10");
+        await page.locator("#financeChartDateTo").fill("2026-09-20");
+        await expect.poll(() => chartLabels(page)).toEqual(["2026-09"]);
+
+        await clickBar(page, "financeChart", EXPENSE, "2026-09");
+
+        await expect(page).toHaveURL(/\/expenses\?dateFrom=2026-09-09&dateTo=2026-09-21$/);
+    });
+
+    test("a bar with no amount does nothing", async ({page}) => {
+        await clickBar(page, "financeChart", EXPENSE, "2025-06");
+        await page.waitForTimeout(500);
+
+        await expect(page).toHaveURL(/\/dashboard$/);
+    });
+
+    test("the pointer shows over a bar", async ({page}) => {
+        const position = await barPosition(page, "financeChart", EXPENSE, "2026-09");
+        await page.locator("#financeChart canvas").hover({position});
+
+        await expect(page.locator("#financeChart canvas")).toHaveCSS("cursor", "pointer");
+    });
+
+    test("a bar of the Expenses per month chart opens that month's expenses", async ({page}) => {
+        await clickBar(page, "monthlyExpenseChart", 0, "2026-08");
+
+        await expect(page).toHaveURL(/\/expenses\?dateFrom=2026-07-31&dateTo=2026-09-01$/);
+        await expect.poll(() => shownIds(page, "expensesTableBody")).toEqual([702]);
+    });
+
+    test("a bar of the Income per month chart opens that month's incomes", async ({page}) => {
+        await clickBar(page, "monthlyIncomeChart", 0, "2025-06");
+
+        await expect(page).toHaveURL(/\/incomes\?dateFrom=2025-05-31&dateTo=2025-07-01$/);
+        await expect.poll(() => shownIds(page, "profitsTableBody")).toEqual([601]);
+    });
+});
+
+test.describe("filters in the address", () => {
+    test.beforeEach(async ({api}) => {
+        addTransactions(api);
+    });
+
+    test("the Expenses page fills its filters from the address", async ({page}) => {
+        await page.goto("/expenses?dateFrom=2026-01-01&searchQuery=mercado");
+
+        await expect(page.locator("#expenseDateFrom")).toHaveValue("2026-01-01");
+        await expect(page.locator("#expenseSearchQuery")).toHaveValue("mercado");
+        await expect.poll(() => shownIds(page, "expensesTableBody")).toEqual([703]);
+    });
+
+    test("the Incomes page fills its filters from the address", async ({page}) => {
+        await page.goto("/incomes?dateTo=2026-01-01");
+
+        await expect(page.locator("#profitDateTo")).toHaveValue("2026-01-01");
+        await expect.poll(() => shownIds(page, "profitsTableBody")).toEqual([601]);
+    });
+
+    test("a category in the address chooses it in the filter", async ({page}) => {
+        await page.goto("/expenses?categoryFilter=3");
+
+        await expect(page.locator("#expenseFilterCategorySelect")).toHaveValue("3");
+        await expect.poll(() => shownIds(page, "expensesTableBody")).toEqual([702]);
+    });
+});
