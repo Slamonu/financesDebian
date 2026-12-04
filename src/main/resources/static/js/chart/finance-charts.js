@@ -7,6 +7,7 @@
     let monthlyExpenseChart;
     let financeData = [];
     let chartFiltersInitialized = false;
+    let defaultChartYearApplied = false;
 
     async function load() {
         const financeContainer = document.getElementById("financeChart");
@@ -54,6 +55,7 @@
 
         populateYearOptions();
         populateMonthOptions();
+        applyDefaultChartYear();
         renderFinanceChart(applyFinanceChartFilters(financeData));
         renderSavingsChart(financeData);
         renderMonthlyTotals(financeData);
@@ -124,6 +126,27 @@
                 renderFinanceChart(applyFinanceChartFilters(financeData));
             });
         });
+        syncChartFilterState();
+    }
+
+    /**
+     * The overview chart opens on the current year. The value is set as a property, not an
+     * attribute, so Clear (a form reset) still goes back to All data.
+     */
+    function applyDefaultChartYear() {
+        if (defaultChartYearApplied) {
+            return;
+        }
+
+        defaultChartYearApplied = true;
+        const allDataCheckbox = document.getElementById("financeChartAllData");
+        const yearInput = document.getElementById("financeChartYear");
+        if (!allDataCheckbox || !yearInput) {
+            return;
+        }
+
+        yearInput.value = String(new Date().getFullYear());
+        allDataCheckbox.checked = false;
         syncChartFilterState();
     }
 
