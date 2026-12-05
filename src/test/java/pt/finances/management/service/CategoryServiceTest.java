@@ -9,11 +9,13 @@ import pt.finances.management.enums.CategoryType;
 import pt.finances.management.mapper.CategoryMapper;
 import pt.finances.management.repository.ExpenseRepository;
 import pt.finances.management.repository.FinanceCategoryRepository;
+import pt.finances.management.repository.ProductRepository;
 import pt.finances.management.repository.ProfitRepository;
 
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -30,8 +32,10 @@ class CategoryServiceTest {
     private final FinanceCategoryRepository categoryRepository = mock(FinanceCategoryRepository.class);
     private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
     private final ProfitRepository profitRepository = mock(ProfitRepository.class);
+    private final ProductRepository productRepository = mock(ProductRepository.class);
     private final CategoryService service = new CategoryService(
-            currentUserService, categoryRepository, expenseRepository, profitRepository, new CategoryMapper());
+            currentUserService, categoryRepository, expenseRepository, profitRepository, productRepository,
+            new CategoryMapper());
 
     private FinanceCategory adjustment;
 
@@ -90,5 +94,13 @@ class CategoryServiceTest {
         request.setType(CategoryType.EXPENSE);
         request.setExcludedFromCharts(excludedFromCharts);
         return request;
+    }
+
+    @Test
+    void aCategoryUsedByACatalogProductCannotBeDeleted() {
+        when(productRepository.existsByUserIdAndCategoryId(USER_ID, ADJUSTMENT_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteCategoryForCurrentUser(ADJUSTMENT_ID))
+                .hasMessage("Category is used by catalog products");
     }
 }

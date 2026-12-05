@@ -5,18 +5,22 @@ import org.junit.jupiter.api.Test;
 import pt.finances.management.entity.FinanceUnit;
 import pt.finances.management.entity.User;
 import pt.finances.management.repository.FinanceUnitRepository;
+import pt.finances.management.repository.ProductRepository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for default units (#53): created once, at registration; listing units never writes.
+ * Unit tests for units: defaults created once, at registration, and listing never writes (#53); a unit used by a
+ * catalog product can't be deleted (#55).
  */
 class UnitServiceTest {
 
@@ -24,7 +28,8 @@ class UnitServiceTest {
 
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
     private final FinanceUnitRepository unitRepository = mock(FinanceUnitRepository.class);
-    private final UnitService service = new UnitService(currentUserService, unitRepository);
+    private final ProductRepository productRepository = mock(ProductRepository.class);
+    private final UnitService service = new UnitService(currentUserService, unitRepository, productRepository);
 
     private final List<FinanceUnit> saved = new ArrayList<>();
 
@@ -67,6 +72,16 @@ class UnitServiceTest {
         service.createDefaultUnits(user);
 
         assertThat(saved).extracting(unit -> unit.getUser().getId()).containsOnly(USER_ID);
+    }
+
+    @Test
+    void aUnitUsedByACatalogProductCannotBeDeleted() {
+        FinanceUnit kilograms = FinanceUnit.builder().id(7L).name("kg").user(user).build();
+        when(unitRepository.findByIdAndUserId(7L, USER_ID)).thenReturn(Optional.of(kilograms));
+        when(productRepository.existsByUserIdAndUnitId(USER_ID, 7L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteUnitForCurrentUser(7L))
+                .hasMessage("Unit is used by catalog products");
     }
 
     private List<String> savedUnitNames() {

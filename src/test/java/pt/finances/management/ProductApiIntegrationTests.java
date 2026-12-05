@@ -192,6 +192,40 @@ class ProductApiIntegrationTests {
     }
 
     @Test
+    void categoryUsedByAProductCannotBeDeletedAndThePageIsToldWhy() throws Exception {
+        createRice();
+
+        mockMvc.perform(delete("/api/categories/{categoryId}", currentCategory.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Category is used by catalog products"));
+
+        assertThat(categoryRepository.findById(currentCategory.getId())).isPresent();
+    }
+
+    @Test
+    void unitUsedByAProductCannotBeDeletedAndThePageIsToldWhy() throws Exception {
+        createRice();
+
+        mockMvc.perform(delete("/api/units/{unitId}", currentUnit.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Unit is used by catalog products"));
+
+        assertThat(unitRepository.findById(currentUnit.getId())).isPresent();
+    }
+
+    private void createRice() throws Exception {
+        mockMvc.perform(post("/api/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", bearer(currentUserToken))
+                        .content("""
+                                {"name":"Rice","categoryId":%d,"unitId":%d}
+                                """.formatted(currentCategory.getId(), currentUnit.getId())))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void unauthenticatedProductAccessIsRejected() throws Exception {
         mockMvc.perform(get("/api/products"))
                 .andExpect(status().isUnauthorized());
