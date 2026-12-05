@@ -328,6 +328,8 @@ curl -X POST http://localhost:8080/api/expenses \
   -d w'{"amount":45.90,"date":"2026-07-23","category":"Groceries"}'
 ```
 
+An expense's optional `invoiceReviewMetadata` (what was confirmed when an invoice was reviewed) must be a JSON object of at most 16 KB; anything else is rejected with 400 (#59).
+
 ## What This Demonstrates
 
 - Full-stack Spring Boot application development.

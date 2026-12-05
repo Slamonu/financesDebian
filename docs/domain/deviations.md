@@ -17,7 +17,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 | [DEV-09](#dev-09) | ~~Purchase invoices are not linked to Expenses or catalog Products~~ Resolved: lines link to Products (#69), Expenses can be created from invoices (#87) | Resolved | #57 |
 | [DEV-10](#dev-10) | Reporting is computed in the browser from full transaction lists | Accepted | — |
 | [DEV-11](#dev-11) | Code is packaged by technical layer, not by bounded context; capture orchestration is one 1,386-line class | Low | #58 |
-| [DEV-12](#dev-12) | `invoiceReviewMetadata` is unbounded, unvalidated free text | Low | #59 |
+| [DEV-12](#dev-12) | `invoiceReviewMetadata` ~~is unbounded, unvalidated free text~~ is now a JSON object of at most 16 KB (#59); its fields are not typed yet | Low | #59 |
 | [DEV-13](#dev-13) | Upload size limits differ between capture endpoints (10 MB vs 20 MB) | Low | #60 |
 | [DEV-14](#dev-14) | Local LLM stage is a stub: its response is discarded | Medium | #18 |
 | [DEV-15](#dev-15) | `AUTO_IMPORT` suggests automatic import, which doesn't happen; the OpenAI reader path is dead code | Low | #26 |
@@ -130,7 +130,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 
 ## DEV-12
 
-**Unstructured invoice review record.**
+**Unstructured invoice review record.** *Partly resolved (#59): `ExpenseService` accepts the record only if it is a JSON object of at most 16 KB (UTF-8) and answers 400 otherwise. Which fields it keeps (confirmed fields, decision, source) is still free-form: that schema is defined together with the capture page that will send it (#62).*
 
 - **Model:** the invoice review record is a bounded, well-formed value object (INV-LED-15) and part of the Published Language between Capture and the Ledger.
 - **Code:** `Expense.invoiceReviewMetadata` is `TEXT`. `ExpenseService.normalizeReviewMetadata` only trims it. Any string of any size is accepted from the client and returned to the UI.
