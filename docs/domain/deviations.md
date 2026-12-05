@@ -9,7 +9,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 | [DEV-01](#dev-01) | Anemic domain model: entities have public setters and no behaviour; invariants live in services | Medium | #51 |
 | [DEV-02](#dev-02) | Transactions store a duplicate category **name**; rename and "in use" checks match by name | High | #52 |
 | [DEV-03](#dev-03) | Category reference is optional in the database, and a missing id silently creates a category | Medium | #52 |
-| [DEV-04](#dev-04) | Default units are re-created on every `GET /api/units`; deleted defaults come back | Medium | #53 |
+| [DEV-04](#dev-04) | ~~Default units are re-created on every `GET /api/units`; deleted defaults come back~~ Resolved: created once, on registration (#53) | Resolved | #53 |
 | [DEV-05](#dev-05) | No `Money` value object or currency; extra decimals are rounded silently | Low | #54 |
 | [DEV-06](#dev-06) | Deleting a Category or Unit used by a Product fails only at the database foreign key (generic 409) | Medium | #55 |
 | [DEV-07](#dev-07) | Case-insensitive uniqueness is checked in services but database indexes are case-sensitive | Low | #56 |
@@ -63,7 +63,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 
 ## DEV-04
 
-**Default units re-created on read.**
+**Default units re-created on read.** *Resolved (#53): `AuthenticationService.register` creates the defaults once, `UnitService.getCurrentUserUnits()` is read-only and writes nothing, and migration V15 gives users who registered after V6 any default they are missing, once. A deleted or renamed default now stays that way.*
 
 - **Model:** default units are created once per User (INV-CAT-3) and then behave like any other Unit.
 - **Code:** `UnitService.getCurrentUserUnits()` is `@Transactional` (not read-only) and calls `ensureDefaultUnits(user)` on **every** call, re-inserting `un.`, `kg` and `g` if they are missing.

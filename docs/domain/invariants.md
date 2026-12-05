@@ -69,7 +69,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | --- | --- | --- | --- |
 | **INV-CAT-1** | A unit name is trimmed, lowercased, not blank and at most 50 characters. | `DTO` + `Svc` | ⚠️ Service only |
 | **INV-CAT-2** | Unit names are unique per owner. | `Svc` + `DB` unique (values are stored lowercase, so effectively case-insensitive) | ✅ |
-| **INV-CAT-3** | Each User gets the default units `un.`, `kg` and `g` once. After that they behave like any other unit (can be renamed or deleted). | `Svc` re-creates them on **every** units list call | ❌ Deleted defaults come back; a GET request writes data ([DEV-04](deviations.md#dev-04)) |
+| **INV-CAT-3** | Each User gets the default units `un.`, `kg` and `g` once. After that they behave like any other unit (can be renamed or deleted). | `Svc` on registration; listing is read-only; migration V15 for users who existed before | ✅ (#53) |
 | **INV-CAT-4** | Product names are unique per owner, ignoring case; trimmed, 1–255 characters. | `Svc` (`IgnoreCase`) + `DB` unique (case-sensitive) | ⚠️ Same race as INV-LED-2 ([DEV-07](deviations.md#dev-07)) |
 | **INV-CAT-5** | A Product's category is an **EXPENSE** category of the same owner. | `Svc` | ⚠️ Service only |
 | **INV-CAT-6** | A Product's unit is a Unit of the same owner. | `Svc` + `DB` FK | ✅ |

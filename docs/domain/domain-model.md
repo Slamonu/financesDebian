@@ -125,7 +125,7 @@ Domain services:
 | `→ OwnerId` | reference | |
 | `UnitName` | VO | Trimmed, lowercased, 1–50 characters, unique per owner (INV-CAT-1, INV-CAT-2) |
 
-Every User starts with the default units `un.`, `kg` and `g` (INV-CAT-3). They are created once, when the User registers or first opens the units list, and after that they can be renamed or deleted like any other unit.
+Every User starts with the default units `un.`, `kg` and `g` (INV-CAT-3). They are created once, when the User registers (#53), and after that they can be renamed or deleted like any other unit: listing the units never creates or restores any. Users who existed before registration created them get any missing default once, from a database migration.
 
 **Product (R)**
 

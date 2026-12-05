@@ -13,6 +13,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - User registration and login with JWT authentication.
 - Authenticated expense and income CRUD APIs.
 - Per-user data isolation for financial records and categories.
+- Units of measure: every new account starts with `un.`, `kg` and `g`, created once at registration; they can be renamed or deleted like any other unit and are not re-created afterwards.
 - Expense and income categories with one level of subcategories. A category can be marked "Leave out of charts" (on creation or with Edit): its records, and those of its subcategories, are not drawn in the dashboard charts but still count in the totals and the savings balance, e.g. for a one-off balance adjustment.
 - Dashboard totals for income, spending, and savings.
 - Chart views for income, expenses, savings, and date-based grouping.
