@@ -19,8 +19,12 @@ import pt.finances.management.mapper.ExpenseMapper;
 import pt.finances.management.repository.ExpenseInvoiceAttachmentRepository;
 import pt.finances.management.repository.ExpenseRepository;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +35,8 @@ import java.util.stream.Collectors;
 @Service
 public class ExpenseService {
 
+    private static final int MAX_REVIEW_RECORD_BYTES = 16 * 1024;
+    private static final ObjectMapper REVIEW_RECORD_READER = JsonMapper.builder().build();
     private static final long MAX_INVOICE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
     private final CurrentUserService currentUserService;
@@ -236,12 +242,33 @@ public class ExpenseService {
         return normalizedDescription.isBlank() ? null : normalizedDescription;
     }
 
+    /**
+     * The invoice review record is kept as sent (trimmed), but only if it is a JSON object of at most 16 KB
+     * (INV-LED-15, #59). Which fields it holds is not checked yet; that schema comes with the capture page (#62).
+     */
     private String normalizeReviewMetadata(String invoiceReviewMetadata) {
         if (invoiceReviewMetadata == null) {
             return null;
         }
         String normalized = invoiceReviewMetadata.trim();
-        return normalized.isBlank() ? null : normalized;
+        if (normalized.isBlank()) {
+            return null;
+        }
+        if (normalized.getBytes(StandardCharsets.UTF_8).length > MAX_REVIEW_RECORD_BYTES) {
+            throw new IllegalArgumentException("Invoice review record must be 16 KB or smaller");
+        }
+        if (!isJsonObject(normalized)) {
+            throw new IllegalArgumentException("Invoice review record must be a JSON object");
+        }
+        return normalized;
+    }
+
+    private static boolean isJsonObject(String value) {
+        try {
+            return REVIEW_RECORD_READER.readTree(value).isObject();
+        } catch (JacksonException exception) {
+            return false;
+        }
     }
 
     /**
