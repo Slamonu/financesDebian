@@ -56,6 +56,16 @@ public class PageController {
         return "ai-invoice-reader";
     }
 
+    @GetMapping("/account")
+    public String account() {
+        return "account";
+    }
+
+    @GetMapping("/history")
+    public String history() {
+        return "history";
+    }
+
     @GetMapping("/workspace")
     public String workspace() {
         return "redirect:/dashboard";

@@ -8,11 +8,15 @@ import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.Profit;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.ProfitMapper;
 import pt.finances.management.repository.ProfitRepository;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ProfitService {
@@ -21,26 +25,32 @@ public class ProfitService {
     private final ProfitRepository profitRepository;
     private final ProfitMapper profitMapper;
     private final CategoryService categoryService;
+    private final AccountService accountService;
+    private final ChangeHistoryService changeHistoryService;
 
     public ProfitService(CurrentUserService currentUserService,
                          ProfitRepository profitRepository,
                          ProfitMapper profitMapper,
-                         CategoryService categoryService) {
+                         CategoryService categoryService,
+                         AccountService accountService,
+                         ChangeHistoryService changeHistoryService) {
         this.currentUserService = currentUserService;
         this.profitRepository = profitRepository;
         this.profitMapper = profitMapper;
         this.categoryService = categoryService;
+        this.accountService = accountService;
+        this.changeHistoryService = changeHistoryService;
     }
 
     @Transactional(readOnly = true)
     public List<ProfitResponseDTO> getCurrentUserProfits() {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         return profitMapper.toResponseDTOs(profitRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId()));
     }
 
     @Transactional
     public ProfitResponseDTO createProfitForCurrentUser(CreateProfitRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
                 CategoryType.INCOME,
@@ -51,12 +61,20 @@ public class ProfitService {
         request.setDescription(normalizeDescription(request.getDescription()));
         Profit profit = profitMapper.toEntity(request, user);
         profit.setFinanceCategory(category);
-        return profitMapper.toResponseDTO(profitRepository.save(profit));
+        // The income is for a member of the account: the signed-in user unless personId names another (INV-LED-20).
+        User signedIn = currentUserService.getCurrentUser();
+        profit.setPerson(request.getPersonId() == null ? signedIn : accountService.requireMember(user, request.getPersonId()));
+        profit.setCreatedBy(signedIn);
+        profit.setCreatedAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        Profit saved = profitRepository.save(profit);
+        changeHistoryService.recordCreated(ChangeEntityType.INCOME, saved.getId(),
+                ChangeSnapshots.incomeLabel(saved), ChangeSnapshots.income(saved));
+        return profitMapper.toResponseDTO(saved);
     }
 
     @Transactional(readOnly = true)
     public ProfitResponseDTO getCurrentUserProfitById(Long profitId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         return profitRepository.findByIdAndUserId(profitId, user.getId())
                 .map(profitMapper::toResponseDTO)
                 .orElseThrow(() -> new ResourceNotFoundException("Profit not found"));
@@ -64,9 +82,10 @@ public class ProfitService {
 
     @Transactional
     public ProfitResponseDTO updateProfitForCurrentUser(Long profitId, CreateProfitRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Profit profit = profitRepository.findByIdAndUserId(profitId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Profit not found"));
+        Map<String, String> before = ChangeSnapshots.income(profit);
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
                 CategoryType.INCOME,
@@ -79,16 +98,29 @@ public class ProfitService {
         profit.setCategory(category.getName());
         profit.setDescription(normalizeDescription(request.getDescription()));
         profit.setFinanceCategory(category);
+        if (request.getPersonId() != null) {
+            profit.setPerson(accountService.requireMember(user, request.getPersonId()));
+        }
 
+        Map<String, String> after = ChangeSnapshots.income(profit);
+        if (!before.equals(after)) {
+            profit.setUpdatedBy(currentUserService.getCurrentUser());
+            profit.setUpdatedAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+            changeHistoryService.recordUpdated(ChangeEntityType.INCOME, profit.getId(),
+                    ChangeSnapshots.incomeLabel(profit), before, after);
+        }
         return profitMapper.toResponseDTO(profit);
     }
 
     @Transactional
     public void deleteProfitForCurrentUser(Long profitId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Profit profit = profitRepository.findByIdAndUserId(profitId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Profit not found"));
+        Map<String, String> before = ChangeSnapshots.income(profit);
+        String label = ChangeSnapshots.incomeLabel(profit);
         profitRepository.delete(profit);
+        changeHistoryService.recordDeleted(ChangeEntityType.INCOME, profit.getId(), label, before);
     }
 
     private String normalizeDescription(String description) {

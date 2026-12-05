@@ -2882,3 +2882,118 @@ a.secondary-action {
     font-size: 0.75rem;
     white-space: nowrap;
 }
+
+/* Shared account (#94): whose record it is, who added and edited it, the dashboard Person filter,
+   the invite link and the change history. */
+.record-person-cell {
+    min-width: 150px;
+    max-width: 240px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.record-person {
+    display: block;
+    font-weight: 650;
+}
+
+.record-audit {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.dashboard-person-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dashboard-person-filter label {
+    margin: 0;
+}
+
+.invite-link-box {
+    margin: 12px 0 18px;
+}
+
+.invite-link-box .field-hint {
+    margin-top: 6px;
+}
+
+#createInvite {
+    white-space: nowrap;
+}
+
+.invite-link-row {
+    display: flex;
+    gap: 8px;
+}
+
+.invite-link-row input {
+    flex: 1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+}
+
+.invite-notice {
+    margin: 0 0 12px;
+}
+
+.history-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+
+.history-table td {
+    vertical-align: top;
+}
+
+.history-when {
+    white-space: nowrap;
+}
+
+.history-action {
+    display: block;
+    font-weight: 650;
+}
+
+.history-label {
+    display: block;
+    color: #64748b;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.history-changes {
+    margin: 0;
+    padding-left: 16px;
+    font-size: 13px;
+}
+
+.history-field {
+    font-weight: 650;
+    margin-right: 4px;
+}
+
+.history-field::after {
+    content: ":";
+}
+
+.history-before {
+    color: #b91c1c;
+    text-decoration: line-through;
+    overflow-wrap: anywhere;
+}
+
+.history-after {
+    color: #15803d;
+    overflow-wrap: anywhere;
+}
+
+.history-filters > div {
+    flex: 0 1 280px;
+}

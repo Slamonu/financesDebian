@@ -27,6 +27,12 @@
     const expenseAmountInput = document.getElementById("expenseAmount");
     const expenseDateInput = document.getElementById("expenseDate");
     const expenseDescriptionInput = document.getElementById("expenseDescription");
+    // Person pickers and filters of a shared account (#94); hidden while the account has one member.
+    const expensePersonSelect = document.getElementById("expensePersonSelect");
+    const profitPersonSelect = document.getElementById("profitPersonSelect");
+    const expenseFilterPersonSelect = document.getElementById("expenseFilterPersonSelect");
+    const profitFilterPersonSelect = document.getElementById("profitFilterPersonSelect");
+    const dashboardPersonFilter = document.getElementById("dashboardPersonFilter");
     const pageParameters = new URLSearchParams(window.location.search);
     // ?fromInvoice=<id> preselects a purchase invoice; ?expense=<id> opens that expense's invoice lines.
     let pendingInvoiceId = pageParameters.get("fromInvoice");
@@ -42,6 +48,7 @@
     let loadedProfits = [];
     let loadedExpenseCategories = [];
     let loadedIncomeCategories = [];
+    let loadedMembers = [];
 
     function init() {
         if (!window.financeAuth.getToken()) {
@@ -102,6 +109,14 @@
                 changePage(button.dataset.pageNextFor, 1);
             });
         });
+        if (dashboardPersonFilter) {
+            // The dashboard Person filter narrows the totals and the transactions table here, and the charts in
+            // finance-charts.js, which listens to the same select.
+            dashboardPersonFilter.addEventListener("change", () => {
+                renderFilteredTables();
+                renderTotals(loadedExpenses, loadedProfits);
+            });
+        }
         document.addEventListener("click", handleRecordAction);
         loadAll();
     }
@@ -123,17 +138,20 @@
                 || profitSubcategorySelect
                 || profitFilterCategorySelect
                 || profitFilterSubcategorySelect;
-            const [expenses, profits, categories, invoices] = await Promise.all([
+            const [expenses, profits, categories, invoices, members] = await Promise.all([
                 needsExpenses ? apiFetch("/api/expenses") : Promise.resolve([]),
                 needsProfits ? apiFetch("/api/profits") : Promise.resolve([]),
                 needsCategories ? apiFetch("/api/categories") : Promise.resolve([]),
                 // Purchase invoices only feed the "From purchase invoice" picker; a failure there must not hide the records.
-                expenseInvoiceSelect ? apiFetch("/api/invoice-products").catch(() => null) : Promise.resolve([])
+                expenseInvoiceSelect ? apiFetch("/api/invoice-products").catch(() => null) : Promise.resolve([]),
+                window.financePeople ? window.financePeople.members() : Promise.resolve([])
             ]);
             loadedExpenses = expenses;
             loadedProfits = profits;
             loadedExpenseCategories = categories.filter(category => category.type === "EXPENSE");
             loadedIncomeCategories = categories.filter(category => category.type === "INCOME");
+            loadedMembers = members || [];
+            populatePersonSelects();
             populateMainCategorySelect(expenseCategorySelect, loadedExpenseCategories);
             populateSubcategorySelect(expenseSubcategorySelect, loadedExpenseCategories, valueOf(expenseCategorySelect), false);
             populateMainCategorySelect(expenseFilterCategorySelect, loadedExpenseCategories, t("categoryAllPlaceholder", "All categories"));
@@ -146,7 +164,7 @@
             populateInvoiceSelect(invoices);
             showPendingExpense();
             renderFilteredTables();
-            renderTotals(expenses, profits);
+            renderTotals(loadedExpenses, loadedProfits);
             if (window.financeCharts) {
                 window.financeCharts.load();
             }
@@ -177,6 +195,7 @@
             description: descriptionValue(formData.get("description")),
             categoryId: category.id
         };
+        addPersonId(requestBody, expensePersonSelect);
         if (invoice) {
             // The server sets the amount to the invoice total and keeps the invoice lines on the expense.
             // No category: the invoice items carry their products' categories (#88).
@@ -197,6 +216,7 @@
                 body: JSON.stringify(requestBody)
             });
             expenseForm.reset();
+            populatePersonSelects();
             if (expenseDescriptionInput) {
                 delete expenseDescriptionInput.dataset.invoiceAutofill;
             }
@@ -220,6 +240,7 @@
             description: descriptionValue(formData.get("description")),
             categoryId: category.id
         };
+        addPersonId(requestBody, profitPersonSelect);
 
         if (!category.name) {
             setStatus(t("categoryRequired", "Choose or create a category."), "error");
@@ -232,6 +253,7 @@
                 body: JSON.stringify(requestBody)
             });
             profitForm.reset();
+            populatePersonSelects();
             setStatus(t("profitCreated", "Income created."), "success");
             loadAll();
         } catch (error) {
@@ -315,6 +337,11 @@
                        value="${escapeHtml(formatAmountInput(record.amount))}" data-edit-amount required
                        ${record.invoice ? `readonly title="${escapeHtml(t("expenseAmountFromInvoice", "The amount comes from the purchase invoice."))}"` : ""}>
             </td>
+            <td class="record-person-cell">
+                ${loadedMembers.length > 1
+                    ? `<select name="personId" data-edit-person aria-label="${escapeHtml(t("personLabel", "Person"))}"></select>`
+                    : escapeHtml(record.personName || "")}
+            </td>
             <td>
                 <div class="table-action-row">
                     <button class="secondary-action" type="button" data-record-save>${escapeHtml(t("recordSave", "Save"))}</button>
@@ -323,6 +350,12 @@
                 </div>
             </td>
         `;
+
+        const personSelect = row.querySelector("[data-edit-person]");
+        if (personSelect && window.financePeople) {
+            window.financePeople.fill(personSelect, loadedMembers, {fallbackId: record.personId});
+            personSelect.value = String(record.personId || "");
+        }
 
         const categorySelect = row.querySelector("[data-edit-category-select]");
         const subcategorySelect = row.querySelector("[data-edit-subcategory-select]");
@@ -362,6 +395,7 @@
             requestBody.category = category.name;
             requestBody.categoryId = category.id;
         }
+        addPersonId(requestBody, row.querySelector("[data-edit-person]"));
 
         try {
             await apiFetch(recordPath(type, row.dataset.recordId), {
@@ -510,7 +544,7 @@
     }
 
     function renderFilteredTables() {
-        renderTransactionRows(transactionsTableBody, loadedExpenses, loadedProfits);
+        renderTransactionRows(transactionsTableBody, forDashboardPerson(loadedExpenses), forDashboardPerson(loadedProfits));
         renderRows(expensesTableBody, applyRecordFilters(loadedExpenses, expenseFilterForm), "money-expense");
         renderRows(profitsTableBody, applyRecordFilters(loadedProfits, profitFilterForm), "money-income");
     }
@@ -528,6 +562,7 @@
         const amountMin = numberOrNull(formData.get("amountMin"));
         const amountMax = numberOrNull(formData.get("amountMax"));
         const searchQuery = String(formData.get("searchQuery") || "").trim().toLowerCase();
+        const personId = String(formData.get("personFilter") || "").trim();
 
         return records
             .map(record => recordForCategoryFilter(record, categoryId, subcategoryId))
@@ -540,6 +575,7 @@
                 && (!dateTo || record.date < dateTo)
                 && (amountMin === null || amount > amountMin)
                 && (amountMax === null || amount < amountMax)
+                && (!personId || String(record.personId) === personId)
                 && matchesSearchQuery(record, searchQuery);
         });
     }
@@ -655,7 +691,7 @@
         const visibleRecords = visibleTableRecords(tableBody, records);
         const hasActions = tableBody.dataset.actions === "true";
         const recordType = tableBody.dataset.recordType || "";
-        const emptyColspan = hasActions ? 5 : 4;
+        const emptyColspan = hasActions ? 6 : 5;
         renderTableTotal(tableBody, records, amountClass);
         renderPagination(tableBody, records.length);
 
@@ -670,6 +706,7 @@
                 <td class="record-category-cell">${escapeHtml(categoryLabel(record))}</td>
                 <td class="record-description-column">${renderDescriptionCell(record)}</td>
                 <td class="${amountClass}">${formatMoney(record.amount)}</td>
+                ${renderPersonCell(record)}
                 ${hasActions ? renderRecordActions(record, recordType) : ""}
             </tr>
             ${renderInvoiceDetailRow(record, emptyColspan)}
@@ -945,7 +982,7 @@
 
         const visibleRecords = visibleTableRecords(tableBody, transactions);
         if (!visibleRecords.length) {
-            tableBody.innerHTML = `<tr><td colspan="5">${escapeHtml(t("noRecords", "No records."))}</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="6">${escapeHtml(t("noRecords", "No records."))}</td></tr>`;
             return;
         }
 
@@ -961,6 +998,7 @@
                     <td class="record-category-cell">${escapeHtml(categoryLabel(record))}</td>
                     <td class="record-description-column">${escapeHtml(record.description || "")}</td>
                     <td class="${amountClass}">${formatMoney(record.amount)}</td>
+                    ${renderPersonCell(record)}
                 </tr>
             `;
         }).join("");
@@ -1216,11 +1254,13 @@
         return number.toFixed(2);
     }
 
-    function renderTotals(expenses, profits) {
+    function renderTotals(allExpenses, allProfits) {
         if (!totalExpenses || !totalProfits || !netSavings) {
             return;
         }
 
+        const expenses = forDashboardPerson(allExpenses);
+        const profits = forDashboardPerson(allProfits);
         const expenseTotal = sumAmounts(expenses);
         const profitTotal = sumAmounts(profits);
         totalExpenses.textContent = formatMoney(expenseTotal);
@@ -1229,6 +1269,70 @@
         netSavings.textContent = formatMoney(balance);
         netSavings.classList.toggle("money-income", balance >= 0);
         netSavings.classList.toggle("money-expense", balance < 0);
+    }
+
+    /** The records of the person chosen in the dashboard Person filter, or all of them (#94). */
+    function forDashboardPerson(records) {
+        const personId = dashboardPersonFilter ? dashboardPersonFilter.value : "";
+        if (!personId) {
+            return records;
+        }
+        return records.filter(record => String(record.personId) === personId);
+    }
+
+    function populatePersonSelects() {
+        if (!window.financePeople) {
+            return;
+        }
+        const me = window.financePeople.me(loadedMembers);
+        const myId = me ? me.id : null;
+        [expensePersonSelect, profitPersonSelect].forEach(select => {
+            if (select) {
+                select.value = "";
+                window.financePeople.fill(select, loadedMembers, {fallbackId: myId});
+            }
+        });
+        [expenseFilterPersonSelect, profitFilterPersonSelect, dashboardPersonFilter].forEach(select => {
+            window.financePeople.fill(select, loadedMembers, {everyone: true});
+        });
+    }
+
+    /** Sends the chosen Person when the account has more than one; otherwise the server uses the signed-in user. */
+    function addPersonId(requestBody, select) {
+        if (select && select.value && loadedMembers.length > 1) {
+            requestBody.personId = Number(select.value);
+        }
+    }
+
+    /** The record's Person, and who added and last edited it, and when (#94). */
+    function renderPersonCell(record) {
+        const audit = [];
+        // Records from before #94 have no creation time; their creator is their person, so there is nothing to add.
+        if (record.createdByName && (record.createdAt || record.createdByName !== record.personName)) {
+            audit.push(auditLine(t("recordAddedBy", "Added by {name}"), record.createdByName, record.createdAt));
+        }
+        if (record.updatedByName) {
+            audit.push(auditLine(t("recordEditedBy", "Edited by {name}"), record.updatedByName, record.updatedAt));
+        }
+        return `
+            <td class="record-person-cell">
+                <span class="record-person">${escapeHtml(record.personName || "")}</span>
+                ${audit.map(line => `<small class="record-audit">${escapeHtml(line)}</small>`).join("")}
+            </td>
+        `;
+    }
+
+    function auditLine(template, name, when) {
+        const line = template.replace("{name}", name);
+        return when ? `${line} · ${formatDateTime(when)}` : line;
+    }
+
+    function formatDateTime(value) {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+            return "";
+        }
+        return new Intl.DateTimeFormat(i18n.locale || "en", {dateStyle: "short", timeStyle: "short"}).format(date);
     }
 
     function sumAmounts(records) {

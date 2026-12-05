@@ -5,6 +5,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -46,6 +48,19 @@ public class User {
 
     @Column(nullable = false)
     private String name;
+
+    /**
+     * The owner of the shared account this User joined with an invite, or null when this User owns their account
+     * (#94, INV-ACC-1). Loaded eagerly: almost every request needs the account to scope its data.
+     */
+    @ManyToOne
+    @JoinColumn(name = "ACCOUNT_OWNER_ID")
+    private User accountOwner;
+
+    /** The User whose id identifies this User's account: the account owner, which may be this User. */
+    public User accountOwnerOrSelf() {
+        return accountOwner == null ? this : accountOwner;
+    }
 
     @PrePersist
     void prePersist() {

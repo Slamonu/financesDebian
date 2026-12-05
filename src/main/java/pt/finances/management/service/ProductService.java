@@ -10,6 +10,7 @@ import pt.finances.management.entity.FinanceUnit;
 import pt.finances.management.entity.Product;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.FinanceCategoryRepository;
@@ -34,22 +35,25 @@ public class ProductService {
     private final FinanceCategoryRepository categoryRepository;
     private final FinanceUnitRepository unitRepository;
     private final InvoiceProductRepository invoiceProductRepository;
+    private final ChangeHistoryService changeHistoryService;
 
     public ProductService(CurrentUserService currentUserService,
                           ProductRepository productRepository,
                           FinanceCategoryRepository categoryRepository,
                           FinanceUnitRepository unitRepository,
-                          InvoiceProductRepository invoiceProductRepository) {
+                          InvoiceProductRepository invoiceProductRepository,
+                          ChangeHistoryService changeHistoryService) {
         this.currentUserService = currentUserService;
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.unitRepository = unitRepository;
         this.invoiceProductRepository = invoiceProductRepository;
+        this.changeHistoryService = changeHistoryService;
     }
 
     @Transactional(readOnly = true)
     public List<ProductResponseDTO> getCurrentUserProducts() {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Map<Long, List<ProductPurchaseSummaryDTO>> purchasesByProduct = purchaseSummariesByProduct(user.getId());
         return productRepository.findAllByUserIdOrderByNameAsc(user.getId()).stream()
                 .map(product -> toResponse(product, purchasesByProduct.getOrDefault(product.getId(), List.of())))
@@ -58,7 +62,7 @@ public class ProductService {
 
     @Transactional
     public ProductResponseDTO createProductForCurrentUser(ProductRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         String name = normalizeRequiredText(request.getName(), 255, "Product name is required");
         productRepository.findByUserIdAndNameIgnoreCase(user.getId(), name)
                 .ifPresent(existing -> {
@@ -73,12 +77,14 @@ public class ProductService {
                 .notes(normalizeOptionalText(request.getNotes(), 255, "Product notes must be 255 characters or fewer"))
                 .user(user)
                 .build());
+        changeHistoryService.recordCreated(ChangeEntityType.PRODUCT, product.getId(), product.getName(),
+                ChangeSnapshots.product(product));
         return toResponse(product, List.of());
     }
 
     @Transactional
     public ProductResponseDTO updateProductForCurrentUser(Long productId, ProductRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Product product = productRepository.findByIdAndUserId(productId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
         String name = normalizeRequiredText(request.getName(), 255, "Product name is required");
@@ -88,20 +94,25 @@ public class ProductService {
                     throw new ConflictException("Product already exists");
                 });
 
+        Map<String, String> before = ChangeSnapshots.product(product);
         product.setName(name);
         product.setCategory(resolveCategory(user, request.getCategoryId()));
         product.setUnit(resolveUnit(user, request.getUnitId()));
         product.setDefaultUnitPrice(normalizePositivePrice(request.getDefaultUnitPrice()));
         product.setNotes(normalizeOptionalText(request.getNotes(), 255, "Product notes must be 255 characters or fewer"));
+        changeHistoryService.recordUpdated(ChangeEntityType.PRODUCT, product.getId(), product.getName(),
+                before, ChangeSnapshots.product(product));
         return toResponse(product, purchaseSummariesByProduct(user.getId()).getOrDefault(product.getId(), List.of()));
     }
 
     @Transactional
     public void deleteProductForCurrentUser(Long productId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Product product = productRepository.findByIdAndUserId(productId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
         productRepository.delete(product);
+        changeHistoryService.recordDeleted(ChangeEntityType.PRODUCT, product.getId(), product.getName(),
+                ChangeSnapshots.product(product));
     }
 
     private FinanceCategory resolveCategory(User user, Long categoryId) {

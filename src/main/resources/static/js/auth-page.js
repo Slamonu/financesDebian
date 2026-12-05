@@ -7,9 +7,12 @@
     const registerPanel = document.getElementById("registerPanel");
     const showLoginButton = document.getElementById("showLogin");
     const showRegisterButton = document.getElementById("showRegister");
+    const inviteNotice = document.getElementById("inviteNotice");
+    // /login?invite=<token>: someone was invited to a shared account and registers into it (#94).
+    const inviteToken = new URLSearchParams(window.location.search).get("invite");
 
     function init() {
-        if (window.financeAuth.getToken()) {
+        if (window.financeAuth.getToken() && !inviteToken) {
             window.financeAuth.redirectAfterLogin();
             return;
         }
@@ -22,6 +25,12 @@
         showRegisterButton.addEventListener("click", function () {
             setMode("register");
         });
+        if (inviteToken) {
+            setMode("register");
+            if (inviteNotice) {
+                inviteNotice.hidden = false;
+            }
+        }
     }
 
     function setMode(mode) {
@@ -45,11 +54,15 @@
     async function register(event) {
         event.preventDefault();
         const formData = new FormData(registerForm);
-        await authenticate("/api/auth/register", {
+        const requestBody = {
             name: formData.get("name"),
             email: formData.get("email"),
             password: formData.get("password")
-        }, t("creatingAccount", "Creating account..."));
+        };
+        if (inviteToken) {
+            requestBody.inviteToken = inviteToken;
+        }
+        await authenticate("/api/auth/register", requestBody, t("creatingAccount", "Creating account..."));
     }
 
     async function authenticate(path, requestBody, pendingMessage) {
@@ -70,6 +83,11 @@
             }
 
             window.financeAuth.setSession(body);
+            if (inviteToken) {
+                // The invite is used up; don't send it back to the login page with it.
+                window.location.replace("/dashboard");
+                return;
+            }
             window.financeAuth.redirectAfterLogin();
         } catch (error) {
             setStatus(error.message, "error");
@@ -88,6 +106,9 @@
     function authenticationErrorMessage(response, body) {
         if (response.status === 401) {
             return t("authenticationFailed", "Authentication failed");
+        }
+        if (response.status === 400 && inviteToken && body && body.message === "This invite link is invalid, already used or expired") {
+            return t("inviteInvalid", "This invite link is invalid, already used or expired");
         }
         if (response.status === 409) {
             return t("emailAlreadyRegistered", "An account with this email already exists");

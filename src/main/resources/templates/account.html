@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" data-require-auth="true">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{account.title}">Account | My Wallet</title>
+    <th:block th:replace="~{fragments/pwa/head :: metadata}"></th:block>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/account.js}" defer></script>
+</head>
+<body>
+<div class="content">
+    <div th:replace="~{fragments/home/sidebar}"></div>
+
+    <article class="main">
+        <header class="page-heading span-3">
+            <div>
+                <p class="eyebrow" th:text="#{account.eyebrow}">Shared account</p>
+                <h1 th:text="#{account.heading}">Account</h1>
+            </div>
+        </header>
+
+        <section class="panel span-3">
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{account.members}">Members</h2>
+                    <p th:text="#{account.membersDescription}">Everyone here sees and edits all of this account's records. Each expense and income says whose it is and who added or changed it.</p>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{account.memberName}">Name</th>
+                        <th th:text="#{account.memberEmail}">Email</th>
+                        <th th:text="#{account.memberRole}">Role</th>
+                    </tr>
+                    </thead>
+                    <tbody id="accountMembersTableBody">
+                    <tr>
+                        <td colspan="3" th:text="#{account.loading}">Loading.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel span-3" id="accountInvitesPanel" hidden>
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{account.invites}">Invite someone</h2>
+                    <p th:text="#{account.invitesDescription}">Create a link and send it to the person you want to share this account with. They open it, create their own login and see everything here. A link works once and expires after 7 days.</p>
+                </div>
+                <div class="table-controls">
+                    <button class="primary-action" type="button" id="createInvite" th:text="#{account.createInvite}">Create invite link</button>
+                </div>
+            </div>
+
+            <div class="invite-link-box" id="newInviteBox" hidden>
+                <label for="newInviteLink" th:text="#{account.newInviteLink}">Invite link (shown only now)</label>
+                <div class="invite-link-row">
+                    <input id="newInviteLink" type="text" readonly>
+                    <button class="secondary-action" type="button" id="copyInviteLink" th:text="#{account.copyLink}">Copy</button>
+                </div>
+                <p class="field-hint" id="newInviteExpiry"></p>
+            </div>
+
+            <h3 th:text="#{account.pendingInvites}">Pending invites</h3>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr>
+                        <th th:text="#{account.inviteCreated}">Created</th>
+                        <th th:text="#{account.inviteExpires}">Expires</th>
+                        <th class="actions-column" th:text="#{table.actions}">Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody id="accountInvitesTableBody">
+                    <tr>
+                        <td colspan="3" th:text="#{account.loading}">Loading.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <p class="status-text span-3" id="accountMemberNote" hidden th:text="#{account.memberNote}">Only the account owner can invite people.</p>
+        <p class="status-text span-3" id="accountStatus"></p>
+    </article>
+</div>
+</body>
+</html>

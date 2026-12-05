@@ -11,8 +11,14 @@ import java.util.Set;
 public record AuthRegisterRequestDTO(
         @NotBlank @Size(max = 255) String name,
         @NotBlank @Email @Size(max = 255) String email,
-        @NotBlank @Size(min = 8, max = 128) String password
+        @NotBlank @Size(min = 8, max = 128) String password,
+        @Size(max = 100) String inviteToken
 ) {
+
+    /** Registration without an invite: the new user owns a new account. */
+    public AuthRegisterRequestDTO(String name, String email, String password) {
+        this(name, email, password, null);
+    }
 
     private static final Set<String> FORBIDDEN_FIELDS = Set.of("role", "roles", "authority", "authorities", "admin");
 

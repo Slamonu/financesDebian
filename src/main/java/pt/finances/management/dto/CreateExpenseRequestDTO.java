@@ -46,6 +46,9 @@ public class CreateExpenseRequestDTO {
 
     private Long categoryId;
 
+    /** A member of the shared account; null means the signed-in user on create and "unchanged" on update (#94). */
+    private Long personId;
+
     /**
      * Optional: the saved purchase invoice this expense is created from. When set, the amount is replaced by the
      * invoice total and the invoice detail is kept on the expense. Ignored on update; the link can't be changed.

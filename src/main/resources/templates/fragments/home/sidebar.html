@@ -54,6 +54,14 @@
             <span class="nav-icon" th:text="#{menu.invoiceProductsMark}">IP</span>
             <span class="btn-label" th:text="#{menu.invoiceProducts}">Invoice products</span>
         </a>
+        <a th:href="@{/history}" class="sidebar-btn">
+            <span class="nav-icon" th:text="#{menu.historyMark}">H</span>
+            <span class="btn-label" th:text="#{menu.history}">History</span>
+        </a>
+        <a th:href="@{/account}" class="sidebar-btn">
+            <span class="nav-icon" th:text="#{menu.accountMark}">A</span>
+            <span class="btn-label" th:text="#{menu.account}">Account</span>
+        </a>
         <div class="sidebar-section-label" th:text="#{menu.aiSection}">AI</div>
         <a th:href="@{/ai/invoice-reader}" class="sidebar-btn">
             <span class="nav-icon" th:text="#{menu.aiInvoiceReaderMark}">AI</span>

@@ -17,6 +17,7 @@ import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
@@ -62,4 +63,24 @@ public class Expense {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "USER_ID", nullable = false)
     private User user;
+
+    /** The account member this record is for; defaults to whoever records it (#94, INV-LED-20). */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "PERSON_ID", nullable = false)
+    private User person;
+
+    /** The member who recorded it (#94, INV-LED-21). */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "CREATED_BY_USER_ID", nullable = false)
+    private User createdBy;
+
+    /** When it was recorded; null for records from before #94. */
+    private Instant createdAt;
+
+    /** The member who last changed it, or null if it was never changed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "UPDATED_BY_USER_ID")
+    private User updatedBy;
+
+    private Instant updatedAt;
 }

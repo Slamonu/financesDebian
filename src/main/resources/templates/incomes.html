@@ -8,6 +8,7 @@
     <link rel="stylesheet" th:href="@{/css/styles.css}">
     <script th:src="@{/js/auth-guard.js}"></script>
     <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/people.js}" defer></script>
     <script th:src="@{/js/finance-records.js}" defer></script>
 </head>
 <body>
@@ -47,6 +48,11 @@
                 <label for="profitDescription" th:text="#{dashboard.description}">Description</label>
                 <input id="profitDescription" name="description" type="text" maxlength="255">
 
+                <div class="form-field-group" data-person-field hidden>
+                    <label for="profitPersonSelect" th:text="#{person.label}">Person</label>
+                    <select id="profitPersonSelect" name="personId"></select>
+                </div>
+
                 <button type="submit" th:text="#{dashboard.createProfit}">Create income</button>
             </form>
             <p class="status-text" id="financeRecordsStatus"></p>
@@ -57,6 +63,13 @@
                 <div class="form-header">
                     <h2 th:text="#{filters.title}">Search filters</h2>
                 </div>
+                <div class="form-field-group" data-person-field hidden>
+                    <label for="profitFilterPersonSelect" th:text="#{person.label}">Person</label>
+                    <select id="profitFilterPersonSelect" name="personFilter">
+                        <option value="" th:text="#{person.everyone}">Everyone</option>
+                    </select>
+                </div>
+
                 <label for="profitFilterCategorySelect" th:text="#{category.filter}">Category</label>
                 <select id="profitFilterCategorySelect" name="categoryFilter">
                     <option value="" th:text="#{category.allPlaceholder}">All categories</option>
@@ -118,18 +131,20 @@
                         <th th:text="#{dashboard.category}">Category</th>
                         <th th:text="#{dashboard.description}">Description</th>
                         <th th:text="#{dashboard.amount}">Amount</th>
+                        <th th:text="#{person.label}">Person</th>
                         <th class="actions-column" th:text="#{table.actions}">Actions</th>
                     </tr>
                     </thead>
                     <tbody id="profitsTableBody" data-record-type="INCOME" data-actions="true">
                     <tr>
-                        <td colspan="5" th:text="#{dashboard.loadingProfits}">Loading incomes.</td>
+                        <td colspan="6" th:text="#{dashboard.loadingProfits}">Loading incomes.</td>
                     </tr>
                     </tbody>
                     <tfoot>
                     <tr class="table-total-row">
                         <td colspan="3" th:text="#{table.total}">Total</td>
                         <td id="profitsTableTotal" class="money-income">EUR 0.00</td>
+                        <td></td>
                         <td></td>
                     </tr>
                     </tfoot>

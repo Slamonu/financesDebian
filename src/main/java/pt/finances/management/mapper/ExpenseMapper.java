@@ -50,8 +50,24 @@ public class ExpenseMapper {
                 parentCategory == null ? null : parentCategory.getId(),
                 parentCategoryName,
                 parentCategoryName == null ? categoryName : parentCategoryName + " / " + categoryName,
-                invoice
+                invoice,
+                idOf(expense.getPerson()),
+                nameOf(expense.getPerson()),
+                idOf(expense.getCreatedBy()),
+                nameOf(expense.getCreatedBy()),
+                expense.getCreatedAt(),
+                idOf(expense.getUpdatedBy()),
+                nameOf(expense.getUpdatedBy()),
+                expense.getUpdatedAt()
         );
+    }
+
+    static Long idOf(User user) {
+        return user == null ? null : user.getId();
+    }
+
+    static String nameOf(User user) {
+        return user == null ? null : user.getName();
     }
 
     public List<ExpenseResponseDTO> toResponseDTOs(List<Expense> expenses) {

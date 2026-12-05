@@ -45,6 +45,9 @@ public class CreateProfitRequestDTO {
 
     private Long categoryId;
 
+    /** A member of the shared account; null means the signed-in user on create and "unchanged" on update (#94). */
+    private Long personId;
+
     @JsonAnySetter
     public void handleUnknownField(String fieldName, Object value) {
         if (OWNERSHIP_FIELDS.contains(fieldName.toLowerCase(Locale.ROOT))) {

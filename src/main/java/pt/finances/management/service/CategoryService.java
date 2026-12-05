@@ -7,6 +7,7 @@ import pt.finances.management.dto.CategoryResponseDTO;
 import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.CategoryMapper;
@@ -16,6 +17,7 @@ import pt.finances.management.repository.ProductRepository;
 import pt.finances.management.repository.ProfitRepository;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class CategoryService {
@@ -26,24 +28,27 @@ public class CategoryService {
     private final ProfitRepository profitRepository;
     private final ProductRepository productRepository;
     private final CategoryMapper categoryMapper;
+    private final ChangeHistoryService changeHistoryService;
 
     public CategoryService(CurrentUserService currentUserService,
                            FinanceCategoryRepository categoryRepository,
                            ExpenseRepository expenseRepository,
                            ProfitRepository profitRepository,
                            ProductRepository productRepository,
-                           CategoryMapper categoryMapper) {
+                           CategoryMapper categoryMapper,
+                           ChangeHistoryService changeHistoryService) {
         this.currentUserService = currentUserService;
         this.categoryRepository = categoryRepository;
         this.expenseRepository = expenseRepository;
         this.profitRepository = profitRepository;
         this.productRepository = productRepository;
         this.categoryMapper = categoryMapper;
+        this.changeHistoryService = changeHistoryService;
     }
 
     @Transactional(readOnly = true)
     public List<CategoryResponseDTO> getCurrentUserCategories(CategoryType type) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         if (type == null) {
             return categoryMapper.toResponseDTOs(
                     categoryRepository.findAllByUserIdOrderByTypeAscParentCategoryIdAscNameAsc(user.getId())
@@ -56,7 +61,7 @@ public class CategoryService {
 
     @Transactional
     public CategoryResponseDTO createCategoryForCurrentUser(CategoryRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         String normalizedName = normalizeName(request.getName());
         FinanceCategory parentCategory = resolveParentCategory(user, request.getType(), request.getParentCategoryId());
         findDuplicateCategory(user.getId(), request.getType(), parentCategory, normalizedName)
@@ -70,12 +75,13 @@ public class CategoryService {
                 .user(user)
                 .excludedFromCharts(Boolean.TRUE.equals(request.getExcludedFromCharts()))
                 .build());
+        recordCreated(category);
         return categoryMapper.toResponseDTO(category);
     }
 
     @Transactional
     public CategoryResponseDTO updateCategoryForCurrentUser(Long categoryId, CategoryRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         FinanceCategory category = categoryRepository.findByIdAndUserId(categoryId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
 
@@ -93,6 +99,7 @@ public class CategoryService {
                     throw new ConflictException("Category already exists");
                 });
 
+        Map<String, String> before = ChangeSnapshots.category(category);
         String previousName = category.getName();
         category.setName(nextName);
         if (request.getExcludedFromCharts() != null) {
@@ -107,12 +114,14 @@ public class CategoryService {
             profitRepository.updateCategoryByUserId(user.getId(), previousName, nextName);
         }
 
+        changeHistoryService.recordUpdated(ChangeEntityType.CATEGORY, category.getId(),
+                ChangeSnapshots.categoryLabel(category), before, ChangeSnapshots.category(category));
         return categoryMapper.toResponseDTO(category);
     }
 
     @Transactional
     public void deleteCategoryForCurrentUser(Long categoryId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         FinanceCategory category = categoryRepository.findByIdAndUserId(categoryId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
 
@@ -129,6 +138,8 @@ public class CategoryService {
         }
 
         categoryRepository.delete(category);
+        changeHistoryService.recordDeleted(ChangeEntityType.CATEGORY, category.getId(),
+                ChangeSnapshots.categoryLabel(category), ChangeSnapshots.category(category));
     }
 
     @Transactional
@@ -139,11 +150,20 @@ public class CategoryService {
                         type,
                         normalizedName
                 )
-                .orElseGet(() -> categoryRepository.save(FinanceCategory.builder()
-                        .name(normalizedName)
-                        .type(type)
-                        .user(user)
-                        .build()));
+                .orElseGet(() -> {
+                    FinanceCategory category = categoryRepository.save(FinanceCategory.builder()
+                            .name(normalizedName)
+                            .type(type)
+                            .user(user)
+                            .build());
+                    recordCreated(category);
+                    return category;
+                });
+    }
+
+    private void recordCreated(FinanceCategory category) {
+        changeHistoryService.recordCreated(ChangeEntityType.CATEGORY, category.getId(),
+                ChangeSnapshots.categoryLabel(category), ChangeSnapshots.category(category));
     }
 
     @Transactional

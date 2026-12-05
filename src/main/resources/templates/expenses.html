@@ -8,6 +8,7 @@
     <link rel="stylesheet" th:href="@{/css/styles.css}">
     <script th:src="@{/js/auth-guard.js}"></script>
     <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/people.js}" defer></script>
     <script th:src="@{/js/finance-records.js}" defer></script>
 </head>
 <body>
@@ -58,6 +59,11 @@
                 <label for="expenseDescription" th:text="#{dashboard.description}">Description</label>
                 <input id="expenseDescription" name="description" type="text" maxlength="255">
 
+                <div class="form-field-group" data-person-field hidden>
+                    <label for="expensePersonSelect" th:text="#{person.label}">Person</label>
+                    <select id="expensePersonSelect" name="personId"></select>
+                </div>
+
                 <button type="submit" th:text="#{dashboard.createExpense}">Create expense</button>
             </form>
             <p class="status-text" id="financeRecordsStatus"></p>
@@ -77,6 +83,13 @@
                 <select id="expenseFilterSubcategorySelect" name="subcategoryFilter">
                     <option value="" th:text="#{category.allSubcategoriesPlaceholder}">All subcategories</option>
                 </select>
+
+                <div class="form-field-group" data-person-field hidden>
+                    <label for="expenseFilterPersonSelect" th:text="#{person.label}">Person</label>
+                    <select id="expenseFilterPersonSelect" name="personFilter">
+                        <option value="" th:text="#{person.everyone}">Everyone</option>
+                    </select>
+                </div>
 
                 <label for="expenseSearchQuery">Search</label>
                 <input id="expenseSearchQuery" name="searchQuery" type="search" placeholder="Merchant, product, invoice file">
@@ -132,18 +145,20 @@
                         <th th:text="#{dashboard.category}">Category</th>
                         <th th:text="#{dashboard.description}">Description</th>
                         <th th:text="#{dashboard.amount}">Amount</th>
+                        <th th:text="#{person.label}">Person</th>
                         <th class="actions-column" th:text="#{table.actions}">Actions</th>
                     </tr>
                     </thead>
                     <tbody id="expensesTableBody" data-record-type="EXPENSE" data-actions="true">
                     <tr>
-                        <td colspan="5" th:text="#{dashboard.loadingExpenses}">Loading expenses.</td>
+                        <td colspan="6" th:text="#{dashboard.loadingExpenses}">Loading expenses.</td>
                     </tr>
                     </tbody>
                     <tfoot>
                     <tr class="table-total-row">
                         <td colspan="3" th:text="#{table.total}">Total</td>
                         <td id="expensesTableTotal" class="money-expense">EUR 0.00</td>
+                        <td></td>
                         <td></td>
                     </tr>
                     </tfoot>

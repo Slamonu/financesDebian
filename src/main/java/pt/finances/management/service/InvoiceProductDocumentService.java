@@ -13,6 +13,7 @@ import pt.finances.management.entity.InvoiceProductDocument;
 import pt.finances.management.entity.Product;
 import pt.finances.management.entity.User;
 import pt.finances.management.entity.Vendor;
+import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.ExpenseRepository;
@@ -46,24 +47,27 @@ public class InvoiceProductDocumentService {
     private final VendorService vendorService;
     private final ProductRepository productRepository;
     private final ExpenseRepository expenseRepository;
+    private final ChangeHistoryService changeHistoryService;
 
     public InvoiceProductDocumentService(CurrentUserService currentUserService,
                                          InvoiceProductDocumentRepository documentRepository,
                                          UnitService unitService,
                                          VendorService vendorService,
                                          ProductRepository productRepository,
-                                         ExpenseRepository expenseRepository) {
+                                         ExpenseRepository expenseRepository,
+                                         ChangeHistoryService changeHistoryService) {
         this.currentUserService = currentUserService;
         this.documentRepository = documentRepository;
         this.unitService = unitService;
         this.vendorService = vendorService;
         this.productRepository = productRepository;
         this.expenseRepository = expenseRepository;
+        this.changeHistoryService = changeHistoryService;
     }
 
     @Transactional(readOnly = true)
     public List<InvoiceProductDocumentResponseDTO> getCurrentUserDocuments() {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Map<Long, Long> expenseIdsByDocument = new HashMap<>();
         for (Object[] link : expenseRepository.findInvoiceDocumentLinks(user.getId())) {
             expenseIdsByDocument.put((Long) link[0], (Long) link[1]);
@@ -80,7 +84,7 @@ public class InvoiceProductDocumentService {
                                                                           Long vendorId,
                                                                           String purchaseDate) {
         String detectedContentType = validateFile(file);
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Vendor vendor = vendorService.requireCurrentUserVendor(user, vendorId);
         LocalDate normalizedPurchaseDate = parsePurchaseDate(purchaseDate);
         Map<String, String> unitsByNormalizedName = currentUserUnitsByNormalizedName();
@@ -115,7 +119,10 @@ public class InvoiceProductDocumentService {
             }
             document.setProducts(productEntities);
 
-            return toResponse(documentRepository.save(document), null);
+            InvoiceProductDocument saved = documentRepository.save(document);
+            changeHistoryService.recordCreated(ChangeEntityType.PURCHASE_INVOICE, saved.getId(),
+                    ChangeSnapshots.purchaseInvoiceLabel(saved), ChangeSnapshots.purchaseInvoice(saved));
+            return toResponse(saved, null);
         } catch (IOException exception) {
             throw new IllegalStateException("Could not store invoice product document", exception);
         }
@@ -123,7 +130,7 @@ public class InvoiceProductDocumentService {
 
     @Transactional(readOnly = true)
     public InvoiceProductDocumentFileDTO getDocumentFileForCurrentUser(Long documentId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         InvoiceProductDocument document = documentRepository.findByIdAndUserId(documentId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice product document not found"));
         return new InvoiceProductDocumentFileDTO(
@@ -136,13 +143,15 @@ public class InvoiceProductDocumentService {
 
     @Transactional
     public void deleteDocumentForCurrentUser(Long documentId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         InvoiceProductDocument document = documentRepository.findByIdAndUserId(documentId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice product document not found"));
         if (expenseRepository.existsByInvoiceProductDocumentId(document.getId())) {
             throw new ConflictException("This purchase invoice is used by an expense. Delete that expense first.");
         }
         documentRepository.delete(document);
+        changeHistoryService.recordDeleted(ChangeEntityType.PURCHASE_INVOICE, document.getId(),
+                ChangeSnapshots.purchaseInvoiceLabel(document), ChangeSnapshots.purchaseInvoice(document));
     }
 
     /**

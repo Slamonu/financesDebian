@@ -6,6 +6,9 @@
     let monthlyIncomeChart;
     let monthlyExpenseChart;
     let financeData = [];
+    let chartRecords = [];
+    let leftOutCategoryIds = new Set();
+    let personFilterInitialized = false;
     let chartFiltersInitialized = false;
     let defaultChartYearApplied = false;
 
@@ -55,14 +58,21 @@
         const profits = await profitsResponse.json();
         // Without the categories the charts can't tell what to leave out, so they draw everything.
         const categories = categoriesResponse.ok ? await categoriesResponse.json() : [];
-        const allRecords = [
+        chartRecords = [
             ...expenses.map(expense => ({...expense, financeType: "EXPENSE"})),
             ...profits.map(profit => ({...profit, financeType: "INCOME"}))
         ];
         // Records of a category left out of the charts (or of its subcategories) are not drawn,
         // but they still count in the savings total.
-        const leftOut = categoryIdsLeftOutOfCharts(categories);
-        financeData = allRecords.filter(record => !leftOut.has(record.categoryId));
+        leftOutCategoryIds = categoryIdsLeftOutOfCharts(categories);
+        initPersonFilter();
+        renderCharts();
+    }
+
+    /** Draws every chart from the loaded records of the person chosen in the dashboard Person filter (#94). */
+    function renderCharts() {
+        const allRecords = recordsOfSelectedPerson(chartRecords);
+        financeData = allRecords.filter(record => !leftOutCategoryIds.has(record.categoryId));
 
         populateYearOptions();
         populateMonthOptions();
@@ -70,6 +80,25 @@
         renderFinanceChart(applyFinanceChartFilters(financeData));
         renderSavingsChart(financeData, allRecords);
         renderMonthlyTotals(financeData);
+    }
+
+    function selectedPersonId() {
+        const select = document.getElementById("dashboardPersonFilter");
+        return select ? select.value : "";
+    }
+
+    function recordsOfSelectedPerson(records) {
+        const personId = selectedPersonId();
+        return personId ? records.filter(record => String(record.personId) === personId) : records;
+    }
+
+    function initPersonFilter() {
+        const select = document.getElementById("dashboardPersonFilter");
+        if (personFilterInitialized || !select) {
+            return;
+        }
+        personFilterInitialized = true;
+        select.addEventListener("change", renderCharts);
     }
 
     function initChartFilters() {
@@ -545,6 +574,10 @@
             dateFrom: shiftDate(range.from, -1),
             dateTo: shiftDate(range.to, 1)
         });
+        // The list opens on the same person as the dashboard (#94).
+        if (selectedPersonId()) {
+            parameters.set("personFilter", selectedPersonId());
+        }
         window.location.assign(`${page}?${parameters}`);
     }
 

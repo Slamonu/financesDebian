@@ -8,6 +8,7 @@
     <link rel="stylesheet" th:href="@{/css/styles.css}">
     <script th:src="@{/js/auth-guard.js}"></script>
     <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/people.js}" defer></script>
     <script th:src="@{/js/finance-records.js}" defer></script>
 </head>
 
@@ -22,7 +23,15 @@
                 <p class="eyebrow" th:text="#{dashboard.eyebrow}">Personal finance</p>
                 <h1 th:text="#{menu.dashboard}">Dashboard</h1>
             </div>
-            <button class="secondary-action" type="button" id="refreshFinanceRecords" th:text="#{dashboard.refresh}">Refresh</button>
+            <div class="page-heading-actions">
+                <div class="dashboard-person-filter" data-person-field hidden>
+                    <label for="dashboardPersonFilter" th:text="#{person.label}">Person</label>
+                    <select id="dashboardPersonFilter" name="personFilter">
+                        <option value="" th:text="#{person.everyone}">Everyone</option>
+                    </select>
+                </div>
+                <button class="secondary-action" type="button" id="refreshFinanceRecords" th:text="#{dashboard.refresh}">Refresh</button>
+            </div>
         </header>
 
         <section class="metric-card span-1">
@@ -73,11 +82,12 @@
                         <th th:text="#{dashboard.category}">Category</th>
                         <th th:text="#{dashboard.description}">Description</th>
                         <th th:text="#{dashboard.amount}">Amount</th>
+                        <th th:text="#{person.label}">Person</th>
                     </tr>
                     </thead>
                     <tbody id="transactionsTableBody" data-row-limit="5">
                     <tr>
-                        <td colspan="5" th:text="#{dashboard.loadingTransactions}">Loading transactions.</td>
+                        <td colspan="6" th:text="#{dashboard.loadingTransactions}">Loading transactions.</td>
                     </tr>
                     </tbody>
                 </table>

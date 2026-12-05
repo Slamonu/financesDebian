@@ -13,6 +13,7 @@ import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.InvoiceProductDocument;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.ExpenseMapper;
@@ -26,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,6 +48,8 @@ public class ExpenseService {
     private final CategoryService categoryService;
     private final InvoiceProductDocumentRepository documentRepository;
     private final PurchaseInvoiceDetails purchaseInvoiceDetails;
+    private final AccountService accountService;
+    private final ChangeHistoryService changeHistoryService;
 
     public ExpenseService(CurrentUserService currentUserService,
                           ExpenseRepository expenseRepository,
@@ -53,7 +57,9 @@ public class ExpenseService {
                           ExpenseMapper expenseMapper,
                           CategoryService categoryService,
                           InvoiceProductDocumentRepository documentRepository,
-                          PurchaseInvoiceDetails purchaseInvoiceDetails) {
+                          PurchaseInvoiceDetails purchaseInvoiceDetails,
+                          AccountService accountService,
+                          ChangeHistoryService changeHistoryService) {
         this.currentUserService = currentUserService;
         this.expenseRepository = expenseRepository;
         this.attachmentRepository = attachmentRepository;
@@ -61,11 +67,13 @@ public class ExpenseService {
         this.categoryService = categoryService;
         this.documentRepository = documentRepository;
         this.purchaseInvoiceDetails = purchaseInvoiceDetails;
+        this.accountService = accountService;
+        this.changeHistoryService = changeHistoryService;
     }
 
     @Transactional(readOnly = true)
     public List<ExpenseResponseDTO> getCurrentUserExpenses() {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         List<Expense> expenses = expenseRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId());
         // A method reference to a Lombok getter (Expense::getInvoiceProductDocument) fails to compile here, so use our helper.
         Set<Long> documentIds = expenses.stream()
@@ -83,7 +91,7 @@ public class ExpenseService {
 
     @Transactional
     public ExpenseResponseDTO createExpenseForCurrentUser(CreateExpenseRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Long documentId = request.getInvoiceProductDocumentId();
         if (documentId != null) {
             return createExpenseFromInvoice(user, request, documentId);
@@ -99,7 +107,7 @@ public class ExpenseService {
         request.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         Expense expense = expenseMapper.toEntity(request, user);
         expense.setFinanceCategory(category);
-        return expenseMapper.toResponseDTO(expenseRepository.save(expense));
+        return expenseMapper.toResponseDTO(saveNew(user, expense, request.getPersonId()));
     }
 
     /**
@@ -114,12 +122,39 @@ public class ExpenseService {
         request.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         Expense expense = expenseMapper.toEntity(request, user);
         expense.setInvoiceProductDocument(documentRepository.getReferenceById(documentId));
-        return expenseMapper.toResponseDTO(expenseRepository.save(expense), invoice);
+        return expenseMapper.toResponseDTO(saveNew(user, expense, request.getPersonId()), invoice);
+    }
+
+    /**
+     * Saves a new expense for a member of the account (the signed-in user unless {@code personId} names another,
+     * INV-LED-20), stamped with who recorded it and when (INV-LED-21), and logs it in the change history.
+     */
+    private Expense saveNew(User accountOwner, Expense expense, Long personId) {
+        User signedIn = currentUserService.getCurrentUser();
+        expense.setPerson(personId == null ? signedIn : accountService.requireMember(accountOwner, personId));
+        expense.setCreatedBy(signedIn);
+        expense.setCreatedAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        Expense saved = expenseRepository.save(expense);
+        changeHistoryService.recordCreated(ChangeEntityType.EXPENSE, saved.getId(),
+                ChangeSnapshots.expenseLabel(saved), ChangeSnapshots.expense(saved));
+        return saved;
+    }
+
+    /** Stamps who changed the expense and when, and logs the change, if anything changed (INV-HIS-2). */
+    private void recordUpdate(Expense expense, Map<String, String> before) {
+        Map<String, String> after = ChangeSnapshots.expense(expense);
+        if (before.equals(after)) {
+            return;
+        }
+        expense.setUpdatedBy(currentUserService.getCurrentUser());
+        expense.setUpdatedAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        changeHistoryService.recordUpdated(ChangeEntityType.EXPENSE, expense.getId(),
+                ChangeSnapshots.expenseLabel(expense), before, after);
     }
 
     @Transactional(readOnly = true)
     public ExpenseResponseDTO getCurrentUserExpenseById(Long expenseId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
         return expenseMapper.toResponseDTO(expense, linkedInvoice(user, expense));
@@ -127,9 +162,13 @@ public class ExpenseService {
 
     @Transactional
     public ExpenseResponseDTO updateExpenseForCurrentUser(Long expenseId, CreateExpenseRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+        Map<String, String> before = ChangeSnapshots.expense(expense);
+        if (request.getPersonId() != null) {
+            expense.setPerson(accountService.requireMember(user, request.getPersonId()));
+        }
 
         expense.setDate(request.getDate());
         expense.setDescription(normalizeDescription(request.getDescription()));
@@ -142,6 +181,7 @@ public class ExpenseService {
             if (invoice != null) {
                 expense.setAmount(invoice.total());
             }
+            recordUpdate(expense, before);
             return expenseMapper.toResponseDTO(expense, invoice);
         }
 
@@ -154,23 +194,28 @@ public class ExpenseService {
         expense.setAmount(request.getAmount());
         expense.setCategory(category.getName());
         expense.setFinanceCategory(category);
+        recordUpdate(expense, before);
         return expenseMapper.toResponseDTO(expense);
     }
 
     @Transactional
     public void deleteExpenseForCurrentUser(Long expenseId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+        Map<String, String> before = ChangeSnapshots.expense(expense);
+        String label = ChangeSnapshots.expenseLabel(expense);
         expenseRepository.delete(expense);
+        changeHistoryService.recordDeleted(ChangeEntityType.EXPENSE, expense.getId(), label, before);
     }
 
     @Transactional
     public ExpenseResponseDTO saveInvoiceAttachmentForCurrentUser(Long expenseId, MultipartFile file) {
         String detectedContentType = validateInvoiceAttachment(file);
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+        Map<String, String> before = ChangeSnapshots.expense(expense);
         ExpenseInvoiceAttachment attachment = attachmentRepository.findByExpenseIdAndExpenseUserId(expenseId, user.getId())
                 .orElseGet(() -> ExpenseInvoiceAttachment.builder()
                         .expense(expense)
@@ -183,6 +228,7 @@ public class ExpenseService {
             attachment.setData(file.getBytes());
             ExpenseInvoiceAttachment savedAttachment = attachmentRepository.save(attachment);
             expense.setInvoiceAttachment(savedAttachment);
+            recordUpdate(expense, before);
             return expenseMapper.toResponseDTO(expense, linkedInvoice(user, expense));
         } catch (IOException exception) {
             throw new IllegalStateException("Could not store invoice attachment", exception);
@@ -191,7 +237,7 @@ public class ExpenseService {
 
     @Transactional(readOnly = true)
     public InvoiceAttachmentDTO getInvoiceAttachmentForCurrentUser(Long expenseId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         ExpenseInvoiceAttachment attachment = attachmentRepository.findByExpenseIdAndExpenseUserId(expenseId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice attachment not found"));
         return new InvoiceAttachmentDTO(

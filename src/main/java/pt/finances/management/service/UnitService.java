@@ -6,12 +6,14 @@ import pt.finances.management.dto.UnitRequestDTO;
 import pt.finances.management.dto.UnitResponseDTO;
 import pt.finances.management.entity.FinanceUnit;
 import pt.finances.management.entity.User;
+import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.FinanceUnitRepository;
 import pt.finances.management.repository.ProductRepository;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 
 @Service
@@ -22,13 +24,16 @@ public class UnitService {
     private final CurrentUserService currentUserService;
     private final FinanceUnitRepository unitRepository;
     private final ProductRepository productRepository;
+    private final ChangeHistoryService changeHistoryService;
 
     public UnitService(CurrentUserService currentUserService,
                        FinanceUnitRepository unitRepository,
-                       ProductRepository productRepository) {
+                       ProductRepository productRepository,
+                       ChangeHistoryService changeHistoryService) {
         this.currentUserService = currentUserService;
         this.unitRepository = unitRepository;
         this.productRepository = productRepository;
+        this.changeHistoryService = changeHistoryService;
     }
 
     /**
@@ -47,7 +52,7 @@ public class UnitService {
 
     @Transactional(readOnly = true)
     public List<UnitResponseDTO> getCurrentUserUnits() {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         return unitRepository.findAllByUserIdOrderByNameAsc(user.getId()).stream()
                 .map(this::toResponse)
                 .toList();
@@ -55,7 +60,7 @@ public class UnitService {
 
     @Transactional
     public UnitResponseDTO createUnitForCurrentUser(UnitRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         String name = normalizeName(request.getName());
         unitRepository.findByUserIdAndNameIgnoreCase(user.getId(), name)
                 .ifPresent(existingUnit -> {
@@ -65,12 +70,14 @@ public class UnitService {
                 .name(name)
                 .user(user)
                 .build());
+        changeHistoryService.recordCreated(ChangeEntityType.UNIT, unit.getId(), unit.getName(),
+                ChangeSnapshots.unit(unit));
         return toResponse(unit);
     }
 
     @Transactional
     public UnitResponseDTO updateUnitForCurrentUser(Long unitId, UnitRequestDTO request) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         FinanceUnit unit = unitRepository.findByIdAndUserId(unitId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Unit not found"));
         String name = normalizeName(request.getName());
@@ -79,19 +86,24 @@ public class UnitService {
                 .ifPresent(existingUnit -> {
                     throw new ConflictException("Unit already exists");
                 });
+        Map<String, String> before = ChangeSnapshots.unit(unit);
         unit.setName(name);
+        changeHistoryService.recordUpdated(ChangeEntityType.UNIT, unit.getId(), unit.getName(),
+                before, ChangeSnapshots.unit(unit));
         return toResponse(unit);
     }
 
     @Transactional
     public void deleteUnitForCurrentUser(Long unitId) {
-        User user = currentUserService.getCurrentUser();
+        User user = currentUserService.getAccountOwner();
         FinanceUnit unit = unitRepository.findByIdAndUserId(unitId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Unit not found"));
         if (productRepository.existsByUserIdAndUnitId(user.getId(), unit.getId())) {
             throw new ConflictException("Unit is used by catalog products");
         }
         unitRepository.delete(unit);
+        changeHistoryService.recordDeleted(ChangeEntityType.UNIT, unit.getId(), unit.getName(),
+                ChangeSnapshots.unit(unit));
     }
 
     private UnitResponseDTO toResponse(FinanceUnit unit) {

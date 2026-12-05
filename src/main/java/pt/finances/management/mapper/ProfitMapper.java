@@ -36,7 +36,15 @@ public class ProfitMapper {
                 category == null ? null : category.getId(),
                 parentCategory == null ? null : parentCategory.getId(),
                 parentCategoryName,
-                parentCategoryName == null ? categoryName : parentCategoryName + " / " + categoryName
+                parentCategoryName == null ? categoryName : parentCategoryName + " / " + categoryName,
+                ExpenseMapper.idOf(profit.getPerson()),
+                ExpenseMapper.nameOf(profit.getPerson()),
+                ExpenseMapper.idOf(profit.getCreatedBy()),
+                ExpenseMapper.nameOf(profit.getCreatedBy()),
+                profit.getCreatedAt(),
+                ExpenseMapper.idOf(profit.getUpdatedBy()),
+                ExpenseMapper.nameOf(profit.getUpdatedBy()),
+                profit.getUpdatedAt()
         );
     }
 

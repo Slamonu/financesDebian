@@ -37,8 +37,8 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
-                        .requestMatchers("/api/expenses/**", "/api/profits/**", "/api/categories/**", "/api/units/**", "/api/products/**", "/api/vendors/**", "/api/invoices/**", "/api/invoice-products/**", "/api/ai/**").authenticated()
-                        .requestMatchers("/", "/login", "/dashboard", "/expenses", "/incomes", "/categories", "/products", "/vendors", "/invoice-products", "/ai/invoice-reader", "/workspace").permitAll()
+                        .requestMatchers("/api/expenses/**", "/api/profits/**", "/api/categories/**", "/api/units/**", "/api/products/**", "/api/vendors/**", "/api/invoices/**", "/api/invoice-products/**", "/api/ai/**", "/api/account/**", "/api/history/**").authenticated()
+                        .requestMatchers("/", "/login", "/dashboard", "/expenses", "/incomes", "/categories", "/products", "/vendors", "/invoice-products", "/ai/invoice-reader", "/account", "/history", "/workspace").permitAll()
                         .requestMatchers(
                                 "/css/**",
                                 "/js/**",

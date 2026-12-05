@@ -15,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.multipart.MultipartException;
 import pt.finances.management.dto.ErrorResponseDTO;
 import pt.finances.management.exception.ConflictException;
+import pt.finances.management.exception.ForbiddenException;
 import pt.finances.management.exception.EmailAlreadyRegisteredException;
 import pt.finances.management.exception.InvalidAuthenticationException;
 import pt.finances.management.exception.InvalidCredentialsException;
@@ -71,6 +72,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponseDTO> handleEmailAlreadyRegistered(EmailAlreadyRegisteredException ex,
                                                                         HttpServletRequest request) {
         return buildApiError(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ErrorResponseDTO> handleForbidden(ForbiddenException ex,
+                                                           HttpServletRequest request) {
+        return buildApiError(HttpStatus.FORBIDDEN, ex.getMessage(), request);
     }
 
     @ExceptionHandler(ConflictException.class)

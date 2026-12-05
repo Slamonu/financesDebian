@@ -63,6 +63,7 @@
             <div class="form-header">
                 <h2 th:text="#{auth.createAccount}">Create your account</h2>
             </div>
+            <p class="field-hint invite-notice" id="inviteNotice" hidden th:text="#{auth.inviteNotice}">You were invited to a shared account. Create your own login to see and add its records.</p>
             <form id="registerAccountForm">
                 <label for="registerName" th:text="#{auth.name}">Name</label>
                 <input id="registerName" name="name" type="text" autocomplete="name" maxlength="100" required>

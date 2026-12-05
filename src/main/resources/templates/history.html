@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" data-require-auth="true">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{history.title}">History | My Wallet</title>
+    <th:block th:replace="~{fragments/pwa/head :: metadata}"></th:block>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/auth-guard.js}"></script>
+    <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
+    <script th:src="@{/js/people.js}" defer></script>
+    <script th:src="@{/js/history.js}" defer></script>
+</head>
+<body>
+<div class="content">
+    <div th:replace="~{fragments/home/sidebar}"></div>
+
+    <article class="main">
+        <header class="page-heading span-3">
+            <div>
+                <p class="eyebrow" th:text="#{history.eyebrow}">Who did what</p>
+                <h1 th:text="#{history.heading}">History</h1>
+            </div>
+            <button class="secondary-action" type="button" id="refreshHistory" th:text="#{dashboard.refresh}">Refresh</button>
+        </header>
+
+        <section class="panel span-3">
+            <form id="historyFilterForm" class="history-filters">
+                <div>
+                    <label for="historyPersonFilter" th:text="#{history.person}">Done by</label>
+                    <select id="historyPersonFilter" name="personId">
+                        <option value="" th:text="#{person.everyone}">Everyone</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="historyTypeFilter" th:text="#{history.kind}">Kind of record</label>
+                    <select id="historyTypeFilter" name="entityType">
+                        <option value="" th:text="#{history.kindAll}">All</option>
+                        <option value="EXPENSE" th:text="#{history.type.EXPENSE}">Expense</option>
+                        <option value="INCOME" th:text="#{history.type.INCOME}">Income</option>
+                        <option value="CATEGORY" th:text="#{history.type.CATEGORY}">Category</option>
+                        <option value="PRODUCT" th:text="#{history.type.PRODUCT}">Product</option>
+                        <option value="VENDOR" th:text="#{history.type.VENDOR}">Vendor</option>
+                        <option value="UNIT" th:text="#{history.type.UNIT}">Unit</option>
+                        <option value="PURCHASE_INVOICE" th:text="#{history.type.PURCHASE_INVOICE}">Purchase invoice</option>
+                        <option value="INVITE" th:text="#{history.type.INVITE}">Invite</option>
+                        <option value="MEMBER" th:text="#{history.type.MEMBER}">Member</option>
+                    </select>
+                </div>
+            </form>
+            <div class="table-scroll">
+                <table class="history-table">
+                    <thead>
+                    <tr>
+                        <th th:text="#{history.when}">When</th>
+                        <th th:text="#{history.who}">Who</th>
+                        <th th:text="#{history.what}">What</th>
+                        <th th:text="#{history.changes}">Changes</th>
+                    </tr>
+                    </thead>
+                    <tbody id="historyTableBody">
+                    <tr>
+                        <td colspan="4" th:text="#{account.loading}">Loading.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <p class="status-text span-3" id="historyStatus"></p>
+    </article>
+</div>
+</body>
+</html>

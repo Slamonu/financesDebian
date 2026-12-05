@@ -18,6 +18,15 @@ public class CurrentUserService {
         this.userRepository = userRepository;
     }
 
+    /**
+     * The owner of the signed-in user's account (#94): its id scopes every record the caller can see or change.
+     * For an account owner this is the signed-in user itself; for a member who joined with an invite, the owner.
+     */
+    public User getAccountOwner() {
+        return getCurrentUser().accountOwnerOrSelf();
+    }
+
+    /** The signed-in user: who is making the change. Use {@link #getAccountOwner()} to scope data. */
     public User getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 

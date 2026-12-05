@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.finances.management.dto.AuthRegisterRequestDTO;
 import pt.finances.management.dto.AuthenticationResponseDTO;
 import pt.finances.management.dto.LoginRequestDTO;
+import pt.finances.management.entity.AccountInvite;
 import pt.finances.management.entity.User;
 import pt.finances.management.exception.EmailAlreadyRegisteredException;
 import pt.finances.management.exception.InvalidCredentialsException;
@@ -33,19 +34,22 @@ public class AuthenticationService {
     private final JwtService jwtService;
     private final UserMapper userMapper;
     private final UnitService unitService;
+    private final AccountService accountService;
 
     public AuthenticationService(UserRepository userRepository,
                                  PasswordEncoder passwordEncoder,
                                  AuthenticationManager authenticationManager,
                                  JwtService jwtService,
                                  UserMapper userMapper,
-                                 UnitService unitService) {
+                                 UnitService unitService,
+                                 AccountService accountService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.userMapper = userMapper;
         this.unitService = unitService;
+        this.accountService = accountService;
     }
 
     @Transactional
@@ -55,16 +59,26 @@ public class AuthenticationService {
             throw duplicateEmail();
         }
 
+        // With an invite the new user joins the inviter's shared account (#94); without one they get their own.
+        AccountInvite invite = hasText(request.inviteToken())
+                ? accountService.requireUsableInvite(request.inviteToken().trim())
+                : null;
+
         User user = User.builder()
                 .name(request.name().trim())
                 .email(email)
                 .password(passwordEncoder.encode(request.password()))
                 .role(DEFAULT_ROLE)
+                .accountOwner(invite == null ? null : invite.getAccountOwner())
                 .build();
 
         try {
             User savedUser = userRepository.save(user);
-            unitService.createDefaultUnits(savedUser);
+            if (invite == null) {
+                unitService.createDefaultUnits(savedUser);
+            } else {
+                accountService.acceptInvite(invite, savedUser);
+            }
             return toAuthenticationResponse(savedUser);
         } catch (DataIntegrityViolationException ex) {
             throw duplicateEmail();
@@ -93,6 +107,10 @@ public class AuthenticationService {
                 TOKEN_TYPE,
                 userMapper.toResponseDTO(user)
         );
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     private String normalizeEmail(String email) {
