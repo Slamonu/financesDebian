@@ -112,6 +112,14 @@ class InvoiceImportDraftServiceTest {
     }
 
     @Test
+    void draftReportsTheTypeDetectedFromTheContentNotTheDeclaredOne() {
+        MockMultipartFile pdfCalledAnImage = new MockMultipartFile("file", "receipt.jpg", MediaType.IMAGE_JPEG_VALUE,
+                "%PDF-1.4".getBytes());
+
+        assertThat(service.toDraft(pdfCalledAnImage, extraction()).contentType()).isEqualTo("application/pdf");
+    }
+
+    @Test
     void keepsRawOcrTextForReview() {
         assertThat(draft().rawOcrText()).contains("TOTAL 12,30");
     }
@@ -121,7 +129,7 @@ class InvoiceImportDraftServiceTest {
                 "file",
                 "receipt.pdf",
                 MediaType.APPLICATION_PDF_VALUE,
-                "%PDF".getBytes()
+                "%PDF-1.4".getBytes()
         );
 
         return service.toDraft(file, extraction());

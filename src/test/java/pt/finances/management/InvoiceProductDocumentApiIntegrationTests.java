@@ -35,6 +35,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class InvoiceProductDocumentApiIntegrationTests {
 
+    /** PNG signature + bytes: uploads are recognised by their content (#15). */
+    private static final byte[] PNG_RECEIPT = {(byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 'p', 'n', 'g'};
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -147,7 +150,7 @@ class InvoiceProductDocumentApiIntegrationTests {
         mockMvc.perform(multipart("/api/invoice-products")
                         .param("vendorId", String.valueOf(currentVendor.getId()))
                         .param("purchaseDate", PURCHASE_DATE)
-                        .file(file("receipt.png", MediaType.IMAGE_PNG_VALUE, "png bytes".getBytes(StandardCharsets.UTF_8)))
+                        .file(file("receipt.png", MediaType.IMAGE_PNG_VALUE, PNG_RECEIPT))
                         .file(products("[{\"name\":\"Coffee\",\"quantity\":2,\"unit\":\"kg\",\"unitPrice\":1.70,\"totalPrice\":3.40}]"))
                         .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isCreated());
@@ -165,7 +168,7 @@ class InvoiceProductDocumentApiIntegrationTests {
                         .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", MediaType.IMAGE_PNG_VALUE))
-                .andExpect(content().bytes("png bytes".getBytes(StandardCharsets.UTF_8)));
+                .andExpect(content().bytes(PNG_RECEIPT));
 
         mockMvc.perform(get("/api/invoice-products")
                         .header("Authorization", bearer(otherUserToken)))

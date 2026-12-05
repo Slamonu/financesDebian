@@ -42,6 +42,10 @@ import static org.mockito.Mockito.when;
 
 class ExpenseServiceTest {
 
+    /** A PNG signature followed by some bytes: enough for the type to be detected from the content (#15). */
+    private static final byte[] RECEIPT_PNG = {
+            (byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 'i', 'm', 'a', 'g', 'e', '-', 'b', 'y', 't', 'e', 's'};
+
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
     private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
     private final ExpenseInvoiceAttachmentRepository attachmentRepository = mock(ExpenseInvoiceAttachmentRepository.class);
@@ -171,8 +175,30 @@ class ExpenseServiceTest {
                         && attachment.getOriginalFilename().equals("receipt.png")
                         && attachment.getContentType().equals("image/png")
                         && attachment.getSizeBytes() == file.getSize()
-                        && new String(attachment.getData(), StandardCharsets.UTF_8).equals("image-bytes")
+                        && java.util.Arrays.equals(attachment.getData(), RECEIPT_PNG)
         ));
+    }
+
+    @Test
+    void attachmentStoresTheTypeDetectedFromItsContentNotTheDeclaredOne() {
+        User user = user();
+        Expense expense = expense(user);
+        MockMultipartFile pdfCalledAnImage = new MockMultipartFile("file", "receipt.png", "image/png",
+                "%PDF-1.7 receipt".getBytes(StandardCharsets.US_ASCII));
+
+        assertThat(saveInvoiceAttachment(user, expense, pdfCalledAnImage).invoiceAttachmentContentType())
+                .isEqualTo("application/pdf");
+    }
+
+    @Test
+    void attachmentThatOnlyClaimsToBeAnImageIsRejected() {
+        User user = user();
+        Expense expense = expense(user);
+        MockMultipartFile htmlCalledAnImage = new MockMultipartFile("file", "receipt.png", "image/png",
+                "<html><script>alert(1)</script>".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> saveInvoiceAttachment(user, expense, htmlCalledAnImage))
+                .hasMessage("Only PDF, JPEG, PNG, and WebP invoice attachments are supported");
     }
 
     @Test
@@ -613,7 +639,7 @@ class ExpenseServiceTest {
                 "file",
                 "receipt.png",
                 "image/png",
-                "image-bytes".getBytes(StandardCharsets.UTF_8)
+                RECEIPT_PNG
         );
     }
 

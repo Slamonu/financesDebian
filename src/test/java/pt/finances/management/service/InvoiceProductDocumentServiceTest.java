@@ -335,6 +335,19 @@ class InvoiceProductDocumentServiceTest {
     }
 
     @Test
+    void purchaseInvoiceStoresTheTypeDetectedFromItsContentNotTheDeclaredOne() {
+        MockMultipartFile pdfCalledAnImage = new MockMultipartFile("file", "talao.png", "image/png",
+                "%PDF-1.4".getBytes(StandardCharsets.UTF_8));
+
+        service.createDocumentForCurrentUser(pdfCalledAnImage, List.of(line("Banana", "1", "kg", "1.29", null, null)),
+                VENDOR_ID, PURCHASE_DATE);
+
+        assertThat(savedDocuments).singleElement()
+                .extracting(InvoiceProductDocument::getContentType)
+                .isEqualTo("application/pdf");
+    }
+
+    @Test
     void pathCharactersAreRemovedFromTheStoredFilename() {
         MockMultipartFile file = new MockMultipartFile("file", "..\\recibos/talão.pdf", "application/pdf",
                 "%PDF-1.4".getBytes(StandardCharsets.UTF_8));
@@ -369,7 +382,9 @@ class InvoiceProductDocumentServiceTest {
                 arguments(named("empty PDF", new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[0])),
                         "Choose a PDF or image to upload"),
                 arguments(named("text file", new MockMultipartFile("file", "a.txt", "text/plain",
-                        "x".getBytes(StandardCharsets.UTF_8))), "Only PDF, JPEG, PNG, and WebP files are supported"));
+                        "x".getBytes(StandardCharsets.UTF_8))), "Only PDF, JPEG, PNG, and WebP files are supported"),
+                arguments(named("HTML that claims to be a PDF", new MockMultipartFile("file", "a.pdf", "application/pdf",
+                        "<html><script>".getBytes(StandardCharsets.UTF_8))), "Only PDF, JPEG, PNG, and WebP files are supported"));
     }
 
     static Stream<Object> invalidUploadFiles() {

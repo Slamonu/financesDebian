@@ -33,6 +33,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.from;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
@@ -79,6 +80,15 @@ class InvoiceProductListingServiceTest {
             "pt-PT",
             new ExternalProcessRunner()
     );
+
+    @Test
+    void uploadThatOnlyClaimsToBeAPdfIsRejectedBeforeAnyProcessing() {
+        MockMultipartFile htmlCalledAPdf = new MockMultipartFile("file", "receipt.pdf", MediaType.APPLICATION_PDF_VALUE,
+                "<html><body>TOTAL 12,30</body></html>".getBytes());
+
+        assertThatThrownBy(() -> service.extractProductListing(htmlCalledAPdf))
+                .hasMessage("Only PDF, JPEG, PNG, and WebP invoice files are supported");
+    }
 
     @Test
     void parsesDatedViaVerdeRowsWithoutUsingDiscountOrDebitTotalsAsProducts() {
@@ -302,7 +312,7 @@ class InvoiceProductListingServiceTest {
                 "image",
                 "receipt.jpg",
                 MediaType.IMAGE_JPEG_VALUE,
-                "fake image bytes".getBytes()
+                fakeJpegBytes()
         );
         return fallbackService.extractProductListing(file);
     }
@@ -530,6 +540,17 @@ class InvoiceProductListingServiceTest {
     }
 
     private record OcrPayload(String text, String tsv) {
+    }
+
+    /** A JPEG signature followed by junk: detected as JPEG from its content (#15); the fake OCR never decodes it. */
+    private static byte[] fakeJpegBytes() {
+        byte[] junk = "fake image bytes".getBytes();
+        byte[] data = new byte[3 + junk.length];
+        data[0] = (byte) 0xff;
+        data[1] = (byte) 0xd8;
+        data[2] = (byte) 0xff;
+        System.arraycopy(junk, 0, data, 3, junk.length);
+        return data;
     }
 
     private byte[] receiptImageBytes() throws IOException {

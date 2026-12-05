@@ -46,6 +46,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ExpenseProfitApiIntegrationTests {
 
+    /** PNG signature + bytes: uploads are recognised by their content (#15). */
+    private static final byte[] PNG_RECEIPT = {
+            (byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 'i', 'n', 'v', 'o', 'i', 'c', 'e'};
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -693,7 +697,7 @@ class ExpenseProfitApiIntegrationTests {
                 "file",
                 "receipt.png",
                 "image/png",
-                "invoice-image".getBytes()
+                PNG_RECEIPT
         );
 
         mockMvc.perform(multipart("/api/expenses/{expenseId}/invoice-attachment", expenseId)
@@ -712,7 +716,26 @@ class ExpenseProfitApiIntegrationTests {
         mockMvc.perform(get("/api/expenses/{expenseId}/invoice-attachment", expenseId)
                         .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isOk())
-                .andExpect(content().bytes("invoice-image".getBytes()));
+                .andExpect(content().bytes(PNG_RECEIPT));
+    }
+
+    @Test
+    void attachmentIsStoredAndServedWithTheTypeDetectedFromItsContent() throws Exception {
+        long expenseId = expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), currentUser)).getId();
+        MockMultipartFile pdfCalledAnImage = new MockMultipartFile("file", "receipt.png", "image/png",
+                "%PDF-1.4 receipt".getBytes());
+
+        mockMvc.perform(multipart("/api/expenses/{expenseId}/invoice-attachment", expenseId)
+                        .file(pdfCalledAnImage)
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invoiceAttachmentContentType").value("application/pdf"));
+
+        mockMvc.perform(get("/api/expenses/{expenseId}/invoice-attachment", expenseId)
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"));
     }
 
     @Test
