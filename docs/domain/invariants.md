@@ -51,7 +51,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 
 | ID | Invariant | Where today | Status |
 | --- | --- | --- | --- |
-| **INV-LED-9** | Amount is greater than 0, in EUR, with at most 2 decimal places. The direction comes from the type (Expense/Income), never from the sign. | `DTO` (`@DecimalMin(0, exclusive)`) + `DB` `NUMERIC(19,2)` | ⚠️ More than 2 decimals is **rounded silently** by the database instead of rejected; no currency ([DEV-05](deviations.md#dev-05)) |
+| **INV-LED-9** | Amount is greater than 0, in EUR, with at most 2 decimal places. The direction comes from the type (Expense/Income), never from the sign. | `DTO` (`@DecimalMin(0, exclusive)`, `@Digits(17, 2)`) + `DB` `NUMERIC(19,2)` | ⚠️ More than 2 decimals is rejected with 400 (#54); still no currency ([DEV-05](deviations.md#dev-05)) |
 | **INV-LED-10** | A transaction date is required (a calendar date). | `DTO` + `DB` | ✅ |
 | **INV-LED-11** | Every Income, and every Expense **not** created from a Purchase invoice, references **exactly one** Category of the same owner whose type matches (EXPENSE for Expense, INCOME for Income). | `Svc` (`resolveCategoryForTransaction`) | ⚠️ `category_id` is nullable in the database, a duplicate name string is kept, and a missing id silently **creates** a root category ([DEV-02](deviations.md#dev-02), [DEV-03](deviations.md#dev-03)) |
 | **INV-LED-12** | Description is optional, trimmed, at most 255 characters; blank means none. | `DTO` + `Svc` | ✅ |
@@ -73,7 +73,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-CAT-4** | Product names are unique per owner, ignoring case; trimmed, 1–255 characters. | `Svc` (`IgnoreCase`) + `DB` unique (case-sensitive) | ⚠️ Same race as INV-LED-2 ([DEV-07](deviations.md#dev-07)) |
 | **INV-CAT-5** | A Product's category is an **EXPENSE** category of the same owner. | `Svc` | ⚠️ Service only |
 | **INV-CAT-6** | A Product's unit is a Unit of the same owner. | `Svc` + `DB` FK | ✅ |
-| **INV-CAT-7** | The default unit price, when present, is greater than 0, with at most 4 decimal places. | `DTO` + `Svc` + `DB` `NUMERIC(19,4)` | ⚠️ Extra decimals are rounded, not rejected |
+| **INV-CAT-7** | The default unit price, when present, is greater than 0, with at most 4 decimal places. | `DTO` (`@Digits(15, 4)`) + `Svc` + `DB` `NUMERIC(19,4)` | ✅ More than 4 decimals is rejected with 400 (#54) |
 | **INV-CAT-8** | A Unit used by a Product can't be deleted. | `Svc` (409 *"Unit is used by catalog products"*) + `DB` FK | ✅ (#55) |
 
 ## Purchases
@@ -84,7 +84,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-PUR-2** | Lines are numbered 1..n in order, with no gaps or duplicates. | `Svc` (`index + 1`) | ⚠️ Service only; no unique `(document_id, line_number)` in the database |
 | **INV-PUR-3** | For each line, `lineTotal = round(quantity × unitPrice, 2, HALF_UP)`; a submitted total that differs is rejected. | `Svc` | ✅ (on the only write path) |
 | **INV-PUR-4** | Each line's unit is the name of one of the owner's Units **at the time of saving** (a snapshot; later Unit changes don't rewrite history). | `Svc` | ✅ |
-| **INV-PUR-5** | Quantity and unit price are greater than 0; name is 1–255 characters; notes are at most 255 characters. | `DTO` + `Svc` | ✅ |
+| **INV-PUR-5** | Quantity and unit price are greater than 0 with at most 4 decimal places; discount and line total have at most 2; name is 1–255 characters; notes are at most 255 characters. | `DTO` (`@Digits`, #54) + `Svc` | ✅ |
 | **INV-PUR-6** | Deleting a Purchase invoice deletes its lines and file. | JPA cascade + `DB` `ON DELETE CASCADE` | ✅ |
 | **INV-PUR-7** | A Purchase invoice used by an Expense can't be deleted; the Expense must be deleted first. | `Svc` (409 with a clear message) + `DB` FK | ✅ (#87) |
 

@@ -10,7 +10,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 | [DEV-02](#dev-02) | Transactions store a duplicate category **name**; rename and "in use" checks match by name | High | #52 |
 | [DEV-03](#dev-03) | Category reference is optional in the database, and a missing id silently creates a category | Medium | #52 |
 | [DEV-04](#dev-04) | ~~Default units are re-created on every `GET /api/units`; deleted defaults come back~~ Resolved: created once, on registration (#53) | Resolved | #53 |
-| [DEV-05](#dev-05) | No `Money` value object or currency; extra decimals are rounded silently | Low | #54 |
+| [DEV-05](#dev-05) | No `Money` value object or currency ~~; extra decimals are rounded silently~~ (extra decimals are now rejected, #54) | Low | #54 |
 | [DEV-06](#dev-06) | ~~Deleting a Category or Unit used by a Product fails only at the database foreign key (generic 409)~~ Resolved: the services refuse with a clear message (#55) | Resolved | #55 |
 | [DEV-07](#dev-07) | Case-insensitive uniqueness is checked in services but database indexes are case-sensitive | Low | #56 |
 | [DEV-08](#dev-08) | Stored file types are taken from the client-declared `Content-Type` | Medium | #15 |
@@ -72,7 +72,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 
 ## DEV-05
 
-**No Money value object; silent rounding.**
+**No Money value object; silent rounding.** *Partly resolved (#54): the request DTOs reject extra decimals with 400 (`@Digits(17, 2)` on Expense and Income amounts, line discounts and line totals; `@Digits(15, 4)` on quantities, unit prices and default unit prices), so nothing is rounded silently any more. `Money` (amount + currency) is still to do, when a second currency is needed.*
 
 - **Model:** amounts are a `Money` value object (amount + currency EUR, scale 2) that **rejects** more than 2 decimals (INV-LED-9, ASM-05).
 - **Code:** `BigDecimal amount` with `@DecimalMin` only. PostgreSQL `NUMERIC(19,2)` rounds `10.005` to `10.01` silently. The capture draft has a `currency` field, but the Ledger ignores it. Unit prices behave the same way at scale 4.
