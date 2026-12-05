@@ -11,6 +11,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 ## Features
 
 - User registration and login with JWT authentication.
+- Uploaded invoices and attachments are checked by their content, not by their name or the type the browser sends: only real PDF, JPEG, PNG and WebP files are accepted, and the detected type is the one stored and served (#15).
 - Authenticated expense and income CRUD APIs. Amounts are in euros with at most 2 decimal places; quantities and unit prices take up to 4. A value with more decimals is rejected (400) instead of being rounded.
 - Per-user data isolation for financial records and categories.
 - Units of measure: every new account starts with `un.`, `kg` and `g`, created once at registration; they can be renamed or deleted like any other unit and are not re-created afterwards.

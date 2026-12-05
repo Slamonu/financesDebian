@@ -22,7 +22,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-OWN-2** | The owner always comes from the authenticated access token, never from request data. | `Svc` (`CurrentUserService`); `DTO` also rejects ownership fields on Expense/Income DTOs and role fields on registration | ✅ |
 | **INV-OWN-3** | Every cross-aggregate reference (Expense→Category, Income→Category, Product→Category, Product→Unit, PurchaseLine→Unit) points to an aggregate of the **same owner**. | `Svc` (lookups scoped by user) | ⚠️ Not checked by the database; a direct SQL or fixture write can break it |
 | **INV-FILE-1** | A stored file (Expense attachment or Purchase invoice) is at most **20 MB** and is not empty. | `Svc` + multipart limit 20 MB | ✅ |
-| **INV-FILE-2** | A stored file is a PDF, JPEG, PNG or WebP, **detected from its content (magic bytes)**, and the detected type is the one stored and served. | `Svc` checks the *client-declared* type | ❌ [DEV-08](deviations.md#dev-08) (#15) |
+| **INV-FILE-2** | A stored file is a PDF, JPEG, PNG or WebP, **detected from its content (magic bytes)**, and the detected type is the one stored and served. | `Svc` via `UploadedFileTypes` (magic bytes); the client-declared type and the filename are ignored | ✅ (#15) |
 
 ## Identity & Access
 
@@ -94,7 +94,7 @@ Capture persists nothing, so these are **rules every capture result must satisfy
 
 | ID | Rule | Where today | Status |
 | --- | --- | --- | --- |
-| **INV-CAP-1** | Source documents are untrusted. The type is detected from content, size is limited (raw OCR ≤ 10 MB configurable; product listing / processing ≤ 20 MB) and nothing in the document can change system behaviour (prompt or command injection). | `Svc` | ⚠️ PDF signature is checked on raw OCR, but other paths trust the declared type (#15); limits differ per endpoint ([DEV-13](deviations.md#dev-13)) |
+| **INV-CAP-1** | Source documents are untrusted. The type is detected from content, size is limited (raw OCR ≤ 10 MB configurable; product listing / processing ≤ 20 MB) and nothing in the document can change system behaviour (prompt or command injection). | `Svc` | ⚠️ Every upload path detects the type from content (#15); limits still differ per endpoint ([DEV-13](deviations.md#dev-13)) |
 | **INV-CAP-2** | Processing is bounded: at most `invoice.ocr.pdf-max-pages` (3) pages for the pipeline and 10 for raw OCR, at most 40 M rendered pixels per page, a 60 s timeout per external tool, and a fixed number of OCR attempts per page. | `Svc` (config) | ✅ |
 | **INV-CAP-3** | Embedded PDF text is used when present; OCR runs only when it is missing or unusable. | `Svc` (`pdftotext` first) | ✅ |
 | **INV-CAP-4** | When OCR runs, several attempts are scored and the best one wins; the choice and its diagnostics are reported. | `Svc` (`OcrAttemptScorer`) | ✅ |

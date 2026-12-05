@@ -13,7 +13,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 | [DEV-05](#dev-05) | No `Money` value object or currency ~~; extra decimals are rounded silently~~ (extra decimals are now rejected, #54) | Low | #54 |
 | [DEV-06](#dev-06) | ~~Deleting a Category or Unit used by a Product fails only at the database foreign key (generic 409)~~ Resolved: the services refuse with a clear message (#55) | Resolved | #55 |
 | [DEV-07](#dev-07) | Case-insensitive uniqueness is checked in services but database indexes are case-sensitive | Low | #56 |
-| [DEV-08](#dev-08) | Stored file types are taken from the client-declared `Content-Type` | Medium | #15 |
+| [DEV-08](#dev-08) | ~~Stored file types are taken from the client-declared `Content-Type`~~ Resolved: detected from content on every upload path (#15) | Resolved | #15 |
 | [DEV-09](#dev-09) | ~~Purchase invoices are not linked to Expenses or catalog Products~~ Resolved: lines link to Products (#69), Expenses can be created from invoices (#87) | Resolved | #57 |
 | [DEV-10](#dev-10) | Reporting is computed in the browser from full transaction lists | Accepted | — |
 | [DEV-11](#dev-11) | Code is packaged by technical layer, not by bounded context; capture orchestration is one 1,386-line class | Low | #58 |
@@ -96,7 +96,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 
 ## DEV-08
 
-**Client-declared file type trusted.** Tracked in **#15**.
+**Client-declared file type trusted.** *Resolved (#15): `UploadedFileTypes` detects PDF, JPEG, PNG and WebP from the first bytes of the file. Expense attachments, purchase invoices, the product listing / import draft endpoints, the QR decoder and the AI reader all use it, reject anything else, and store and serve the detected type. The client-declared `Content-Type` and the filename no longer decide anything.*
 
 - **Model:** INV-FILE-2 and INV-CAP-1: the type is detected from content and the detected type is stored.
 - **Code:** `ExpenseService`, `InvoiceProductDocumentService`, `FiscalDataExtractionService` and `InvoiceImportDraftService` use `MultipartFile#getContentType()` or the filename. Magic-byte detection exists only in `AiInvoiceReaderService` (dead code, see DEV-15) and as a PDF check in `LocalTesseractInvoiceOcrService`.
