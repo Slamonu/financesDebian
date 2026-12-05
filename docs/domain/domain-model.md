@@ -8,7 +8,7 @@ This is the DDD model of FinancesDebian. Business rules are referenced by ID (`I
 
 Two things make the product worth having:
 
-1. **A trustworthy personal ledger**: correct amounts, sensible categories, private per user.
+1. **A trustworthy personal ledger**: correct amounts, sensible categories, private per account. An account can be shared by a couple, each with their own login (#94).
 2. **Low-effort, trustworthy invoice capture**: extracting invoice data locally and validating it so the User only checks what is uncertain.
 
 ## 2. Subdomains
@@ -26,7 +26,8 @@ Two things make the product worth having:
 
 | Context | Responsibility | Aggregates | Code today |
 | --- | --- | --- | --- |
-| **Identity & Access** | Accounts, credentials, authentication, the identity of the current caller | `User` | `entity/User`, `security/*`, `AuthenticationService`, `CurrentUserService` |
+| **Identity & Access** | Accounts and their Members, invites, credentials, authentication, the identity of the current caller and of their Account | `User`, `Invite` | `entity/User`, `entity/AccountInvite`, `security/*`, `AuthenticationService`, `AccountService`, `CurrentUserService` |
+| **Change history** | An append-only log of who changed what in an Account, and when | `ChangeLogEntry` | `entity/ChangeLogEntry`, `ChangeHistoryService` |
 | **Ledger** | Recording and classifying money in and out | `Category`, `Expense`, `Income` | `entity/Expense`, `entity/Profit`, `entity/FinanceCategory`, `entity/ExpenseInvoiceAttachment`, `ExpenseService`, `ProfitService`, `CategoryService` |
 | **Catalog** | Products and units of measure a User buys | `Product`, `Unit` | `entity/Product`, `entity/FinanceUnit`, `ProductService`, `UnitService` |
 | **Purchases** | Itemised records of what was bought on an invoice | `PurchaseInvoice` | `entity/InvoiceProductDocument`, `entity/InvoiceProduct`, `InvoiceProductDocumentService` |
@@ -41,7 +42,8 @@ Diagram: [diagrams/context-map.puml](diagrams/context-map.puml)
 
 | Upstream → Downstream | Relationship | What crosses the boundary |
 | --- | --- | --- |
-| Identity & Access → every other context | **Open Host Service**; downstream contexts are **Conformist** | `OwnerId` (the authenticated user's id), obtained only from the access token through `CurrentUserService`, never from a request body (INV-OWN-2) |
+| Identity & Access → every other context | **Open Host Service**; downstream contexts are **Conformist** | `OwnerId` (the id of the signed-in User's **Account**, i.e. its owner) and `ActorId` (the signed-in User), both obtained only from the access token through `CurrentUserService`, never from a request body (INV-OWN-2) |
+| Ledger, Catalog, Purchases, Identity & Access → Change history | **Customer / Supplier** | Each application service reports what it created, changed or deleted (type, id, label, values before and after); Change history stamps the actor and the time (INV-HIS-1) |
 | Ledger → Catalog | **Customer / Supplier** | A Product references a `CategoryId` that must be an EXPENSE category of the same owner (INV-CAT-5). The Ledger must not delete a Category a Product uses (INV-LED-8). |
 | Catalog → Purchases | **Conformist** | A Purchase line takes a **snapshot of the unit name** from the owner's Units (INV-PUR-4). Later renames or deletes of a Unit do not change past lines. |
 | Invoice Capture → Ledger | **Published Language** + **Anti-Corruption Layer** on the Ledger side | Capture publishes an `InvoiceDraft` / import-draft JSON. The UI (an application-level translator) turns it into a `CreateExpense` command after the User confirms. The Ledger never imports Capture's types. |
@@ -68,9 +70,25 @@ Diagram of everything below: [diagrams/domain-model.puml](diagrams/domain-model.
 | `PasswordHash` | VO | Delegating encoder, bcrypt by default; the raw password is never stored (INV-ID-2) |
 | `DisplayName` | VO | 1–255 characters (INV-ID-4) |
 | `Role` | VO | Always `ROLE_USER`; can't be set by the client (INV-ID-3) |
+| `→ accountOwner: UserId?` | reference | Absent for an account owner; set for a Member who joined with an Invite (INV-ACC-1, #94) |
 | `createdAt`, `updatedAt` | attributes | Set by the aggregate |
 
-Domain services: `PasswordPolicy` (8–128 characters), `TokenIssuer` (JWT). Repository: `UserRepository`.
+**Account** (shared space): not stored on its own; it is identified by its owner User ([DEV-19](deviations.md#dev-19)). Its Members are the owner and the Users whose `accountOwner` is the owner. Every Member sees and changes all of the Account's data: Transactions, Categories, Products, Units, Vendors and Purchase invoices. Nothing is private to one Member.
+
+**Invite (R)** (code: `AccountInvite`)
+
+| Element | Kind | Notes |
+| --- | --- | --- |
+| `InviteId` | VO (identity) | |
+| `→ OwnerId` | reference | The Account the invitee joins |
+| `TokenHash` | VO | SHA-256 of a random 256-bit token; the token is shown once (INV-ACC-4) |
+| `createdAt`, `expiresAt` | attributes | Expires 7 days after creation |
+| `usedAt`, `→ usedBy: UserId?` | attributes | Set when someone registers with it; it can't be used again (INV-ACC-3) |
+| `revokedAt` | attribute | Set when the owner revokes it |
+
+Behaviour: `create(owner)` (owner only, INV-ACC-2), `revoke()`, `accept(newUser)` during registration.
+
+Domain services: `PasswordPolicy` (8–128 characters), `TokenIssuer` (JWT). Repositories: `UserRepository`, `AccountInviteRepository`.
 
 ### 5.2 Ledger
 
@@ -99,12 +117,15 @@ Why a separate aggregate: Categories change on their own lifecycle and are refer
 | `TransactionDate` | VO | Calendar date, required (INV-LED-10) |
 | `→ CategoryId` | reference | Required for a plain Expense (EXPENSE type, same owner, INV-LED-11); **absent** for an Expense created from a Purchase invoice, whose items carry the categories (INV-LED-18) |
 | `Description` | VO | Optional, trimmed, up to 255 characters, empty means none (INV-LED-12) |
+| `→ person: UserId` | reference | A Member of the Account; defaults to the Member who records it (INV-LED-20, #94) |
+| `→ createdBy: UserId`, `createdAt` | attributes | Who recorded it and when; set by the server (INV-LED-21). Records from before #94 have their owner as creator and no time |
+| `→ updatedBy: UserId?`, `updatedAt?` | attributes | Who last changed it and when; empty until the first change (INV-LED-21) |
 | `InvoiceReviewRecord` | VO | Optional; what the User confirmed from Invoice Capture (INV-LED-15) |
 | `InvoiceAttachment` | E | 0..1 (INV-LED-13); wraps a `StoredFile` (INV-FILE-1, INV-FILE-2); deleted with the Expense (INV-LED-14) |
 
-Behaviour: `record(...)`, `correct(amount, date, category, description)`, `attachInvoice(file)` (replaces any existing attachment), `delete()`.
+Behaviour: `record(..., person)`, `correct(amount, date, category, description, person?)`, `attachInvoice(file)` (replaces any existing attachment), `delete()`.
 
-**Income (R)**: the same as Expense but without `InvoiceAttachment` and `InvoiceReviewRecord`; its category must be of type INCOME (INV-LED-11).
+**Income (R)**: the same as Expense (including Person and created/edited by) but without `InvoiceAttachment` and `InvoiceReviewRecord`; its category must be of type INCOME (INV-LED-11).
 
 > Expense and Income are separate aggregates on purpose: different rules apply (only Expenses carry invoices) and the UI treats them separately. A shared `Transaction` abstraction is a modelling concept, not a required class.
 
@@ -193,6 +214,13 @@ There is no aggregate. Views:
 - **Monthly charts**: income and expenses per month.
 - **Left out of the charts**: Transactions whose Category (or its parent) is marked `excludedFromCharts` are not drawn in the overview, savings-per-month or monthly charts, but they still count in the period totals and in the savings total, so the balance stays right.
 - **Drill-down**: clicking a bar of the overview or monthly charts opens the Expenses or Incomes behind it, filtered to that bar's period (narrowed by the chart's own filters) (#92).
+- **Per person**: a Person filter (everyone, or one Member) narrows the period totals, every chart, the savings and the transactions table on the dashboard, and the Expenses and Incomes lists, to the Transactions of that Person (#94).
+
+### 5.7 Change history
+
+**ChangeLogEntry (R)**: `→ OwnerId` (the Account), `→ actor: UserId` (the Member who made the change), `occurredAt`, `action` (`CREATED`, `UPDATED`, `DELETED`), `entityType` (`EXPENSE`, `INCOME`, `CATEGORY`, `PRODUCT`, `VENDOR`, `UNIT`, `PURCHASE_INVOICE`, `INVITE`, `MEMBER`), `entityId`, `entityLabel` (a readable name kept for when the record is gone) and `changes` (a list of field, value before, value after; values are display text).
+
+It is written by the application service that makes the change, in the same transaction (INV-HIS-1). The table has no foreign keys, so an entry outlives the record it describes. An update that changes nothing writes nothing, and an update lists only what changed (INV-HIS-2). Entries are never changed or deleted (INV-HIS-3). The History page lists them newest first and filters by Member and by kind of record.
 
 Today these are computed in the browser from the full Transaction lists ([DEV-10](deviations.md#dev-10)). That is acceptable while ASM-01 (few users, modest volumes) holds.
 
@@ -216,7 +244,9 @@ Application services orchestrate; aggregates decide. The table maps use cases to
 
 | Use case | Application service today | Aggregates touched |
 | --- | --- | --- |
-| Register, log in, who am I | `AuthenticationService` | User |
+| Register (optionally with an Invite), log in, who am I | `AuthenticationService` | User, Invite |
+| List Members; create, list and revoke Invites | `AccountService` | User, Invite |
+| Read the change history | `ChangeHistoryService` | ChangeLogEntry |
 | Record / correct / delete an Expense | `ExpenseService` | Expense (reads Category) |
 | Attach / download an invoice on an Expense | `ExpenseService` | Expense |
 | Record / correct / delete an Income | `ProfitService` | Income (reads Category) |
@@ -227,7 +257,7 @@ Application services orchestrate; aggregates decide. The table maps use cases to
 | Capture an invoice (full pipeline) | `InvoiceProcessingService` | none (stateless) |
 | Product-listing extraction / import draft / raw OCR | `InvoiceProductListingService`, `InvoiceImportDraftService`, `InvoiceOcrService` | none (stateless) |
 
-**Transaction rule:** one aggregate is changed per database transaction. The single accepted exception today is a Category rename, which also rewrites the denormalised category name on Transactions ([DEV-02](deviations.md#dev-02)). Once DEV-02 is fixed, that exception disappears.
+**Transaction rule:** one aggregate is changed per database transaction, plus the change-history entry that records the change (INV-HIS-1). Registering with an Invite also marks the Invite used, in the same transaction. The single accepted exception today is a Category rename, which also rewrites the denormalised category name on Transactions ([DEV-02](deviations.md#dev-02)). Once DEV-02 is fixed, that exception disappears.
 
 ## 8. Key cross-context flows
 

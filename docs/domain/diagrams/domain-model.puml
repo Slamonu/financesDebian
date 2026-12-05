@@ -42,7 +42,19 @@ package "Identity & Access" #F5F5F5 {
     passwordHash : PasswordHash
     name : DisplayName
     role : Role
+    accountOwner : UserId? {null = owns the Account}
     createdAt / updatedAt
+  }
+  class Invite <<Root>> {
+    id : InviteId
+    owner : OwnerId
+    tokenHash : SHA-256
+    createdAt / expiresAt (+7 days)
+    usedAt / usedBy : UserId?
+    revokedAt?
+    --
+    accept(newUser) {once, not expired}
+    revoke()
   }
   class Email <<VO>> {
     value : lowercase, unique
@@ -54,6 +66,8 @@ package "Identity & Access" #F5F5F5 {
   User *-- Email
   User *-- PasswordHash
   User *-- Role
+  User ..> "0..1" User : accountOwner\n(Member of that Account)
+  Invite ..> "0..1" User : usedBy
 }
 
 ' ===================== Ledger =====================
@@ -80,6 +94,9 @@ package "Ledger (core)" #FFF8E1 {
     category : CategoryId {EXPENSE}
     description : 0..255
     reviewRecord : InvoiceReviewRecord?
+    person : UserId {Member}
+    createdBy / createdAt
+    updatedBy? / updatedAt?
     --
     correct(...)
     attachInvoice(file)
@@ -97,6 +114,9 @@ package "Ledger (core)" #FFF8E1 {
     date : LocalDate
     category : CategoryId {INCOME}
     description : 0..255
+    person : UserId {Member}
+    createdBy / createdAt
+    updatedBy? / updatedAt?
   }
 
   Category *-- CategoryType
@@ -147,6 +167,21 @@ package "Purchases" #F1F8E9 {
   PurchaseInvoice *-- "1..*" PurchaseLine
 }
 
+' ===================== Change history =====================
+package "Change history" #ECEFF1 {
+  class ChangeLogEntry <<Root>> {
+    id
+    owner : OwnerId
+    actor : UserId
+    occurredAt
+    action : CREATED|UPDATED|DELETED
+    entityType / entityId / entityLabel
+    changes : (field, before, after)*
+    --
+    {append-only}
+  }
+}
+
 ' ===================== cross-context references (by id) =====================
 Product ..> Category : categoryId\n(Customer/Supplier)
 PurchaseLine ..> Unit : unit name\nsnapshot
@@ -155,7 +190,7 @@ Income --> Money
 InvoiceAttachment --> StoredFile
 PurchaseInvoice --> StoredFile
 
-User ..> OwnerId : identity\nbecomes owner
+User ..> OwnerId : account owner's id\nidentifies the Account
 
 Expense "0..1" --> "0..1" PurchaseInvoice : created from\n(amount = invoice total)
 

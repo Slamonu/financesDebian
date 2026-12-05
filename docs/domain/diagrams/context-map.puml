@@ -12,16 +12,18 @@ skinparam legend {
   BorderColor #999999
 }
 
-rectangle "**Identity & Access**\n<size:11>Generic subdomain</size>\n\nUser" as IAM #E8E8E8
+rectangle "**Identity & Access**\n<size:11>Generic subdomain</size>\n\nUser · Account (Members) · Invite" as IAM #E8E8E8
 rectangle "**Ledger**\n<size:11>Core subdomain</size>\n\nCategory · Expense · Income" as LED #FFE0B2
 rectangle "**Invoice Capture**\n<size:11>Core subdomain · stateless</size>\n\nSourceDocument → InvoiceDraft\n→ ValidationSummary → Decision" as CAP #FFE0B2
 rectangle "**Catalog**\n<size:11>Supporting subdomain</size>\n\nProduct · Unit" as CAT #C8E6C9
 rectangle "**Purchases**\n<size:11>Supporting subdomain</size>\n\nPurchaseInvoice (PurchaseLine)" as PUR #C8E6C9
 rectangle "**Reporting**\n<size:11>Supporting subdomain · read model</size>\n\nTotals · Savings · Charts" as REP #C8E6C9
 
+rectangle "**Change history**\n<size:11>Supporting subdomain · append-only</size>\n\nChangeLogEntry" as HIS #C8E6C9
+
 rectangle "**External tools**\nTesseract · Poppler (pdftotext, pdftoppm)\nZXing · local LLM · OpenAI (optional)" as EXT #FFFFFF
 
-IAM -down-> LED : "U: OHS / D: CF\nOwnerId"
+IAM -down-> LED : "U: OHS / D: CF\nOwnerId (Account) · Members"
 IAM -down-> CAT : "U: OHS / D: CF\nOwnerId"
 IAM -down-> PUR : "U: OHS / D: CF\nOwnerId"
 
@@ -32,7 +34,12 @@ CAP -down-> LED : "U: PL (InvoiceDraft JSON)\nD: ACL (UI translator)"
 CAP -down-> PUR : "U: PL (draft lines)\nD: confirm in UI"
 EXT -right-> CAP : "U / D: ACL\nTSV, text, QR, LLM JSON"
 
-LED -down-> REP : "U / D: CF\ntransaction lists"
+LED -down-> REP : "U / D: CF\ntransaction lists (with Person)"
+
+LED -down-> HIS : "U: Customer / D: Supplier\nwhat changed"
+CAT -down-> HIS : "what changed"
+PUR -down-> HIS : "what changed"
+IAM -down-> HIS : "actor · invites · members"
 
 legend right
   |= Abbrev. |= Meaning |

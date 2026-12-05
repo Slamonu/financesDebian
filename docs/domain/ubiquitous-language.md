@@ -8,8 +8,13 @@ PT = the Portuguese UI label (`messages_pt.properties`).
 
 | Term | Definition | Code name | PT |
 | --- | --- | --- | --- |
-| **User** | A person with an account. Owns all of their financial data; nobody else can see it. | `User` (table `users`) | Utilizador |
-| **Owner** | The User a record belongs to. Every aggregate in every context except Invoice Capture has exactly one owner. | `user` / `user_id` | — |
+| **User** | A person with their own login (email and password). Belongs to exactly one Account. | `User` (table `users`) | Utilizador |
+| **Account** | The shared space that holds financial data. Everyone in it sees and edits all of it; nobody outside sees any of it. Every User starts with an Account of their own and can join another one only by registering with an Invite (#94). | the owner's `User` (no table of its own, [DEV-19](deviations.md#dev-19)) | Conta |
+| **Account owner** | The User who created the Account; the only one who can invite people. Its id identifies the Account. | `User.accountOwner == null` | Titular da conta |
+| **Member** | A User of an Account: the account owner or someone who joined with an Invite. | `User.accountOwner` | Membro |
+| **Owner** | The Account a record belongs to (stored as the account owner's id). Every aggregate in every context except Invoice Capture has exactly one owner. | `user` / `user_id` | — |
+| **Invite** | A one-time link the account owner creates so that someone can register into the Account. Works once, expires after 7 days, can be revoked. Only a hash of its token is stored. | `AccountInvite` | Convite |
+| **Change history** | The log of who created, edited or deleted what in an Account, and when, with the old and new values. Append-only. | `ChangeLogEntry` (table `change_log`) | Histórico |
 | **Credentials** | Email plus password. The password is only ever stored as a hash. | `email`, `password` | — |
 | **Access token** | Short-lived signed token (JWT, HS256) proving who the caller is. Default lifetime 1 hour. | `JwtService` | — |
 | **Role** | Authorisation level. Only `ROLE_USER` exists. | `role` | — |
@@ -30,6 +35,8 @@ PT = the Portuguese UI label (`messages_pt.properties`).
 | **Subcategory** | A Category under a root category. The hierarchy is at most two levels deep. | `parentCategory != null` | Subcategoria |
 | **Category path** | Display form `Parent / Child`, or just `Name` for a root category. The Expenses and Incomes Subcategory filters label their options this way (#90). | `categoryPath` (DTO) | — |
 | **Description** | Optional free text on a Transaction, up to 255 characters. | `description` | Descrição |
+| **Person** | The Member a Transaction is for (whose salary, whose spending). Defaults to whoever records it and can be changed. The dashboard and the lists can be filtered by Person. | `person` / `person_id` | Pessoa |
+| **Created by / Edited by** | The Member who recorded a Transaction and when, and the Member who last changed it and when. Not the same as the Person. | `createdBy`, `createdAt`, `updatedBy`, `updatedAt` | Criado por / Editado por |
 | **Invoice attachment** | The original invoice file kept as proof of an Expense. At most one per Expense. | `ExpenseInvoiceAttachment` | Fatura |
 | **Invoice review record** | What the User confirmed when an Expense was created from a captured invoice (fields, decisions). | `invoiceReviewMetadata` (opaque JSON text) | — |
 | **Savings** | Income minus Expenses for a period. A derived figure, never stored. | computed in `finance-charts.js` | Poupança |

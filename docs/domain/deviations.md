@@ -24,6 +24,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 | [DEV-16](#dev-16) | Files are stored as `BYTEA` inside aggregate rows | Low | #16 |
 | [DEV-17](#dev-17) | Code names differ from the ubiquitous language (`Profit`, `InvoiceProductDocument`, `FinanceCategory`, `FinanceUnit`) | Low | #61 |
 | [DEV-18](#dev-18) | No UI path from a captured invoice to an Expense; the capture result is display-only | Medium | #62 |
+| [DEV-19](#dev-19) | The Account has no table of its own: it is identified by its owner's User id, kept in the `user_id` columns | Low | #94 |
 
 ---
 
@@ -193,3 +194,11 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 - **Impact:** the main value of Invoice Capture (less typing) doesn't reach the Ledger yet. Captured invoices aren't linked to Expenses, and duplicate detection (#17) has nothing to work on.
 - **Fix direction:** add a "Create expense from this invoice" action on the capture page that pre-fills the Expense form (amount = total, date = invoice date, description = merchant), requires an EXPENSE category, sends a bounded review record (see DEV-12) and uploads the source file as the attachment.
 
+## DEV-19
+
+**The Account is its owner's User.**
+
+- **Model:** an `Account` is the shared space that owns the financial data; Users are its Members ([domain-model.md §5.1](domain-model.md#51-identity--access)).
+- **Code:** there is no `account` table. `users.account_owner_id` is `NULL` for an account owner and points to the owner for a Member who joined with an invite. Every aggregate keeps its `user_id` column, which now means *the account owner's id*; `CurrentUserService.getAccountOwner()` returns that User for whoever is signed in, and every repository query stays scoped by it (#94).
+- **Impact:** small. The owner can't leave or hand the Account over to someone else without rewriting every `user_id`, and the column name `user_id` reads like "who created this" (that is `created_by_user_id` on Transactions, and the actor in the change history).
+- **Fix direction:** if ownership ever needs to move, introduce an `account` table, add `account_id` next to `user_id`, backfill it from the owner and switch the repositories over in one migration.

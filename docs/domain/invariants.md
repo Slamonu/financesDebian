@@ -18,8 +18,8 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 
 | ID | Invariant | Where today | Status |
 | --- | --- | --- | --- |
-| **INV-OWN-1** | Every persisted aggregate (User excepted) has exactly one owner, and only that owner can read, change or delete it. | `Svc` (`findByIdAndUserId`, `findAllByUserId…`) + `DB` (`user_id NOT NULL`) | ✅ |
-| **INV-OWN-2** | The owner always comes from the authenticated access token, never from request data. | `Svc` (`CurrentUserService`); `DTO` also rejects ownership fields on Expense/Income DTOs and role fields on registration | ✅ |
+| **INV-OWN-1** | Every persisted aggregate (User excepted) belongs to exactly one Account, and only that Account's Members can read, change or delete it. | `Svc` (`findByIdAndUserId`, `findAllByUserId…` with the account owner's id) + `DB` (`user_id NOT NULL`) | ✅ (#94) |
+| **INV-OWN-2** | The Account always comes from the authenticated access token (the signed-in User's Account), never from request data. | `Svc` (`CurrentUserService.getAccountOwner()`); `DTO` also rejects ownership fields on Expense/Income DTOs and role fields on registration | ✅ |
 | **INV-OWN-3** | Every cross-aggregate reference (Expense→Category, Income→Category, Product→Category, Product→Unit, PurchaseLine→Unit) points to an aggregate of the **same owner**. | `Svc` (lookups scoped by user) | ⚠️ Not checked by the database; a direct SQL or fixture write can break it |
 | **INV-FILE-1** | A stored file (Expense attachment or Purchase invoice) is at most **20 MB** and is not empty. | `Svc` + multipart limit 20 MB | ✅ |
 | **INV-FILE-2** | A stored file is a PDF, JPEG, PNG or WebP, **detected from its content (magic bytes)**, and the detected type is the one stored and served. | `Svc` via `UploadedFileTypes` (magic bytes); the client-declared type and the filename are ignored | ✅ (#15) |
@@ -33,6 +33,10 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-ID-3** | A new User always gets `ROLE_USER`; the role can't be supplied by the client. | `Svc` (`DEFAULT_ROLE`) + `DTO` (rejects `role`/`authorities` fields) | ✅ |
 | **INV-ID-4** | Display name is not blank after trimming and is at most 255 characters. | `DTO` + `Svc` (trim) + `DB` | ✅ |
 | **INV-ID-5** | An access token is accepted only if its signature is valid and it has not expired. | `Svc` (`JwtService`) | ✅ (hand-written, see #9) |
+| **INV-ACC-1** | Every User belongs to exactly one Account. A User registered without an Invite owns a new Account; a Member's account owner is itself an account owner (no chains). | `Svc` (`AuthenticationService`, `AccountService`) + `DB` FK `account_owner_id` | ✅ (#94) |
+| **INV-ACC-2** | Only the account owner can create, list or revoke Invites. | `Svc` (403) | ✅ (#94) |
+| **INV-ACC-3** | An Invite is accepted at most once, only before it expires (7 days after it was created) and only while it is not revoked. Any other token is rejected with one message that doesn't say which case it was. | `Svc` + `DB` (`used_at`, `revoked_at`) | ✅ (#94) |
+| **INV-ACC-4** | An Invite token is random (256 bits) and only its SHA-256 hash is stored; the token itself is shown once, when the Invite is created. | `Svc` | ✅ (#94) |
 
 ## Ledger — Category
 
@@ -62,6 +66,8 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-LED-17** | The amount of an Expense created from a Purchase invoice always equals the invoice total (sum of its line totals); a different submitted amount is replaced. | `Svc` (create and update) | ✅ (#87) |
 | **INV-LED-18** | An Expense created from a Purchase invoice has **no Category** of its own; its spending is classified by the Categories of the invoice lines' catalog Products. A plain Expense always has one. | `Svc` + `DB` check `ck_expense_category_or_invoice` | ✅ (#88) |
 | **INV-LED-19** | An Expense can only be created from a Purchase invoice whose **every line** is linked to a catalog Product (so every item has a Category). | `Svc` (409 with a clear message) | ✅ (#88) |
+| **INV-LED-20** | Every Expense and Income has a Person who is a Member of its Account. It defaults to the Member who records it; an update without a Person keeps the current one. | `Svc` (400 "Choose a person from this account") + `DB` (`person_id NOT NULL`, FK) | ✅ (#94) |
+| **INV-LED-21** | Every Expense and Income records the Member who created it and when; every change records the Member who made it and when. These are set by the server, never taken from the request. An update that changes nothing leaves them as they were. | `Svc` + `DB` (`created_by_user_id NOT NULL`) | ⚠️ Records from before #94 have their owner as creator but no creation time (`created_at` is NULL for them) |
 
 ## Catalog
 
@@ -107,6 +113,14 @@ Capture persists nothing, so these are **rules every capture result must satisfy
 | **INV-CAP-11** | LLM output is only a proposal: it is parsed into typed values, validated against a schema and reconciled, and it never overrides deterministic validation. | Prompt says so, but the response is discarded today | ❌ (stub) [DEV-14](deviations.md#dev-14) (#18) |
 | **INV-CAP-12** | Capture **never** writes to the Ledger or Purchases. A human confirms every import, including `AUTO_IMPORT` drafts. | Holds by construction: capture endpoints are stateless | ✅ (the `AUTO_IMPORT` name is misleading, see [DEV-15](deviations.md#dev-15)) |
 | **INV-CAP-13** | Invoice contents and extracted financial data are not written to application logs. | No log statement prints extracted text today, but a Tesseract failure logs a summary of the tool output (`LocalTesseractInvoiceOcrService`) and unhandled exceptions log full stack traces | ⚠️ Holds by convention; nothing tests it |
+
+## Change history
+
+| ID | Invariant | Where today | Status |
+| --- | --- | --- | --- |
+| **INV-HIS-1** | Every create, update and delete of an Expense, Income, Category, Product, Vendor, Unit or Purchase invoice, every Invite created or revoked and every Member who joins writes one change-history entry in the same transaction, with the acting Member, the time, and the values before and after. | `Svc` (`ChangeHistoryService`) | ⚠️ Service only: the bulk category-name rewrite of a rename ([DEV-02](deviations.md#dev-02)) and the default units created at registration are not logged (#94) |
+| **INV-HIS-2** | An update that changes nothing writes no entry; an update entry lists only the fields that changed. | `Svc` | ✅ (#94) |
+| **INV-HIS-3** | Change-history entries are never edited or deleted, and they survive the deletion of the record they describe. Only the Members of the Account can read them. | `Svc` (no update/delete path; scoped by account owner) + `DB` (`change_log` has no foreign keys, so nothing cascades into it) | ✅ (#94) |
 
 ## Keeping this list honest
 

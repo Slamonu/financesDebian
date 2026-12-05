@@ -11,13 +11,17 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 ## Features
 
 - User registration and login with JWT authentication.
+- Shared account for two (or more) people: the account owner creates a one-time invite link on the **Account** page; whoever registers with it gets their own login into the **same** data (expenses, incomes, categories, products, vendors, units and purchase invoices). The link works once and expires after 7 days; registering without an invite still creates a separate account.
 - Uploaded invoices and attachments are checked by their content, not by their name or the type the browser sends: only real PDF, JPEG, PNG and WebP files are accepted, and the detected type is the one stored and served (#15).
 - Authenticated expense and income CRUD APIs. Amounts are in euros with at most 2 decimal places; quantities and unit prices take up to 4. A value with more decimals is rejected (400) instead of being rounded.
-- Per-user data isolation for financial records and categories.
+- Per-account data isolation for financial records and categories: the members of a shared account see everything in it, nobody else sees any of it.
+- Every expense and income has a **Person** (a member of the account), which defaults to whoever records it and can be changed, e.g. when you record your partner's salary. Each record also shows who created it and when, and who last edited it and when.
+- Full change history: every create, edit and delete of expenses, incomes, categories, products, vendors, units and purchase invoices, plus invites and new members, is logged with who did it, when, and the old and new values. The **History** page lists it newest first and filters it by person and by kind of record.
 - Units of measure: every new account starts with `un.`, `kg` and `g`, created once at registration; they can be renamed or deleted like any other unit and are not re-created afterwards.
 - A category or unit that a catalog product uses can't be deleted; the Categories page says so ("Category is used by catalog products" / "Unit is used by catalog products") instead of a generic conflict error. Change or delete those products first.
 - Expense and income categories with one level of subcategories. A category can be marked "Leave out of charts" (on creation or with Edit): its records, and those of its subcategories, are not drawn in the dashboard charts but still count in the totals and the savings balance, e.g. for a one-off balance adjustment.
 - Dashboard totals for income, spending, and savings.
+- Per-person view: the Expenses and Incomes filters and the dashboard have a **Person** filter (everyone, or one member). On the dashboard it applies to the totals, every chart and the transactions table, and a bar opens its list on the same person. The Person picker and filters appear once the account has a second member.
 - Chart views for income, expenses, savings, and date-based grouping.
 - The dashboard's Financial Overview chart opens on the current year (the Year filter is filled in, so All data is off and disabled); press Clear to see every year again. The totals and the savings chart always cover all records.
 - Clickable dashboard bars: an Expense or Income bar opens the Expenses or Incomes page filtered to that bar's day, month or year (both pages read their filters from the address, e.g. `/expenses?dateFrom=2026-08-31&dateTo=2026-10-01` for September 2026).
@@ -249,10 +253,35 @@ Production uses PostgreSQL, validates the JPA schema, disables SQL initializatio
 Authentication:
 
 ```text
-POST /api/auth/register
+POST /api/auth/register      optional inviteToken joins the inviter's shared account
 POST /api/auth/login
-GET  /api/auth/me
+GET  /api/auth/me            includes accountOwner (true for the owner of the shared account)
 ```
+
+Shared account:
+
+```text
+GET    /api/account/members          the account's members, owner first: id, name, email, accountOwner, you
+POST   /api/account/invites          owner only; 201 with id, token, createdAt, expiresAt (the token is shown only here)
+GET    /api/account/invites          owner only; pending invites (not used, revoked or expired)
+DELETE /api/account/invites/{id}     owner only; revokes a pending invite
+```
+
+The invite link is `/login?invite=<token>`. Only a hash of the token is stored. Registering with it:
+
+| Case | Response |
+| --- | --- |
+| Valid, unused, not expired | `201`; the new user is a member of the inviter's account |
+| Unknown, used, revoked or expired token | `400` "This invite link is invalid, already used or expired" |
+| A member (not the owner) creates, lists or revokes invites | `403` "Only the account owner can manage invites" |
+
+Change history:
+
+```text
+GET /api/history?personId=&entityType=&limit=    newest first; limit defaults to 200, at most 1000
+```
+
+Each entry has `id`, `occurredAt`, `action` (`CREATED`, `UPDATED`, `DELETED`), `entityType` (`EXPENSE`, `INCOME`, `CATEGORY`, `PRODUCT`, `VENDOR`, `UNIT`, `PURCHASE_INVOICE`, `INVITE`, `MEMBER`), `entityId`, `entityLabel`, `actorId`, `actorName` and `changes` (a list of `field`, `before`, `after`; only the fields that changed for an update). `personId` keeps the changes made by that member.
 
 Expenses:
 
@@ -263,6 +292,8 @@ GET    /api/expenses/{expenseId}
 PUT    /api/expenses/{expenseId}
 DELETE /api/expenses/{expenseId}
 ```
+
+**Person and audit.** `POST` and `PUT` on `/api/expenses` and `/api/profits` accept an optional `personId`: a member of the shared account (`400` "Choose a person from this account" otherwise). On create it defaults to the signed-in user; on update leaving it out keeps the current person. Responses carry `personId`, `personName`, `createdById`, `createdByName`, `createdAt`, `updatedById`, `updatedByName` and `updatedAt` (the last three are `null` until the record is edited; an edit that changes nothing doesn't count). Records from before this change have their owner as person and creator and no `createdAt`.
 
 **Expense from a purchase invoice.** `POST /api/expenses` accepts an optional `invoiceProductDocumentId`. The expense then keeps a reference to that purchase invoice and its `amount` is replaced by the invoice total, on create and on every update. Expense responses carry an `invoice` object (`documentId`, `vendorName`, `purchaseDate`, `originalFilename`, `total`, `lines`), or `null` for plain expenses.
 
