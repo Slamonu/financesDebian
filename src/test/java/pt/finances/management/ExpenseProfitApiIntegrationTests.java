@@ -423,6 +423,24 @@ class ExpenseProfitApiIntegrationTests {
     }
 
     @Test
+    void amountWithMoreThanTwoDecimalsIsRejectedInsteadOfRounded() throws Exception {
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 10.005,
+                                  "date": "2026-07-23",
+                                  "category": "Groceries",
+                                  "description": "Three decimals"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertThat(expenseRepository.findAll()).isEmpty();
+    }
+
+    @Test
     void authenticatedUserManagesOnlyTheirOwnUnits() throws Exception {
         unitRepository.save(unit("l", currentUser));
         unitRepository.save(unit("box", otherUser));
