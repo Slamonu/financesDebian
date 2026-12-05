@@ -70,8 +70,15 @@ const invoiceDocuments = [
 const expenses = [];
 const profits = [];
 
+// The signed-in user owns an account of their own; shared-account specs (#94) add a second member.
+const members = [
+    {id: 1, name: "E2E", email: "e2e@example.com", accountOwner: true, you: true}
+];
+const invites = [];
+const history = [];
+
 function referenceData() {
-    return structuredClone({categories, units, vendors, products, invoiceDocuments, expenses, profits});
+    return structuredClone({categories, units, vendors, products, invoiceDocuments, expenses, profits, members, invites, history});
 }
 
 module.exports = {referenceData};

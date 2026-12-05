@@ -69,6 +69,8 @@ class ExpenseProfitRepositoryTests {
                 .date(date)
                 .category(category)
                 .user(user)
+                .person(user)
+                .createdBy(user)
                 .build();
     }
 
@@ -78,6 +80,8 @@ class ExpenseProfitRepositoryTests {
                 .date(date)
                 .category(category)
                 .user(user)
+                .person(user)
+                .createdBy(user)
                 .build();
     }
 }

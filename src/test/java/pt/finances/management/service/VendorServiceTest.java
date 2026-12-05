@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import pt.finances.management.enums.ChangeEntityType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -40,9 +41,11 @@ class VendorServiceTest {
     private static final long USER_ID = 1L;
 
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
+    private final ChangeHistoryService changeHistoryService = mock(ChangeHistoryService.class);
     private final VendorRepository vendorRepository = mock(VendorRepository.class);
     private final InvoiceProductDocumentRepository documentRepository = mock(InvoiceProductDocumentRepository.class);
-    private final VendorService service = new VendorService(currentUserService, vendorRepository, documentRepository);
+    private final VendorService service = new VendorService(currentUserService, vendorRepository, documentRepository,
+            changeHistoryService);
 
     private User user;
 
@@ -50,7 +53,7 @@ class VendorServiceTest {
     void setUp() {
         user = new User();
         user.setId(USER_ID);
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(currentUserService.getAccountOwner()).thenReturn(user);
         when(vendorRepository.findByUserIdAndNameIgnoreCase(any(), any())).thenReturn(Optional.empty());
         when(vendorRepository.save(any(Vendor.class))).thenAnswer(invocation -> {
             Vendor vendor = invocation.getArgument(0);
@@ -245,5 +248,16 @@ class VendorServiceTest {
         vendor.setName(name);
         vendor.setUser(user);
         return vendor;
+    }
+
+    @Test
+    void aDeletedVendorIsInTheHistory() {
+        givenLidlWithPurchaseInvoices(0L);
+
+        service.deleteVendorForCurrentUser(9L);
+
+        verify(changeHistoryService).recordDeleted(org.mockito.ArgumentMatchers.eq(ChangeEntityType.VENDOR),
+                org.mockito.ArgumentMatchers.eq(9L), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyMap());
     }
 }

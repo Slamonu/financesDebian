@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import pt.finances.management.enums.ChangeEntityType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -48,12 +49,14 @@ class ProductServiceTest {
     private static final long BANANA_ID = 30L;
 
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
+    private final ChangeHistoryService changeHistoryService = mock(ChangeHistoryService.class);
     private final ProductRepository productRepository = mock(ProductRepository.class);
     private final FinanceCategoryRepository categoryRepository = mock(FinanceCategoryRepository.class);
     private final FinanceUnitRepository unitRepository = mock(FinanceUnitRepository.class);
     private final InvoiceProductRepository invoiceProductRepository = mock(InvoiceProductRepository.class);
     private final ProductService service = new ProductService(
-            currentUserService, productRepository, categoryRepository, unitRepository, invoiceProductRepository);
+            currentUserService, productRepository, categoryRepository, unitRepository, invoiceProductRepository,
+            changeHistoryService);
 
     private User user;
     private FinanceCategory fruit;
@@ -68,7 +71,7 @@ class ProductServiceTest {
         kg = new FinanceUnit();
         kg.setId(2L);
         kg.setName("kg");
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(currentUserService.getAccountOwner()).thenReturn(user);
         when(categoryRepository.findByIdAndUserId(20L, USER_ID)).thenReturn(Optional.of(fruit));
         when(unitRepository.findByIdAndUserId(2L, USER_ID)).thenReturn(Optional.of(kg));
         when(productRepository.findByUserIdAndNameIgnoreCase(any(), any())).thenReturn(Optional.empty());
@@ -340,5 +343,14 @@ class ProductServiceTest {
         request.setDefaultUnitPrice(price == null ? null : new BigDecimal(price));
         request.setNotes(notes);
         return request;
+    }
+
+    @Test
+    void aNewProductIsInTheHistory() {
+        service.createProductForCurrentUser(request("Banana", 20L, 2L, "1.29", null));
+
+        verify(changeHistoryService).recordCreated(org.mockito.ArgumentMatchers.eq(ChangeEntityType.PRODUCT),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("Banana"),
+                org.mockito.ArgumentMatchers.argThat(fields -> "1.29".equals(fields.get("defaultUnitPrice"))));
     }
 }

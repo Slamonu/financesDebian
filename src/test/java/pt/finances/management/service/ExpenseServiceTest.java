@@ -15,6 +15,7 @@ import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.InvoiceProductDocument;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.ExpenseMapper;
@@ -49,6 +50,8 @@ class ExpenseServiceTest {
             (byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 'i', 'm', 'a', 'g', 'e', '-', 'b', 'y', 't', 'e', 's'};
 
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
+    private final AccountService accountService = mock(AccountService.class);
+    private final ChangeHistoryService changeHistoryService = mock(ChangeHistoryService.class);
     private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
     private final ExpenseInvoiceAttachmentRepository attachmentRepository = mock(ExpenseInvoiceAttachmentRepository.class);
     private final CategoryService categoryService = mock(CategoryService.class);
@@ -61,7 +64,9 @@ class ExpenseServiceTest {
             new ExpenseMapper(),
             categoryService,
             documentRepository,
-            purchaseInvoiceDetails
+            purchaseInvoiceDetails,
+            accountService,
+            changeHistoryService
     );
 
     private static final long INVOICE_ID = 7L;
@@ -92,7 +97,7 @@ class ExpenseServiceTest {
     @Test
     void createExpenseAssignsAuthenticatedUserBeforeSaving() {
         User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
                 .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> {
@@ -235,7 +240,7 @@ class ExpenseServiceTest {
                 .data("test".getBytes(StandardCharsets.UTF_8))
                 .build();
 
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(attachmentRepository.findByExpenseIdAndExpenseUserId(10L, user.getId())).thenReturn(Optional.of(attachment));
 
         InvoiceAttachmentDTO response = expenseService.getInvoiceAttachmentForCurrentUser(10L);
@@ -267,7 +272,7 @@ class ExpenseServiceTest {
     @Test
     void getCurrentUserExpenseByIdThrowsNotFoundWhenOwnedLookupMisses() {
         User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> expenseService.getCurrentUserExpenseById(10L))
@@ -315,7 +320,7 @@ class ExpenseServiceTest {
     @Test
     void updateExpenseThrowsNotFoundWhenOwnedLookupMisses() {
         User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> expenseService.updateExpenseForCurrentUser(10L, request()))
@@ -346,7 +351,7 @@ class ExpenseServiceTest {
     @Test
     void deleteExpenseThrowsNotFoundWhenOwnedLookupMisses() {
         User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> expenseService.deleteExpenseForCurrentUser(10L))
@@ -380,7 +385,7 @@ class ExpenseServiceTest {
     @Test
     void createExpenseFromAMissingOrForeignInvoiceIsRejected() {
         User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(purchaseInvoiceDetails.load(user.getId(), List.of(INVOICE_ID))).thenReturn(Map.of());
 
         assertThatThrownBy(() -> expenseService.createExpenseForCurrentUser(invoiceRequest("5.61")))
@@ -423,7 +428,7 @@ class ExpenseServiceTest {
         User user = user();
         Expense expense = expense(user);
         expense.setInvoiceProductDocument(invoiceDocument);
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId())).thenReturn(List.of(expense));
         when(purchaseInvoiceDetails.load(user.getId(), Set.of(INVOICE_ID))).thenReturn(Map.of(INVOICE_ID, mercadonaInvoice()));
 
@@ -504,7 +509,7 @@ class ExpenseServiceTest {
     }
 
     private ExpenseResponseDTO createExpenseFromInvoice(User user, String submittedAmount) {
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         givenInvoice(user);
         when(documentRepository.getReferenceById(INVOICE_ID)).thenReturn(invoiceDocument);
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -517,7 +522,7 @@ class ExpenseServiceTest {
     }
 
     private void givenInvoiceWithAnUnlinkedItem(User user) {
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         ExpenseInvoiceDTO invoice = mercadonaInvoice();
         List<ExpenseInvoiceLineDTO> lines = List.of(
                 invoice.lines().get(0),
@@ -530,7 +535,7 @@ class ExpenseServiceTest {
     }
 
     private void givenInvoiceAlreadyUsedByAnExpense(User user) {
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         givenInvoice(user);
         when(expenseRepository.existsByInvoiceProductDocumentId(INVOICE_ID)).thenReturn(true);
     }
@@ -567,13 +572,13 @@ class ExpenseServiceTest {
     }
 
     private void givenExpensesOf(User user) {
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId()))
                 .thenReturn(List.of(expense(user)));
     }
 
     private void givenOwnedExpense(User user, Expense expense) {
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(expenseRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(expense));
     }
 
@@ -605,7 +610,7 @@ class ExpenseServiceTest {
         CreateExpenseRequestDTO request = request();
         request.setInvoiceReviewMetadata("  " + metadata + "  ");
 
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
                 .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -618,7 +623,7 @@ class ExpenseServiceTest {
         CreateExpenseRequestDTO request = request();
         request.setInvoiceReviewMetadata(metadata);
 
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
                 .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -729,5 +734,152 @@ class ExpenseServiceTest {
         request.setDescription(category.equals("Transport") ? " Bus ticket " : "Weekly shop");
         request.setCategoryId(categoryId);
         return request;
+    }
+
+    // ---- #94: Person, created/edited by, change history
+
+    @Test
+    void aNewExpenseIsForTheSignedInUserByDefault() {
+        User user = user();
+
+        createGroceries(user, request());
+
+        verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense -> expense.getPerson() == user));
+    }
+
+    @Test
+    void aNewExpenseCanBeForAnotherMemberOfTheAccount() {
+        User user = user();
+        User ana = User.builder().id(2L).name("Ana").accountOwner(user).build();
+        when(accountService.requireMember(user, 2L)).thenReturn(ana);
+        CreateExpenseRequestDTO request = request();
+        request.setPersonId(2L);
+
+        assertThat(createGroceries(user, request).personName()).isEqualTo("Ana");
+    }
+
+    @Test
+    void aNewExpenseSaysWhoCreatedItAndWhen() {
+        User user = user();
+
+        createGroceries(user, request());
+
+        verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense ->
+                expense.getCreatedBy() == user && expense.getCreatedAt() != null && expense.getUpdatedBy() == null));
+    }
+
+    @Test
+    void aNewExpenseIsInTheHistory() {
+        createGroceries(user(), request());
+
+        verify(changeHistoryService).recordCreated(org.mockito.ArgumentMatchers.eq(ChangeEntityType.EXPENSE),
+                org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.eq("2026-07-23 · Weekly shop"),
+                org.mockito.ArgumentMatchers.anyMap());
+    }
+
+    @Test
+    void anEditSaysWhoChangedItAndWhen() {
+        User user = user();
+        Expense expense = expense(user);
+
+        updateExpenseToBusTicket(user, expense, transportCategory(user));
+
+        assertThat(expense).matches(edited -> edited.getUpdatedBy() == user && edited.getUpdatedAt() != null);
+    }
+
+    @Test
+    void anEditIsInTheHistory() {
+        User user = user();
+
+        updateExpenseToBusTicket(user, expense(user), transportCategory(user));
+
+        verify(changeHistoryService).recordUpdated(org.mockito.ArgumentMatchers.eq(ChangeEntityType.EXPENSE),
+                org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.anyMap());
+    }
+
+    @Test
+    void anEditCanChangeThePerson() {
+        User user = user();
+        User ana = User.builder().id(2L).name("Ana").accountOwner(user).build();
+        when(accountService.requireMember(user, 2L)).thenReturn(ana);
+        Expense expense = expense(user);
+        givenOwnedExpense(user, expense);
+        CreateExpenseRequestDTO request = request("45.90", LocalDate.of(2026, 7, 23), "Groceries", 5L);
+        request.setPersonId(2L);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, 5L, "Groceries"))
+                .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
+
+        expenseService.updateExpenseForCurrentUser(10L, request);
+
+        assertThat(expense.getPerson()).isSameAs(ana);
+    }
+
+    @Test
+    void anEditWithoutAPersonKeepsTheCurrentOne() {
+        User user = user();
+        User ana = User.builder().id(2L).name("Ana").accountOwner(user).build();
+        Expense expense = expense(user);
+        expense.setPerson(ana);
+
+        updateExpenseToBusTicket(user, expense, transportCategory(user));
+
+        assertThat(expense.getPerson()).isSameAs(ana);
+    }
+
+    @Test
+    void anEditThatChangesNothingLeavesTheExpenseUnedited() {
+        User user = user();
+        FinanceCategory groceries = category(user, "Groceries", CategoryType.EXPENSE);
+        Expense expense = expense(user);
+        expense.setFinanceCategory(groceries);
+        givenOwnedExpense(user, expense);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries")).thenReturn(groceries);
+
+        expenseService.updateExpenseForCurrentUser(10L, request());
+
+        assertThat(expense.getUpdatedBy()).isNull();
+    }
+
+    @Test
+    void aDeletedExpenseIsInTheHistory() {
+        User user = user();
+        givenOwnedExpense(user, expense(user));
+
+        expenseService.deleteExpenseForCurrentUser(10L);
+
+        verify(changeHistoryService).recordDeleted(org.mockito.ArgumentMatchers.eq(ChangeEntityType.EXPENSE),
+                org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq("2026-07-23 · Weekly shop"),
+                org.mockito.ArgumentMatchers.anyMap());
+    }
+
+    @Test
+    void expensesAreReadFromTheAccountOfTheSignedInMember() {
+        User owner = user();
+        User ana = User.builder().id(2L).name("Ana").accountOwner(owner).build();
+        when(currentUserService.getAccountOwner()).thenReturn(owner);
+        when(currentUserService.getCurrentUser()).thenReturn(ana);
+
+        expenseService.getCurrentUserExpenses();
+
+        verify(expenseRepository).findAllByUserIdOrderByDateDescIdDesc(owner.getId());
+    }
+
+    private ExpenseResponseDTO createGroceries(User user, CreateExpenseRequestDTO request) {
+        givenSignedIn(user);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, request.getCategoryId(), "Groceries"))
+                .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> {
+            Expense expense = invocation.getArgument(0);
+            expense.setId(10L);
+            return expense;
+        });
+        return expenseService.createExpenseForCurrentUser(request);
+    }
+
+    /** The signed-in user owns the account, so they are both the data scope and the one making changes. */
+    private void givenSignedIn(User user) {
+        when(currentUserService.getAccountOwner()).thenReturn(user);
+        when(currentUserService.getCurrentUser()).thenReturn(user);
     }
 }

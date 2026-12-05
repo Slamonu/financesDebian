@@ -14,6 +14,7 @@ import pt.finances.management.repository.ProfitRepository;
 
 import java.util.Optional;
 
+import pt.finances.management.enums.ChangeEntityType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,13 +30,14 @@ class CategoryServiceTest {
     private static final long ADJUSTMENT_ID = 96L;
 
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
+    private final ChangeHistoryService changeHistoryService = mock(ChangeHistoryService.class);
     private final FinanceCategoryRepository categoryRepository = mock(FinanceCategoryRepository.class);
     private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
     private final ProfitRepository profitRepository = mock(ProfitRepository.class);
     private final ProductRepository productRepository = mock(ProductRepository.class);
     private final CategoryService service = new CategoryService(
             currentUserService, categoryRepository, expenseRepository, profitRepository, productRepository,
-            new CategoryMapper());
+            new CategoryMapper(), changeHistoryService);
 
     private FinanceCategory adjustment;
 
@@ -48,7 +50,7 @@ class CategoryServiceTest {
         adjustment.setName("Ajuste de saldo");
         adjustment.setType(CategoryType.EXPENSE);
         adjustment.setUser(user);
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(currentUserService.getAccountOwner()).thenReturn(user);
         when(categoryRepository.findByIdAndUserId(ADJUSTMENT_ID, USER_ID)).thenReturn(Optional.of(adjustment));
         when(categoryRepository.save(any(FinanceCategory.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -102,5 +104,33 @@ class CategoryServiceTest {
 
         assertThatThrownBy(() -> service.deleteCategoryForCurrentUser(ADJUSTMENT_ID))
                 .hasMessage("Category is used by catalog products");
+    }
+
+    @Test
+    void aNewCategoryIsInTheHistory() {
+        service.createCategoryForCurrentUser(request("Bebidas", null));
+
+        org.mockito.Mockito.verify(changeHistoryService).recordCreated(org.mockito.ArgumentMatchers.eq(ChangeEntityType.CATEGORY),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("Bebidas"),
+                org.mockito.ArgumentMatchers.argThat(fields -> "Bebidas".equals(fields.get("name"))));
+    }
+
+    @Test
+    void aRenamedCategoryIsInTheHistoryWithItsOldAndNewName() {
+        service.updateCategoryForCurrentUser(ADJUSTMENT_ID, request("Acerto de saldo", null));
+
+        org.mockito.Mockito.verify(changeHistoryService).recordUpdated(org.mockito.ArgumentMatchers.eq(ChangeEntityType.CATEGORY),
+                org.mockito.ArgumentMatchers.eq(ADJUSTMENT_ID), org.mockito.ArgumentMatchers.eq("Acerto de saldo"),
+                org.mockito.ArgumentMatchers.argThat(before -> "Ajuste de saldo".equals(before.get("name"))),
+                org.mockito.ArgumentMatchers.argThat(after -> "Acerto de saldo".equals(after.get("name"))));
+    }
+
+    @Test
+    void aDeletedCategoryIsInTheHistory() {
+        service.deleteCategoryForCurrentUser(ADJUSTMENT_ID);
+
+        org.mockito.Mockito.verify(changeHistoryService).recordDeleted(org.mockito.ArgumentMatchers.eq(ChangeEntityType.CATEGORY),
+                org.mockito.ArgumentMatchers.eq(ADJUSTMENT_ID), org.mockito.ArgumentMatchers.eq("Ajuste de saldo"),
+                org.mockito.ArgumentMatchers.anyMap());
     }
 }

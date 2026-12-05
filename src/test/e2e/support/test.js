@@ -53,8 +53,44 @@ class MockApi {
             products: {items: this.state.products, view: item => this.productView(item)},
             "invoice-products": {items: this.state.invoiceDocuments, view: item => this.invoiceDocumentView(item)},
             expenses: {items: this.state.expenses, view: item => this.expenseView(item)},
-            profits: {items: this.state.profits, view: item => item}
+            profits: {items: this.state.profits, view: item => this.personView(item)}
         }[resource];
+    }
+
+    /** Like the server: an expense or income carries its Person's name (#94). */
+    personView(record) {
+        const person = this.state.members.find(member => member.id === record.personId);
+        return person ? {...record, personName: person.name} : record;
+    }
+
+    /**
+     * Shared account (#94): GET /api/account/members; GET, POST and DELETE /api/account/invites; GET /api/history
+     * (filtered by personId and entityType like the server).
+     */
+    handleAccount(route, method, id, sub, url) {
+        if (id === "members" && method === "GET") {
+            return json(route, this.state.members);
+        }
+        if (id === "invites" && method === "GET" && !sub) {
+            return json(route, this.state.invites);
+        }
+        if (id === "invites" && method === "POST" && !sub) {
+            const invite = {id: this.nextId++, createdAt: "2026-12-05T15:00:00Z", expiresAt: "2026-12-12T15:00:00Z"};
+            this.state.invites.unshift(invite);
+            return json(route, {...invite, token: `token-${invite.id}`}, 201);
+        }
+        if (id === "invites" && method === "DELETE" && sub) {
+            this.state.invites = this.state.invites.filter(invite => String(invite.id) !== sub);
+            return route.fulfill({status: 204});
+        }
+        return json(route, {message: `Not mocked: ${method} ${url.pathname}`}, 404);
+    }
+
+    history(url) {
+        const personId = url.searchParams.get("personId");
+        const entityType = url.searchParams.get("entityType");
+        return this.state.history.filter(entry => (!personId || String(entry.actorId) === personId)
+            && (!entityType || entry.entityType === entityType));
     }
 
     /** Like the server: each saved purchase invoice reports its total and the expense created from it. */
@@ -71,7 +107,7 @@ class MockApi {
         const document = this.state.invoiceDocuments.find(item => item.id === expense.invoiceProductDocumentId);
         const category = document ? null : this.state.categories.find(item => item.id === expense.categoryId);
         return {
-            ...expense,
+            ...this.personView(expense),
             category: document ? null : (category ? category.name : expense.category),
             categoryId: document ? null : expense.categoryId,
             categoryPath: document ? null : (category ? this.categoryView(category).categoryPath : expense.category),
@@ -136,7 +172,13 @@ class MockApi {
         this.requests.push({method, path: url.pathname, body, raw});
 
         if (resource === "auth" && id === "me") {
-            return json(route, {id: 1, email: "e2e@example.com", name: "E2E", role: "ROLE_USER"});
+            return json(route, {id: 1, email: "e2e@example.com", name: "E2E", role: "ROLE_USER", accountOwner: true});
+        }
+        if (resource === "account") {
+            return this.handleAccount(route, method, id, sub, url);
+        }
+        if (resource === "history" && method === "GET") {
+            return json(route, this.history(url));
         }
         const collection = this.collection(resource);
         if (!collection) {

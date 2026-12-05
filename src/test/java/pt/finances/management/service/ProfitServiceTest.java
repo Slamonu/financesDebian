@@ -7,6 +7,7 @@ import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.Profit;
 import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.ProfitMapper;
 import pt.finances.management.repository.ProfitRepository;
@@ -27,13 +28,17 @@ import static org.mockito.Mockito.when;
 class ProfitServiceTest {
 
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
+    private final AccountService accountService = mock(AccountService.class);
+    private final ChangeHistoryService changeHistoryService = mock(ChangeHistoryService.class);
     private final ProfitRepository profitRepository = mock(ProfitRepository.class);
     private final CategoryService categoryService = mock(CategoryService.class);
     private final ProfitService profitService = new ProfitService(
             currentUserService,
             profitRepository,
             new ProfitMapper(),
-            categoryService
+            categoryService,
+            accountService,
+            changeHistoryService
     );
 
     @Test
@@ -114,7 +119,7 @@ class ProfitServiceTest {
     @Test
     void getCurrentUserProfitByIdThrowsNotFoundWhenOwnedLookupMisses() {
         User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(profitRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> profitService.getCurrentUserProfitById(10L))
@@ -162,7 +167,7 @@ class ProfitServiceTest {
     @Test
     void updateProfitThrowsNotFoundWhenOwnedLookupMisses() {
         User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(profitRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> profitService.updateProfitForCurrentUser(10L, request()))
@@ -193,7 +198,7 @@ class ProfitServiceTest {
     @Test
     void deleteProfitThrowsNotFoundWhenOwnedLookupMisses() {
         User user = user();
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(profitRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> profitService.deleteProfitForCurrentUser(10L))
@@ -201,13 +206,13 @@ class ProfitServiceTest {
     }
 
     private void givenProfitsOf(User user) {
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(profitRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId()))
                 .thenReturn(List.of(profit(user)));
     }
 
     private void givenOwnedProfit(User user, Profit profit) {
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(profitRepository.findByIdAndUserId(10L, user.getId())).thenReturn(Optional.of(profit));
     }
 
@@ -218,7 +223,7 @@ class ProfitServiceTest {
         request.setCategory("Salary");
         request.setDescription("Monthly salary");
 
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        givenSignedIn(user);
         when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, null, "Salary"))
                 .thenReturn(category(user, "Salary", CategoryType.INCOME));
         when(profitRepository.save(org.mockito.ArgumentMatchers.any(Profit.class)))
@@ -286,5 +291,83 @@ class ProfitServiceTest {
         request.setDescription(category.equals("Bonus") ? " Referral bonus " : "Monthly salary");
         request.setCategoryId(categoryId);
         return request;
+    }
+
+    // ---- #94: Person, created/edited by, change history
+
+    @Test
+    void aNewIncomeIsForTheSignedInUserByDefault() {
+        User user = user();
+
+        createSalaryProfit(user);
+
+        verify(profitRepository).save(org.mockito.ArgumentMatchers.argThat(profit ->
+                profit.getPerson() == user && profit.getCreatedBy() == user && profit.getCreatedAt() != null));
+    }
+
+    @Test
+    void aNewIncomeIsInTheHistory() {
+        createSalaryProfit(user());
+
+        verify(changeHistoryService).recordCreated(org.mockito.ArgumentMatchers.eq(ChangeEntityType.INCOME),
+                org.mockito.ArgumentMatchers.eq(10L), org.mockito.ArgumentMatchers.eq("2026-07-01 · Monthly salary"),
+                org.mockito.ArgumentMatchers.anyMap());
+    }
+
+    @Test
+    void anIncomeEditCanChangeThePerson() {
+        User user = user();
+        User ana = User.builder().id(2L).name("Ana").accountOwner(user).build();
+        when(accountService.requireMember(user, 2L)).thenReturn(ana);
+        Profit profit = profit(user);
+        FinanceCategory category = bonusCategory(user);
+        CreateProfitRequestDTO request = request("300.00", LocalDate.of(2026, 7, 2), "Bonus", category.getId());
+        request.setPersonId(2L);
+        givenOwnedProfit(user, profit);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, category.getId(), "Bonus"))
+                .thenReturn(category);
+
+        profitService.updateProfitForCurrentUser(10L, request);
+
+        assertThat(profit.getPerson()).isSameAs(ana);
+    }
+
+    @Test
+    void anIncomeEditSaysWhoChangedItAndWhen() {
+        User user = user();
+        Profit profit = profit(user);
+
+        updateProfitToReferralBonus(user, profit, bonusCategory(user));
+
+        assertThat(profit).matches(edited -> edited.getUpdatedBy() == user && edited.getUpdatedAt() != null);
+    }
+
+    @Test
+    void anIncomeEditIsInTheHistory() {
+        User user = user();
+
+        updateProfitToReferralBonus(user, profit(user), bonusCategory(user));
+
+        verify(changeHistoryService).recordUpdated(org.mockito.ArgumentMatchers.eq(ChangeEntityType.INCOME),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.anyMap());
+    }
+
+    @Test
+    void aDeletedIncomeIsInTheHistory() {
+        User user = user();
+        givenOwnedProfit(user, profit(user));
+
+        profitService.deleteProfitForCurrentUser(10L);
+
+        verify(changeHistoryService).recordDeleted(org.mockito.ArgumentMatchers.eq(ChangeEntityType.INCOME),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyMap());
+    }
+
+    /** The signed-in user owns the account, so they are both the data scope and the one making changes. */
+    private void givenSignedIn(User user) {
+        when(currentUserService.getAccountOwner()).thenReturn(user);
+        when(currentUserService.getCurrentUser()).thenReturn(user);
     }
 }

@@ -1376,6 +1376,8 @@ class ExpenseProfitApiIntegrationTests {
                 .date(date)
                 .category(category)
                 .user(user)
+                .person(user)
+                .createdBy(user)
                 .build();
     }
 
@@ -1385,6 +1387,8 @@ class ExpenseProfitApiIntegrationTests {
                 .date(date)
                 .category(category)
                 .user(user)
+                .person(user)
+                .createdBy(user)
                 .build();
     }
 

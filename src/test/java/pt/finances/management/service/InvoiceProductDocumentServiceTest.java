@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import pt.finances.management.enums.ChangeEntityType;
 import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,13 +62,15 @@ class InvoiceProductDocumentServiceTest {
     private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
 
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
+    private final ChangeHistoryService changeHistoryService = mock(ChangeHistoryService.class);
     private final InvoiceProductDocumentRepository documentRepository = mock(InvoiceProductDocumentRepository.class);
     private final UnitService unitService = mock(UnitService.class);
     private final VendorService vendorService = mock(VendorService.class);
     private final ProductRepository productRepository = mock(ProductRepository.class);
     private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
     private final InvoiceProductDocumentService service = new InvoiceProductDocumentService(
-            currentUserService, documentRepository, unitService, vendorService, productRepository, expenseRepository);
+            currentUserService, documentRepository, unitService, vendorService, productRepository, expenseRepository,
+            changeHistoryService);
     private static final long DOCUMENT_ID = 501L;
     private final List<InvoiceProductDocument> savedDocuments = new ArrayList<>();
 
@@ -81,7 +84,7 @@ class InvoiceProductDocumentServiceTest {
         vendor = new Vendor();
         vendor.setId(VENDOR_ID);
         vendor.setName("Repsol Makro Gaia");
-        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(currentUserService.getAccountOwner()).thenReturn(user);
         when(vendorService.requireCurrentUserVendor(user, VENDOR_ID)).thenReturn(vendor);
         when(unitService.getCurrentUserUnits()).thenReturn(List.of(
                 new UnitResponseDTO(1L, "un."),
@@ -513,5 +516,27 @@ class InvoiceProductDocumentServiceTest {
 
     private static MockMultipartFile pdf() {
         return new MockMultipartFile("file", "receipt.pdf", "application/pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aDeletedPurchaseInvoiceIsInTheHistory() {
+        InvoiceProductDocument document = storedDocument();
+        when(documentRepository.findByIdAndUserId(DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(document));
+
+        service.deleteDocumentForCurrentUser(DOCUMENT_ID);
+
+        verify(changeHistoryService).recordDeleted(org.mockito.ArgumentMatchers.eq(ChangeEntityType.PURCHASE_INVOICE),
+                org.mockito.ArgumentMatchers.eq(document.getId()), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyMap());
+    }
+
+    @Test
+    void aNewPurchaseInvoiceIsInTheHistory() {
+        service.createDocumentForCurrentUser(pdf(), List.of(line("Banana", "1", "kg", "1.29", null, null)), VENDOR_ID,
+                LocalDate.now(LISBON).toString());
+
+        verify(changeHistoryService).recordCreated(org.mockito.ArgumentMatchers.eq(ChangeEntityType.PURCHASE_INVOICE),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.argThat(fields -> "1".equals(fields.get("lines"))));
     }
 }
