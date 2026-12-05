@@ -739,6 +739,25 @@ class ExpenseProfitApiIntegrationTests {
     }
 
     @Test
+    void reviewRecordThatIsNotAJsonObjectIsRejected() throws Exception {
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 12.30,
+                                  "date": "2026-07-23",
+                                  "category": "Groceries",
+                                  "invoiceReviewMetadata": "<script>not a review</script>"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invoice review record must be a JSON object"));
+
+        assertThat(expenseRepository.findAll()).isEmpty();
+    }
+
+    @Test
     void reviewedInvoiceMetadataAllowsSaveWithoutProducts() throws Exception {
         String reviewMetadata = objectMapper.writeValueAsString(Map.of(
                 "version", 3,

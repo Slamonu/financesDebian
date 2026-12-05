@@ -1,6 +1,8 @@
 package pt.finances.management.service;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.mock.web.MockMultipartFile;
 import pt.finances.management.dto.CreateExpenseRequestDTO;
 import pt.finances.management.dto.ExpenseInvoiceDTO;
@@ -127,6 +129,25 @@ class ExpenseServiceTest {
                 expense.getInvoiceReviewMetadata().contains("\"extractedLineItems\": []")
                         && expense.getInvoiceReviewMetadata().contains("\"confidence\": null")
         ));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"not json", "{\"unclosed\": true", "[{\"source\": \"OCR\"}]", "\"just a string\"", "42"})
+    void reviewRecordThatIsNotAJsonObjectIsRejected(String metadata) {
+        assertThatThrownBy(() -> createExpenseWithReviewRecord(metadata))
+                .hasMessage("Invoice review record must be a JSON object");
+    }
+
+    @Test
+    void reviewRecordLargerThan16KbIsRejected() {
+        assertThatThrownBy(() -> createExpenseWithReviewRecord(jsonObjectOfBytes(16 * 1024 + 1)))
+                .hasMessage("Invoice review record must be 16 KB or smaller");
+    }
+
+    @Test
+    void reviewRecordOf16KbIsAccepted() {
+        assertThat(createExpenseWithReviewRecord(jsonObjectOfBytes(16 * 1024)).invoiceReviewMetadata())
+                .hasSize(16 * 1024);
     }
 
     @Test
@@ -590,6 +611,26 @@ class ExpenseServiceTest {
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         return expenseService.createExpenseForCurrentUser(request);
+    }
+
+    private ExpenseResponseDTO createExpenseWithReviewRecord(String metadata) {
+        User user = user();
+        CreateExpenseRequestDTO request = request();
+        request.setInvoiceReviewMetadata(metadata);
+
+        when(currentUserService.getCurrentUser()).thenReturn(user);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
+                .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        return expenseService.createExpenseForCurrentUser(request);
+    }
+
+    /** {"note":"xxx…"} padded with ASCII to exactly {@code bytes} UTF-8 bytes. */
+    private static String jsonObjectOfBytes(int bytes) {
+        String prefix = "{\"note\":\"";
+        String suffix = "\"}";
+        return prefix + "x".repeat(bytes - prefix.length() - suffix.length()) + suffix;
     }
 
     private ExpenseResponseDTO updateExpenseWithZeroLineItemsReview(User user, Expense expense) {
