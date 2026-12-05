@@ -27,10 +27,23 @@ public class UnitService {
         this.unitRepository = unitRepository;
     }
 
+    /**
+     * Gives a newly registered User the default units, once (INV-CAT-3, #53). After that they are ordinary units:
+     * they can be renamed or deleted, and nothing re-creates them.
+     */
     @Transactional
+    public void createDefaultUnits(User user) {
+        unitRepository.saveAll(DEFAULT_UNITS.stream()
+                .map(name -> FinanceUnit.builder()
+                        .name(name)
+                        .user(user)
+                        .build())
+                .toList());
+    }
+
+    @Transactional(readOnly = true)
     public List<UnitResponseDTO> getCurrentUserUnits() {
         User user = currentUserService.getCurrentUser();
-        ensureDefaultUnits(user);
         return unitRepository.findAllByUserIdOrderByNameAsc(user.getId()).stream()
                 .map(this::toResponse)
                 .toList();
@@ -76,14 +89,6 @@ public class UnitService {
 
     private UnitResponseDTO toResponse(FinanceUnit unit) {
         return new UnitResponseDTO(unit.getId(), unit.getName());
-    }
-
-    private void ensureDefaultUnits(User user) {
-        DEFAULT_UNITS.forEach(name -> unitRepository.findByUserIdAndNameIgnoreCase(user.getId(), name)
-                .orElseGet(() -> unitRepository.save(FinanceUnit.builder()
-                        .name(name)
-                        .user(user)
-                        .build())));
     }
 
     private String normalizeName(String name) {

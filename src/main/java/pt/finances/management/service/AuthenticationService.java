@@ -32,17 +32,20 @@ public class AuthenticationService {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final UserMapper userMapper;
+    private final UnitService unitService;
 
     public AuthenticationService(UserRepository userRepository,
                                  PasswordEncoder passwordEncoder,
                                  AuthenticationManager authenticationManager,
                                  JwtService jwtService,
-                                 UserMapper userMapper) {
+                                 UserMapper userMapper,
+                                 UnitService unitService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.userMapper = userMapper;
+        this.unitService = unitService;
     }
 
     @Transactional
@@ -61,6 +64,7 @@ public class AuthenticationService {
 
         try {
             User savedUser = userRepository.save(user);
+            unitService.createDefaultUnits(savedUser);
             return toAuthenticationResponse(savedUser);
         } catch (DataIntegrityViolationException ex) {
             throw duplicateEmail();

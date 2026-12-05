@@ -17,6 +17,7 @@ import pt.finances.management.entity.Vendor;
 import pt.finances.management.enums.CategoryType;
 import pt.finances.management.repository.FinanceCategoryRepository;
 import pt.finances.management.repository.FinanceUnitRepository;
+import pt.finances.management.service.UnitService;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
 import pt.finances.management.repository.InvoiceProductRepository;
 import pt.finances.management.repository.ProductRepository;
@@ -49,6 +50,9 @@ class ProductPurchaseHistoryApiIntegrationTests {
 
     @Autowired
     private FinanceUnitRepository unitRepository;
+
+    @Autowired
+    private UnitService unitService;
 
     @Autowired
     private ProductRepository productRepository;
@@ -91,6 +95,9 @@ class ProductPurchaseHistoryApiIntegrationTests {
                 .password("{noop}password")
                 .name("Other User")
                 .build());
+        // Registration gives every user the default units (#53); these users are saved directly.
+        unitService.createDefaultUnits(currentUser);
+        unitService.createDefaultUnits(otherUser);
         banana = productRepository.save(product("Banana", currentUser));
         otherUsersBanana = productRepository.save(product("Banana", otherUser));
         continente = vendorRepository.save(Vendor.builder().name("Continente").user(currentUser).build());
@@ -167,7 +174,8 @@ class ProductPurchaseHistoryApiIntegrationTests {
                 .type(CategoryType.EXPENSE)
                 .user(user)
                 .build());
-        FinanceUnit unit = unitRepository.save(FinanceUnit.builder().name("kg").user(user).build());
+        FinanceUnit unit = unitRepository.findByUserIdAndNameIgnoreCase(user.getId(), "kg")
+                .orElseGet(() -> unitRepository.save(FinanceUnit.builder().name("kg").user(user).build()));
         return Product.builder()
                 .name(name)
                 .category(category)

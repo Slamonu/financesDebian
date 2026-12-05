@@ -12,6 +12,7 @@ import pt.finances.management.entity.FinanceUnit;
 import pt.finances.management.entity.User;
 import pt.finances.management.entity.Vendor;
 import pt.finances.management.repository.FinanceUnitRepository;
+import pt.finances.management.service.UnitService;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
 import pt.finances.management.repository.UserRepository;
 import pt.finances.management.repository.VendorRepository;
@@ -47,6 +48,9 @@ class InvoiceProductDocumentApiIntegrationTests {
     private FinanceUnitRepository unitRepository;
 
     @Autowired
+    private UnitService unitService;
+
+    @Autowired
     private JwtService jwtService;
 
     @Autowired
@@ -80,6 +84,9 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .build());
         currentVendor = vendorRepository.save(Vendor.builder().name("Mercadona").user(currentUser).build());
         otherVendor = vendorRepository.save(Vendor.builder().name("Continente").user(otherUser).build());
+        // Registration gives every user the default units (#53); these users are saved directly.
+        unitService.createDefaultUnits(currentUser);
+        unitService.createDefaultUnits(otherUser);
         currentUserToken = jwtService.generateToken(currentUser.getEmail());
         otherUserToken = jwtService.generateToken(otherUser.getEmail());
     }
