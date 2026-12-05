@@ -429,21 +429,32 @@ class ExpenseProfitApiIntegrationTests {
 
         mockMvc.perform(get("/api/units").header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(4)))
-                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.containsInAnyOrder("g", "kg", "l", "un.")));
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].name").value("l"));
     }
 
     @Test
-    void unitListingSeedsDefaultUnitsForCurrentUser() throws Exception {
+    void unitListingNeverCreatesUnits() throws Exception {
         mockMvc.perform(get("/api/units").header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(3)))
-                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.containsInAnyOrder("g", "kg", "un.")));
+                .andExpect(jsonPath("$", hasSize(0)));
 
-        assertThat(unitRepository.findAllByUserIdOrderByNameAsc(currentUser.getId()))
-                .extracting(FinanceUnit::getName)
-                .containsExactly("g", "kg", "un.");
-        assertThat(unitRepository.findAllByUserIdOrderByNameAsc(otherUser.getId())).isEmpty();
+        assertThat(unitRepository.findAllByUserIdOrderByNameAsc(currentUser.getId())).isEmpty();
+    }
+
+    @Test
+    void deletedDefaultUnitStaysDeleted() throws Exception {
+        unitRepository.save(unit("un.", currentUser));
+        FinanceUnit kilograms = unitRepository.save(unit("kg", currentUser));
+        unitRepository.save(unit("g", currentUser));
+
+        mockMvc.perform(delete("/api/units/{unitId}", kilograms.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/units").header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.containsInAnyOrder("g", "un.")));
     }
 
     @Test

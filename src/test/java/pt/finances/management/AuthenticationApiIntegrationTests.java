@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import pt.finances.management.entity.User;
 import pt.finances.management.repository.ExpenseRepository;
 import pt.finances.management.repository.FinanceCategoryRepository;
+import pt.finances.management.repository.FinanceUnitRepository;
 import pt.finances.management.repository.ProfitRepository;
 import pt.finances.management.repository.UserRepository;
 import pt.finances.management.security.JwtService;
@@ -46,6 +47,9 @@ class AuthenticationApiIntegrationTests {
     private FinanceCategoryRepository categoryRepository;
 
     @Autowired
+    private FinanceUnitRepository unitRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -59,6 +63,7 @@ class AuthenticationApiIntegrationTests {
         profitRepository.deleteAll();
         expenseRepository.deleteAll();
         categoryRepository.deleteAllInBatch();
+        unitRepository.deleteAllInBatch();
         userRepository.deleteAll();
     }
 
@@ -84,6 +89,19 @@ class AuthenticationApiIntegrationTests {
         assertThat(passwordEncoder.matches(RAW_PASSWORD, savedUser.getPassword())).isTrue();
         assertThat(savedUser.getRole()).isEqualTo("ROLE_USER");
         assertThat(response).doesNotContain(RAW_PASSWORD, savedUser.getPassword(), "password");
+    }
+
+    @Test
+    void registrationCreatesTheDefaultUnitsOnce() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerJson("John Smith", "john@example.com", RAW_PASSWORD)))
+                .andExpect(status().isCreated());
+
+        User savedUser = userRepository.findByEmailIgnoreCase("john@example.com").orElseThrow();
+        assertThat(unitRepository.findAllByUserIdOrderByNameAsc(savedUser.getId()))
+                .extracting(unit -> unit.getName())
+                .containsExactly("g", "kg", "un.");
     }
 
     @Test
