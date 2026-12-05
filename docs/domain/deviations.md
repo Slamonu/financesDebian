@@ -11,7 +11,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 | [DEV-03](#dev-03) | Category reference is optional in the database, and a missing id silently creates a category | Medium | #52 |
 | [DEV-04](#dev-04) | ~~Default units are re-created on every `GET /api/units`; deleted defaults come back~~ Resolved: created once, on registration (#53) | Resolved | #53 |
 | [DEV-05](#dev-05) | No `Money` value object or currency; extra decimals are rounded silently | Low | #54 |
-| [DEV-06](#dev-06) | Deleting a Category or Unit used by a Product fails only at the database foreign key (generic 409) | Medium | #55 |
+| [DEV-06](#dev-06) | ~~Deleting a Category or Unit used by a Product fails only at the database foreign key (generic 409)~~ Resolved: the services refuse with a clear message (#55) | Resolved | #55 |
 | [DEV-07](#dev-07) | Case-insensitive uniqueness is checked in services but database indexes are case-sensitive | Low | #56 |
 | [DEV-08](#dev-08) | Stored file types are taken from the client-declared `Content-Type` | Medium | #15 |
 | [DEV-09](#dev-09) | ~~Purchase invoices are not linked to Expenses or catalog Products~~ Resolved: lines link to Products (#69), Expenses can be created from invoices (#87) | Resolved | #57 |
@@ -80,7 +80,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 
 ## DEV-06
 
-**Missing "in use by Product" checks.**
+**Missing "in use by Product" checks.** *Resolved (#55): `CategoryService` and `UnitService` check `ProductRepository.existsByUserIdAndCategoryId` / `existsByUserIdAndUnitId` before deleting and answer 409 with "Category is used by catalog products" or "Unit is used by catalog products"; the foreign keys stay as a safety net.*
 
 - **Model:** a Category or Unit used by a Product can't be deleted, and the User is told why (INV-LED-8, INV-CAT-8).
 - **Code:** `CategoryService.isCategoryInUse` checks Expenses and Incomes only. `UnitService.deleteUnitForCurrentUser` checks nothing. Both rely on the foreign key, which `GlobalExceptionHandler` turns into a generic *"The request conflicts with an existing record"* (409).

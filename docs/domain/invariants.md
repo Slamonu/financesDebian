@@ -45,7 +45,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-LED-5** | A category's type and parent can't change after creation. | `Svc` | ⚠️ Service only (setters exist) |
 | **INV-LED-6** | A category with subcategories can't be deleted. | `Svc` + `DB` (self-FK) | ✅ |
 | **INV-LED-7** | A category used by any Expense or Income can't be deleted. | `Svc` + `DB` FK | ⚠️ The check also matches by *name*, so a category can be blocked by an unrelated record with the same name ([DEV-02](deviations.md#dev-02)) |
-| **INV-LED-8** | A category used by any Product can't be deleted. | `DB` FK only, which returns a generic 409 | ❌ [DEV-06](deviations.md#dev-06) |
+| **INV-LED-8** | A category used by any Product can't be deleted. | `Svc` (409 *"Category is used by catalog products"*) + `DB` FK | ✅ (#55) |
 
 ## Ledger — Expense and Income
 
@@ -74,7 +74,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-CAT-5** | A Product's category is an **EXPENSE** category of the same owner. | `Svc` | ⚠️ Service only |
 | **INV-CAT-6** | A Product's unit is a Unit of the same owner. | `Svc` + `DB` FK | ✅ |
 | **INV-CAT-7** | The default unit price, when present, is greater than 0, with at most 4 decimal places. | `DTO` + `Svc` + `DB` `NUMERIC(19,4)` | ⚠️ Extra decimals are rounded, not rejected |
-| **INV-CAT-8** | A Unit used by a Product can't be deleted. | `DB` FK only, which returns a generic 409 | ❌ [DEV-06](deviations.md#dev-06) |
+| **INV-CAT-8** | A Unit used by a Product can't be deleted. | `Svc` (409 *"Unit is used by catalog products"*) + `DB` FK | ✅ (#55) |
 
 ## Purchases
 
