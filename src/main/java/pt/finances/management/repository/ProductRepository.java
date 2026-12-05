@@ -16,4 +16,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     Optional<Product> findByIdAndUserId(Long id, Long userId);
 
     Optional<Product> findByUserIdAndNameIgnoreCase(Long userId, String name);
+
+    boolean existsByUserIdAndCategoryId(Long userId, Long categoryId);
+
+    boolean existsByUserIdAndUnitId(Long userId, Long unitId);
 }

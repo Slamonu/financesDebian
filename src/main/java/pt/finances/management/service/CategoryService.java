@@ -12,6 +12,7 @@ import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.CategoryMapper;
 import pt.finances.management.repository.ExpenseRepository;
 import pt.finances.management.repository.FinanceCategoryRepository;
+import pt.finances.management.repository.ProductRepository;
 import pt.finances.management.repository.ProfitRepository;
 
 import java.util.List;
@@ -23,17 +24,20 @@ public class CategoryService {
     private final FinanceCategoryRepository categoryRepository;
     private final ExpenseRepository expenseRepository;
     private final ProfitRepository profitRepository;
+    private final ProductRepository productRepository;
     private final CategoryMapper categoryMapper;
 
     public CategoryService(CurrentUserService currentUserService,
                            FinanceCategoryRepository categoryRepository,
                            ExpenseRepository expenseRepository,
                            ProfitRepository profitRepository,
+                           ProductRepository productRepository,
                            CategoryMapper categoryMapper) {
         this.currentUserService = currentUserService;
         this.categoryRepository = categoryRepository;
         this.expenseRepository = expenseRepository;
         this.profitRepository = profitRepository;
+        this.productRepository = productRepository;
         this.categoryMapper = categoryMapper;
     }
 
@@ -118,6 +122,10 @@ public class CategoryService {
 
         if (isCategoryInUse(user.getId(), category)) {
             throw new ConflictException("Category is still used by existing records");
+        }
+
+        if (productRepository.existsByUserIdAndCategoryId(user.getId(), category.getId())) {
+            throw new ConflictException("Category is used by catalog products");
         }
 
         categoryRepository.delete(category);

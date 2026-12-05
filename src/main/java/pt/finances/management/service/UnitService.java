@@ -9,6 +9,7 @@ import pt.finances.management.entity.User;
 import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.FinanceUnitRepository;
+import pt.finances.management.repository.ProductRepository;
 
 import java.util.List;
 import java.util.Locale;
@@ -20,11 +21,14 @@ public class UnitService {
 
     private final CurrentUserService currentUserService;
     private final FinanceUnitRepository unitRepository;
+    private final ProductRepository productRepository;
 
     public UnitService(CurrentUserService currentUserService,
-                       FinanceUnitRepository unitRepository) {
+                       FinanceUnitRepository unitRepository,
+                       ProductRepository productRepository) {
         this.currentUserService = currentUserService;
         this.unitRepository = unitRepository;
+        this.productRepository = productRepository;
     }
 
     /**
@@ -84,6 +88,9 @@ public class UnitService {
         User user = currentUserService.getCurrentUser();
         FinanceUnit unit = unitRepository.findByIdAndUserId(unitId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Unit not found"));
+        if (productRepository.existsByUserIdAndUnitId(user.getId(), unit.getId())) {
+            throw new ConflictException("Unit is used by catalog products");
+        }
         unitRepository.delete(unit);
     }
 
