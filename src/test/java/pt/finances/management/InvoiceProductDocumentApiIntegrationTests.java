@@ -380,7 +380,7 @@ class InvoiceProductDocumentApiIntegrationTests {
         mockMvc.perform(multipart("/api/invoice-products")
                         .param("vendorId", String.valueOf(currentVendor.getId()))
                         .param("purchaseDate", PURCHASE_DATE)
-                        .file(file("receipt.webp", "image/webp", "webp bytes".getBytes(StandardCharsets.UTF_8)))
+                        .file(file("receipt.webp", "image/webp", new byte[]{'R', 'I', 'F', 'F', 0x10, 0, 0, 0, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' '}))
                         .file(products("[{\"name\":\"Bread\",\"quantity\":1,\"unit\":\"un.\",\"unitPrice\":1.20}]"))
                         .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isCreated());

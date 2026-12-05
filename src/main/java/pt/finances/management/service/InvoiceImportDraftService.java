@@ -57,7 +57,7 @@ public class InvoiceImportDraftService {
 
         return new InvoiceImportDraftDTO(
                 file == null ? null : file.getOriginalFilename(),
-                file == null ? null : file.getContentType(),
+                UploadedFileTypes.detect(file).orElse(null),
                 sourceType(extraction),
                 value(merchant, PartyData::name),
                 firstNonBlank(value(merchant, PartyData::nif), value(fiscal, FiscalData::issuerNif)),

@@ -14,6 +14,7 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import pt.finances.management.service.UploadedFileTypes;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -109,10 +110,9 @@ public class FiscalDataExtractionService {
     }
 
     private String decodeQr(MultipartFile file) throws IOException {
-        String name = file.getOriginalFilename();
-        String contentType = file.getContentType();
         byte[] data = file.getBytes();
-        if (isPdf(name, contentType)) {
+        // The content decides (#15), not the declared type or the filename.
+        if (UploadedFileTypes.detect(data).filter(UploadedFileTypes.PDF::equals).isPresent()) {
             try (PDDocument document = Loader.loadPDF(data)) {
                 PDFRenderer renderer = new PDFRenderer(document);
                 int pages = Math.min(document.getNumberOfPages(), qrPdfMaxPages);
@@ -143,11 +143,6 @@ public class FiscalDataExtractionService {
         } catch (NotFoundException exception) {
             return null;
         }
-    }
-
-    private boolean isPdf(String name, String contentType) {
-        return "application/pdf".equalsIgnoreCase(contentType)
-                || (name != null && name.toLowerCase(Locale.ROOT).endsWith(".pdf"));
     }
 
     private BigDecimal firstMoney(Map<String, String> fields, String... keys) {

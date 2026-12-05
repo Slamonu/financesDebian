@@ -37,12 +37,6 @@ import java.util.stream.Collectors;
 public class InvoiceProductDocumentService {
 
     private static final long MAX_INVOICE_PRODUCT_DOCUMENT_BYTES = 20 * 1024 * 1024;
-    private static final List<String> SUPPORTED_INVOICE_PRODUCT_DOCUMENT_TYPES = List.of(
-            "application/pdf",
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-    );
 
     private final CurrentUserService currentUserService;
     private final InvoiceProductDocumentRepository documentRepository;
@@ -85,7 +79,7 @@ public class InvoiceProductDocumentService {
                                                                           List<InvoiceProductLineRequestDTO> products,
                                                                           Long vendorId,
                                                                           String purchaseDate) {
-        validateFile(file);
+        String detectedContentType = validateFile(file);
         User user = currentUserService.getCurrentUser();
         Vendor vendor = vendorService.requireCurrentUserVendor(user, vendorId);
         LocalDate normalizedPurchaseDate = parsePurchaseDate(purchaseDate);
@@ -98,7 +92,7 @@ public class InvoiceProductDocumentService {
             document.setVendor(vendor);
             document.setPurchaseDate(normalizedPurchaseDate);
             document.setOriginalFilename(normalizeFilename(file.getOriginalFilename()));
-            document.setContentType(file.getContentType());
+            document.setContentType(detectedContentType);
             document.setSizeBytes(file.getSize());
             document.setUploadedAt(Instant.now());
             document.setData(file.getBytes());
@@ -179,16 +173,18 @@ public class InvoiceProductDocumentService {
         return date;
     }
 
-    private void validateFile(MultipartFile file) {
+    /**
+     * @return the type detected from the file's content (#15); the declared type and the name are not trusted
+     */
+    private String validateFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Choose a PDF or image to upload");
         }
         if (file.getSize() > MAX_INVOICE_PRODUCT_DOCUMENT_BYTES) {
             throw new IllegalArgumentException("Invoice product document must be 20 MB or smaller");
         }
-        if (!SUPPORTED_INVOICE_PRODUCT_DOCUMENT_TYPES.contains(file.getContentType())) {
-            throw new IllegalArgumentException("Only PDF, JPEG, PNG, and WebP files are supported");
-        }
+        return UploadedFileTypes.detect(file)
+                .orElseThrow(() -> new IllegalArgumentException("Only PDF, JPEG, PNG, and WebP files are supported"));
     }
 
     private List<InvoiceProductLineRequestDTO> validateAndNormalizeProducts(List<InvoiceProductLineRequestDTO> products,

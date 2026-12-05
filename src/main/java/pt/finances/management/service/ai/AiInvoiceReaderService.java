@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import pt.finances.management.service.UploadedFileTypes;
 import pt.finances.management.dto.AiInvoiceLineItemDTO;
 import pt.finances.management.dto.AiInvoiceReaderResponseDTO;
 import pt.finances.management.exception.InvoiceReaderException;
@@ -54,49 +55,12 @@ public class AiInvoiceReaderService {
             throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "Could not read the uploaded file", exception);
         }
 
-        String detectedContentType = detectContentType(data);
+        String detectedContentType = UploadedFileTypes.detect(data).orElse("");
         if (!SUPPORTED_TYPES.contains(detectedContentType)) {
             throw new InvoiceReaderException(HttpStatus.BAD_REQUEST, "Only PDF, JPEG, PNG, and WebP invoice files are supported");
         }
 
         return new InvoiceFilePayload(normalizeFilename(file.getOriginalFilename(), detectedContentType), detectedContentType, data);
-    }
-
-    private String detectContentType(byte[] data) {
-        if (data == null || data.length < 12) {
-            return "";
-        }
-        if (data[0] == 0x25
-                && data[1] == 0x50
-                && data[2] == 0x44
-                && data[3] == 0x46
-                && data[4] == 0x2d) {
-            return "application/pdf";
-        }
-        if ((data[0] & 0xff) == 0xff && (data[1] & 0xff) == 0xd8 && (data[2] & 0xff) == 0xff) {
-            return "image/jpeg";
-        }
-        if ((data[0] & 0xff) == 0x89
-                && data[1] == 0x50
-                && data[2] == 0x4e
-                && data[3] == 0x47
-                && data[4] == 0x0d
-                && data[5] == 0x0a
-                && data[6] == 0x1a
-                && data[7] == 0x0a) {
-            return "image/png";
-        }
-        if (data[0] == 0x52
-                && data[1] == 0x49
-                && data[2] == 0x46
-                && data[3] == 0x46
-                && data[8] == 0x57
-                && data[9] == 0x45
-                && data[10] == 0x42
-                && data[11] == 0x50) {
-            return "image/webp";
-        }
-        return "";
     }
 
     private List<AiInvoiceLineItemDTO> normalizeItems(List<AiInvoiceLineItemDTO> items) {

@@ -65,12 +65,6 @@ public class InvoiceProductListingService {
     private static final int DEFAULT_SEMANTIC_REGION_OCR_PDF_DPI = 500;
     private static final double DEFAULT_SEMANTIC_REGION_OCR_SCALE_FACTOR = 2.0;
     private static final double DEFAULT_SEMANTIC_REGION_OCR_STOP_QUALITY = 0.88;
-    private static final List<String> SUPPORTED_CONTENT_TYPES = List.of(
-            MediaType.IMAGE_JPEG_VALUE,
-            MediaType.IMAGE_PNG_VALUE,
-            "image/webp",
-            MediaType.APPLICATION_PDF_VALUE
-    );
 
     private final String tesseractCommand;
     private final String tesseractLanguages;
@@ -195,18 +189,18 @@ public class InvoiceProductListingService {
     }
 
     public InvoiceExtractionResult extractProductListing(MultipartFile file) {
-        validateUpload(file);
+        String detectedContentType = validateUpload(file);
         Path jobDirectory = null;
 
         try {
             jobDirectory = Files.createTempDirectory("invoice-extraction-");
-            Path uploadedFile = jobDirectory.resolve("upload" + extensionFor(file));
+            Path uploadedFile = jobDirectory.resolve("upload" + extensionFor(detectedContentType));
             file.transferTo(uploadedFile);
 
             Map<String, String> toolVersions = toolVersions(jobDirectory);
-            ExtractionDocumentText extracted = MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())
+            ExtractionDocumentText extracted = UploadedFileTypes.PDF.equals(detectedContentType)
                     ? extractPdf(uploadedFile, jobDirectory, toolVersions)
-                    : extractImage(uploadedFile, jobDirectory, toolVersions, String.valueOf(file.getContentType()));
+                    : extractImage(uploadedFile, jobDirectory, toolVersions, detectedContentType);
             InvoiceExtractionResult firstPass = parse(extracted);
             if (!semanticRegionOcrEnabled
                     || extracted.primarySource() != EvidenceSource.OCR
@@ -1289,8 +1283,8 @@ public class InvoiceProductListingService {
         return command;
     }
 
-    private String extensionFor(MultipartFile file) {
-        return switch (String.valueOf(file.getContentType())) {
+    private String extensionFor(String contentType) {
+        return switch (contentType) {
             case MediaType.APPLICATION_PDF_VALUE -> ".pdf";
             case MediaType.IMAGE_PNG_VALUE -> ".png";
             case "image/webp" -> ".webp";
@@ -1298,16 +1292,18 @@ public class InvoiceProductListingService {
         };
     }
 
-    private void validateUpload(MultipartFile file) {
+    /**
+     * @return the type detected from the file's content (#15); the declared type and the name are not trusted
+     */
+    private String validateUpload(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Choose an invoice file to upload");
         }
         if (file.getSize() > MAX_UPLOAD_BYTES) {
             throw new IllegalArgumentException("Invoice file must be 20 MB or smaller");
         }
-        if (!SUPPORTED_CONTENT_TYPES.contains(file.getContentType())) {
-            throw new IllegalArgumentException("Only PDF, JPEG, PNG, and WebP invoice files are supported");
-        }
+        return UploadedFileTypes.detect(file)
+                .orElseThrow(() -> new IllegalArgumentException("Only PDF, JPEG, PNG, and WebP invoice files are supported"));
     }
 
     private void deleteDirectory(Path directory) {

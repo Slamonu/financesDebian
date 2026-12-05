@@ -32,12 +32,6 @@ import java.util.stream.Collectors;
 public class ExpenseService {
 
     private static final long MAX_INVOICE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
-    private static final List<String> SUPPORTED_INVOICE_ATTACHMENT_TYPES = List.of(
-            "application/pdf",
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-    );
 
     private final CurrentUserService currentUserService;
     private final ExpenseRepository expenseRepository;
@@ -167,7 +161,7 @@ public class ExpenseService {
 
     @Transactional
     public ExpenseResponseDTO saveInvoiceAttachmentForCurrentUser(Long expenseId, MultipartFile file) {
-        validateInvoiceAttachment(file);
+        String detectedContentType = validateInvoiceAttachment(file);
         User user = currentUserService.getCurrentUser();
         Expense expense = expenseRepository.findByIdAndUserId(expenseId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
@@ -177,7 +171,7 @@ public class ExpenseService {
                         .build());
         try {
             attachment.setOriginalFilename(normalizeAttachmentFilename(file.getOriginalFilename()));
-            attachment.setContentType(file.getContentType());
+            attachment.setContentType(detectedContentType);
             attachment.setSizeBytes(file.getSize());
             attachment.setUploadedAt(Instant.now());
             attachment.setData(file.getBytes());
@@ -250,16 +244,18 @@ public class ExpenseService {
         return normalized.isBlank() ? null : normalized;
     }
 
-    private void validateInvoiceAttachment(MultipartFile file) {
+    /**
+     * @return the type detected from the file's content (#15); the declared type and the name are not trusted
+     */
+    private String validateInvoiceAttachment(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Choose an invoice file to attach");
         }
         if (file.getSize() > MAX_INVOICE_ATTACHMENT_BYTES) {
             throw new IllegalArgumentException("Invoice attachment must be 20 MB or smaller");
         }
-        if (!SUPPORTED_INVOICE_ATTACHMENT_TYPES.contains(file.getContentType())) {
-            throw new IllegalArgumentException("Only PDF, JPEG, PNG, and WebP invoice attachments are supported");
-        }
+        return UploadedFileTypes.detect(file)
+                .orElseThrow(() -> new IllegalArgumentException("Only PDF, JPEG, PNG, and WebP invoice attachments are supported"));
     }
 
     private String normalizeAttachmentFilename(String filename) {
