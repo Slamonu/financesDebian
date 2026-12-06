@@ -3,6 +3,7 @@ package pt.finances.management.controller;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,6 +22,7 @@ import pt.finances.management.exception.EmailAlreadyRegisteredException;
 import pt.finances.management.exception.InvalidAuthenticationException;
 import pt.finances.management.exception.InvalidCredentialsException;
 import pt.finances.management.exception.ResourceNotFoundException;
+import pt.finances.management.exception.TooManyRequestsException;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -130,6 +132,16 @@ public class GlobalExceptionHandler {
                 .map(constant -> ((Enum<?>) constant).name())
                 .collect(Collectors.joining(", "));
         return message + ": must be one of " + acceptedValues;
+    }
+
+    /** Too many sign-in or sign-up attempts (#13): 429, with {@code Retry-After} in seconds. */
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponseDTO> handleTooManyRequests(TooManyRequestsException ex,
+                                                                  HttpServletRequest request) {
+        ResponseEntity<ErrorResponseDTO> error = buildApiError(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), request);
+        return ResponseEntity.status(error.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(error.getBody());
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

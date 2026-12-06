@@ -113,6 +113,12 @@
         if (response.status === 409) {
             return t("emailAlreadyRegistered", "An account with this email already exists");
         }
+        if (response.status === 429) {
+            // Too many sign-in or sign-up attempts (#13); Retry-After says how many seconds to wait.
+            const seconds = Number(response.headers.get("Retry-After")) || 60;
+            const minutes = Math.max(1, Math.ceil(seconds / 60));
+            return t("tooManyAttempts", "Too many attempts. Try again in {0} min.").replace("{0}", String(minutes));
+        }
         return body && body.message ? body.message : t("authenticationFailed", "Authentication failed");
     }
 
