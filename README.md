@@ -139,7 +139,7 @@ The skipped test is the PostgreSQL/Flyway Testcontainers test when Docker is not
 
 ### All suites, and the pre-push check
 
-`scripts/verify.sh` decides whether a commit is deployable. It builds the app once, then runs the backend tests (`mvnw verify`) and the browser tests (Playwright, against the built JAR on port 18080) in parallel, and prints which suite failed with the end of its log. Logs go to `target/verify/`.
+`scripts/verify.sh` decides whether a commit is deployable. It builds the app once, then runs the backend tests (`mvnw verify`), the browser tests (Playwright, against the built JAR on port 18080) and the deploy script tests (`src/test/shell`, plain bash against a fake `pg_dump` and a temporary folder) in parallel, and prints which suite failed with the end of its log. Logs go to `target/verify/`.
 
 ```bash
 bash scripts/verify.sh
@@ -372,6 +372,10 @@ An expense's optional `invoiceReviewMetadata` (what was confirmed when an invoic
 - Integration testing with MockMvc and Testcontainers.
 - Server-rendered UI with progressive JavaScript enhancement.
 - Internationalization and PWA fundamentals.
+
+## Backups
+
+On the Raspberry Pi, `deploy/backup.sh` (run nightly by `my-wallet-backup.timer`) dumps the database to a USB stick, keeps 14 daily and 8 weekly copies, copies the pre-deploy backups there too, and refuses to write anywhere but the stick. Setup, checks, a restore test and the full restore procedure are in [`docs/backup-and-restore.md`](docs/backup-and-restore.md).
 
 ## Continuous Integration
 

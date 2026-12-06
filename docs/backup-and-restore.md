@@ -1,0 +1,154 @@
+# Backup and restore (Raspberry Pi)
+
+How the production database on the Raspberry Pi is backed up, where the copies live, and how to restore one.
+Tracked in #19.
+
+## What is backed up
+
+`pg_dump -Fc` of the `mywallet` database: every table, including the invoice files, which are stored in the
+database as bytes (#16). A dump of the 24 MB database (December 2026) is a few tens of MB at most.
+
+There are two kinds of backup:
+
+| Kind | Made by | When | Where |
+| --- | --- | --- | --- |
+| Pre-deploy | `deploy/deploy.sh` | before every new release starts (Flyway may migrate) | `/opt/my-wallet/backups/` on the microSD card, newest 10 |
+| Daily | `deploy/backup.sh` | every night (`my-wallet-backup.timer`, 03:17 ± 10 min, or at the next boot if the Pi was off) | the USB stick |
+
+Every daily run also copies the pre-deploy backups to the stick, so the card is never the only copy.
+
+## Where the copies live
+
+A USB stick in the Pi, formatted ext4 with the label `MYWALLET-BKP` and mounted at `/mnt/my-wallet-backups`:
+
+```text
+/mnt/my-wallet-backups/
+  .my-wallet-backups                       marker file: proves the stick, not the microSD card, is mounted here
+  daily/mywallet-20261206-031702.dump      newest 14 (KEEP_DAILY)
+  daily/mywallet-20261206-031702.dump.sha256
+  weekly/…                                 the first daily of each ISO week, newest 8 (KEEP_WEEKLY)
+  pre-deploy/…                             copies of /opt/my-wallet/backups, newest 10 (KEEP_PRE_DEPLOY)
+```
+
+Each copy has a `.sha256` file next to it, so a copy damaged on the stick can be detected before it is restored.
+
+The script refuses to run when the marker file is missing. If the stick is unplugged or failed to mount,
+`/mnt/my-wallet-backups` is just an empty folder on the microSD card, and writing there would silently fill the card
+with copies that die with it.
+
+Before each backup the script checks the free space on the stick. If there is less than `MIN_FREE_MB` (200 MB)
+plus the size of the last dump, it deletes the oldest daily copies, one at a time, until there is room; it never
+deletes the newest daily copy. If that is still not enough, the backup fails instead of writing a truncated file.
+
+A dump is written to a temporary file, checked with `pg_restore --list` (a damaged or truncated dump fails this),
+and only then renamed into place.
+
+### What this protects against, and what it does not
+
+- Protected: the microSD card failing or getting corrupted; a bad migration or a mistaken delete (restore last
+  night's copy, or the copy taken before the release that broke things).
+- **Not protected yet**: anything that takes out the whole Pi at once (power surge, theft, water), and the stick
+  itself wearing out. #19 also asks for off-server or encrypted copies; that part is tracked separately.
+
+## One-time setup on the Pi
+
+**Formatting erases everything on the stick.** Check with `lsblk -f` that `/dev/sda1` is the stick (in December
+2026 it was the only `sda` device; the microSD card is `mmcblk0`).
+
+```bash
+# 1. Format the stick as ext4 and label it
+sudo umount /dev/sda1 2>/dev/null || true
+sudo mkfs.ext4 -L MYWALLET-BKP /dev/sda1
+
+# 2. Mount it by label on every boot; "nofail" lets the Pi boot without the stick
+sudo mkdir -p /mnt/my-wallet-backups
+echo 'LABEL=MYWALLET-BKP /mnt/my-wallet-backups ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2' \
+  | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload
+sudo mount /mnt/my-wallet-backups
+
+# 3. Mark it and lock it down (dumps contain all your financial data)
+sudo touch /mnt/my-wallet-backups/.my-wallet-backups
+sudo chmod 0700 /mnt/my-wallet-backups
+
+# 4. Install the script and the timer (from a checkout of this repository)
+sudo install -m 0755 deploy/backup.sh /usr/local/bin/my-wallet-backup
+sudo install -m 0644 deploy/my-wallet-backup.service deploy/my-wallet-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now my-wallet-backup.timer
+
+# 5. Take the first backup now and check it
+sudo systemctl start my-wallet-backup.service
+journalctl -u my-wallet-backup -n 20 --no-pager
+ls -lh /mnt/my-wallet-backups/daily
+```
+
+Settings can be changed in `/etc/my-wallet/backup.env` (see `deploy/backup.env.example`); without that file the
+defaults above apply.
+
+## Checking that backups run
+
+```bash
+systemctl list-timers my-wallet-backup.timer     # last and next run
+systemctl status my-wallet-backup.service        # "failed" if the last backup failed
+journalctl -u my-wallet-backup -n 50 --no-pager  # what it did
+ls -lht /mnt/my-wallet-backups/daily | head      # newest copies
+```
+
+A failed backup shows up in `systemctl --failed`.
+
+## Testing a restore (does not touch the live database)
+
+Restore a copy into a scratch database and compare row counts with the live one. Do this after the first backup
+and from time to time afterwards; a backup that has never been restored is not known to work.
+
+```bash
+dump=$(ls -t /mnt/my-wallet-backups/daily/*.dump | head -1)
+sudo sha256sum --check "$dump.sha256"
+
+sudo -u postgres createdb mywallet_restore_test
+sudo -u postgres pg_restore --dbname=mywallet_restore_test --exit-on-error "$dump"
+
+for t in $(sudo -u postgres psql -d mywallet -Atc "select tablename from pg_tables where schemaname = 'public' order by 1"); do
+  live=$(sudo -u postgres psql -d mywallet -Atc "select count(*) from public.\"$t\"")
+  restored=$(sudo -u postgres psql -d mywallet_restore_test -Atc "select count(*) from public.\"$t\"")
+  printf '%-40s %8s %8s %s\n' "$t" "$live" "$restored" "$([ "$live" = "$restored" ] && echo ok || echo DIFFERENT)"
+done
+
+sudo -u postgres dropdb mywallet_restore_test
+```
+
+Counts can differ only by what was recorded in the app after the dump was taken.
+
+## Restoring the live database
+
+Use this when the data is wrong or lost. The current database is kept under another name until you are sure.
+
+```bash
+dump=/mnt/my-wallet-backups/daily/mywallet-YYYYMMDD-HHMMSS.dump   # the copy to restore
+sudo sha256sum --check "$dump.sha256"
+
+# 1. Stop the app, and the auto-deploy so it does not restart the app halfway
+sudo systemctl stop my-wallet-deploy.timer my-wallet
+
+# 2. Keep the current database, then create an empty one
+sudo -u postgres psql -c "ALTER DATABASE mywallet RENAME TO mywallet_before_restore_$(date +%Y%m%d)"
+sudo -u postgres createdb --owner=mywallet mywallet
+
+# 3. Restore (as postgres, so tables keep their owner, mywallet)
+sudo -u postgres pg_restore --dbname=mywallet --exit-on-error "$dump"
+
+# 4. Start again and check
+sudo systemctl start my-wallet my-wallet-deploy.timer
+curl -fsS http://127.0.0.1:8080/actuator/health
+```
+
+Then open the app and check the data. If the restored copy is from an older release than the one installed,
+Flyway migrates it forward on startup. Once you are sure, drop the kept database:
+
+```bash
+sudo -u postgres dropdb mywallet_before_restore_YYYYMMDD
+```
+
+To undo the restore instead: stop the app, drop `mywallet`, rename `mywallet_before_restore_YYYYMMDD` back to
+`mywallet` and start the app.
