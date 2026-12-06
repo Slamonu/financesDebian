@@ -2997,3 +2997,14 @@ a.secondary-action {
 .history-filters > div {
     flex: 0 1 280px;
 }
+
+/* Try the demo on the login page (#96) */
+.demo-entry {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.demo-entry .secondary-action {
+    width: 100%;
+}

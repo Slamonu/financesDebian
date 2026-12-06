@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.example</groupId>
 	<artifactId>my-wallet</artifactId>
-	<version>1.3.2-SNAPSHOT</version>
+	<version>1.4.0-SNAPSHOT</version>
 	<name>My Wallet</name>
 	<description>Personal finance dashboard for tracking expenses, income, categories, and savings.</description>
 	<url/>

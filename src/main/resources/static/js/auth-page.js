@@ -8,6 +8,8 @@
     const showLoginButton = document.getElementById("showLogin");
     const showRegisterButton = document.getElementById("showRegister");
     const inviteNotice = document.getElementById("inviteNotice");
+    // Shown only when the demo account is on (#96).
+    const tryDemoButton = document.getElementById("tryDemo");
     // /login?invite=<token>: someone was invited to a shared account and registers into it (#94).
     const inviteToken = new URLSearchParams(window.location.search).get("invite");
 
@@ -25,6 +27,11 @@
         showRegisterButton.addEventListener("click", function () {
             setMode("register");
         });
+        if (tryDemoButton) {
+            tryDemoButton.addEventListener("click", function () {
+                authenticate("/api/auth/demo", {}, t("signingIn", "Signing in..."));
+            });
+        }
         if (inviteToken) {
             setMode("register");
             if (inviteNotice) {

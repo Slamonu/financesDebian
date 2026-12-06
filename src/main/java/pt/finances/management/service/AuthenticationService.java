@@ -101,6 +101,11 @@ public class AuthenticationService {
         return toAuthenticationResponse(user);
     }
 
+    /** A session for a user who was let in some other way than by password, i.e. the demo account (#96). */
+    public AuthenticationResponseDTO signInAs(User user) {
+        return toAuthenticationResponse(user);
+    }
+
     private AuthenticationResponseDTO toAuthenticationResponse(User user) {
         return new AuthenticationResponseDTO(
                 jwtService.generateToken(user.getEmail()),

@@ -57,6 +57,10 @@
 
                 <button type="submit" th:text="#{auth.signIn}">Sign in</button>
             </form>
+            <div class="demo-entry" th:if="${demoEnabled}">
+                <button id="tryDemo" class="secondary-action" type="button" th:text="#{auth.tryDemo}">Try the demo</button>
+                <p class="field-hint" th:text="#{auth.demoHint}">Sample data that anyone can change. It goes back to the start every night.</p>
+            </div>
         </div>
 
         <div id="registerPanel" hidden>
