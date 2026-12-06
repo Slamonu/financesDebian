@@ -7,6 +7,7 @@
 #   2. Run the suites in parallel:
 #        backend   ./mvnw verify: unit + integration tests, JaCoCo report
 #        browser   Playwright page tests against the built JAR on a spare port (API mocked)
+#        scripts   bash tests for the Raspberry Pi scripts in deploy/ (fake pg_dump, temporary folders)
 #   3. Fail if any suite failed, printing the end of its log.
 #
 # Usage:  bash scripts/verify.sh         (from anywhere inside the repo)
@@ -78,7 +79,11 @@ run_browser() {
   E2E_BASE_URL="http://127.0.0.1:$PORT" npx playwright test --reporter=line
 }
 
-names=(backend browser)
+run_scripts() {
+  bash "$ROOT/src/test/shell/backup_test.sh"
+}
+
+names=(backend browser scripts)
 pids=()
 say "Running ${#names[@]} suites in parallel: ${names[*]}"
 for name in "${names[@]}"; do
