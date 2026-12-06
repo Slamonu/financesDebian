@@ -26,7 +26,11 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - The dashboard's Financial Overview chart opens on the current year (the Year filter is filled in, so All data is off and disabled); press Clear to see every year again. The totals and the savings chart always cover all records.
 - Clickable dashboard bars: an Expense or Income bar opens the Expenses or Incomes page filtered to that bar's day, month or year (both pages read their filters from the address, e.g. `/expenses?dateFrom=2026-08-31&dateTo=2026-10-01` for September 2026).
 - Search and filter controls for transaction history; the Expenses, Incomes and dashboard chart filters apply as soon as one changes, with no Apply button. The Subcategory filter names each subcategory's category (`Category / Subcategory`), so subcategories with the same name in different categories can be told apart.
+- Product catalog: each product has a name, an expense category, a unit and an optional default unit price and notes, and shows its purchases per vendor (how many, the last date and the last price paid). Vendors are one per store or branch (name, NIF, location); units are per account.
 - Purchase invoices (store, date, file and product lines) linked to catalog products, so prices can be compared per product and store.
+- Invoice import drafts: upload a receipt (PDF or photo) and get a draft (merchant and NIF, invoice number and dates, totals and lines) to review before it is saved as a purchase invoice. Files are read on the server with local tools (PDF text extraction, Tesseract OCR); nothing is sent to an external service.
+- Optional local AI stage for invoice processing (`invoice.ai.*`, off by default): the OCR text is sent to an OpenAI-compatible server you run yourself, such as llama.cpp or Ollama. It is experimental: its answer is not used yet (#18).
+- Login and register are rate limited per account and per client address (#13).
 - Expenses created from a purchase invoice: the expense keeps the invoice, its amount is the invoice total, and the expense list expands to every line bought. Such an expense has no category of its own: each item takes the category of its catalog product, and the category filter shows only the matching items and their subtotal. In the lists, all of its categories are shown (largest subtotal first) and, like long descriptions, wrap onto several lines instead of widening the table, so there's no sideways scrolling.
 - Invoice PDF reader for local Tesseract OCR and raw text review.
 - Portuguese and English UI localization.
@@ -235,7 +239,15 @@ INVOICE_OCR_PDF_DPI=300
 INVOICE_OCR_RAW_PDF_MAX_PAGES=10
 INVOICE_OCR_RAW_MAX_FILE_SIZE_BYTES=10485760
 INVOICE_OCR_TIMEOUT_SECONDS=60
+INVOICE_AI_ENABLED=false                      optional local AI stage (experimental, #18)
+INVOICE_AI_BASE_URL=http://127.0.0.1:1234     an OpenAI-compatible server you run (llama.cpp, Ollama, ...)
+INVOICE_AI_MODEL=local-invoice-extractor
+INVOICE_AI_TIMEOUT_SECONDS=60
+INVOICE_AI_MAX_TEXT_CHARS=24000
 ```
+
+`OPENAI_API_KEY`, `OPENAI_INVOICE_MODEL` and `OPENAI_TIMEOUT_SECONDS` are still read, but no feature uses them since
+invoice reading moved to local OCR; removing them and the code behind them is #26.
 
 The Invoice Reader page runs local PDF OCR through Tesseract and does not require `OPENAI_API_KEY`. Install the Tesseract command line package and the configured language data on the server before using it.
 
@@ -342,10 +354,38 @@ DELETE /api/profits/{profitId}
 Categories:
 
 ```text
-GET    /api/categories
-POST   /api/categories
+GET    /api/categories?type=EXPENSE|INCOME     type is optional; any other value is a 400 listing the accepted ones
+POST   /api/categories                         name, type, optional parentCategoryId and excludedFromCharts
 PUT    /api/categories/{categoryId}
-DELETE /api/categories/{categoryId}
+DELETE /api/categories/{categoryId}            409 while a catalog product uses it
+```
+
+Units, products and vendors (catalog):
+
+```text
+GET    /api/units                              the account's units; never creates any (#53)
+POST   /api/units                              name
+PUT    /api/units/{unitId}
+DELETE /api/units/{unitId}                     409 while a catalog product uses it
+
+GET    /api/products                           each with categoryPath, unitName and purchases per vendor
+POST   /api/products                           name, categoryId (an expense category), unitId, optional defaultUnitPrice (up to 4 decimals) and notes
+PUT    /api/products/{productId}
+DELETE /api/products/{productId}
+
+GET    /api/vendors                            each with purchaseInvoiceCount
+POST   /api/vendors                            name, optional nif and location
+PUT    /api/vendors/{vendorId}
+DELETE /api/vendors/{vendorId}
+```
+
+Invoice reading (multipart uploads; only real PDF, JPEG, PNG and WebP files are accepted, #15):
+
+```text
+POST /api/invoices/import-draft                 file: a draft to review before saving a purchase invoice
+POST /api/invoices/process                      file: the full local pipeline (OCR, fiscal QR data, optional AI stage,
+                                                merchant recognition, validation) with a decision and warnings
+POST /api/invoices/product-listing              image: OCR text and product lines only (not used by the pages)
 ```
 
 AI invoice reader:
