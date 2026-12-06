@@ -223,6 +223,12 @@ Optional environment variables:
 SERVER_PORT=8080
 SERVER_ADDRESS=127.0.0.1
 JWT_EXPIRATION_SECONDS=3600
+RATE_LIMIT_ENABLED=true
+RATE_LIMIT_LOGIN_FAILURES_PER_ACCOUNT=5
+RATE_LIMIT_LOGIN_FAILURES_PER_ADDRESS=20
+RATE_LIMIT_LOGIN_WINDOW_MINUTES=15
+RATE_LIMIT_REGISTRATIONS_PER_ADDRESS=5
+RATE_LIMIT_REGISTRATION_WINDOW_MINUTES=60
 INVOICE_OCR_TESSERACT_COMMAND=tesseract
 INVOICE_OCR_TESSERACT_LANGUAGES=por+eng
 INVOICE_OCR_PDF_DPI=300
@@ -257,6 +263,12 @@ POST /api/auth/register      optional inviteToken joins the inviter's shared acc
 POST /api/auth/login
 GET  /api/auth/me            includes accountOwner (true for the owner of the shared account)
 ```
+
+Login and register are rate limited (#13). After 5 failed logins for one account, or 20 from one client address, within
+15 minutes, further logins for that account or from that address answer `429 Too Many Requests` with a `Retry-After`
+header (seconds) until the oldest counted failure is 15 minutes old; a successful login clears the account's count.
+One client address can register 5 times an hour. Failed logins are logged with the account and the address, never
+the password. The limits are the `RATE_LIMIT_*` variables above.
 
 Shared account:
 

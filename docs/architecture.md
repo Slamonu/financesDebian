@@ -234,7 +234,14 @@ Security is configured in `SecurityConfig`.
 
 - CSRF, form login, and HTTP Basic are disabled because the API is stateless.
 - Session creation policy is `STATELESS`.
-- `/api/auth/register` and `/api/auth/login` are public.
+- `/api/auth/register` and `/api/auth/login` are public, and rate limited (#13) by `AuthenticationRateLimiter`:
+  failed logins are counted per account and per client address, registrations per client address, in a sliding
+  window, in memory (one app instance; a restart clears the counts). Over a limit the request is refused before the
+  password is checked, with HTTP 429 and `Retry-After`. Failed logins are logged with the account and the address,
+  never the password.
+- The client address is the TCP peer (`getRemoteAddr()`); forwarded headers are not trusted. Behind a reverse proxy
+  on the same machine every request has the proxy's address, so the per-address limits then apply to all clients
+  together and the per-account limit is the one that tells clients apart.
 - finance, product, invoice, unit, and AI API routes require authentication.
 - static assets, PWA files, login pages, page shells, and health checks are public.
 
@@ -596,6 +603,7 @@ Local development uses `schema.sql`, `data.sql` and the local-only `seed/dev-cat
 - a query parameter or path variable whose value cannot be converted to its type (an unknown enum value such as `GET /api/categories?type=PROFIT`, or text where an id is expected) becomes HTTP 400 naming the parameter, and for enums the accepted values; the rejected value is not echoed back (#95)
 - oversized multipart uploads become HTTP 413 when detected by multipart handling
 - invalid authentication and credentials become HTTP 401
+- too many failed logins or registrations become HTTP 429 with a `Retry-After` header in seconds (#13)
 - duplicate email and domain conflicts become HTTP 409
 - missing resources become HTTP 404
 - unexpected API errors become HTTP 500 with a generic message
