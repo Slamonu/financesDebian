@@ -31,6 +31,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Invoice import drafts: upload a receipt (PDF or photo) and get a draft (merchant and NIF, invoice number and dates, totals and lines) to review before it is saved as a purchase invoice. Files are read on the server with local tools (PDF text extraction, Tesseract OCR); nothing is sent to an external service.
 - Optional local AI stage for invoice processing (`invoice.ai.*`, off by default): the OCR text is sent to an OpenAI-compatible server you run yourself, such as llama.cpp or Ollama. It is experimental: its answer is not used yet (#18).
 - Login and register are rate limited per account and per client address (#13).
+- Optional demo account (#96): a **Try the demo** button on the login page opens an account full of realistic sample data that anyone can change; every night it is emptied and filled again. See [Demo account](#demo-account).
 - Expenses created from a purchase invoice: the expense keeps the invoice, its amount is the invoice total, and the expense list expands to every line bought. Such an expense has no category of its own: each item takes the category of its catalog product, and the category filter shows only the matching items and their subtotal. In the lists, all of its categories are shown (largest subtotal first) and, like long descriptions, wrap onto several lines instead of widening the table, so there's no sideways scrolling.
 - Invoice PDF reader for local Tesseract OCR and raw text review.
 - Portuguese and English UI localization.
@@ -239,6 +240,8 @@ INVOICE_OCR_PDF_DPI=300
 INVOICE_OCR_RAW_PDF_MAX_PAGES=10
 INVOICE_OCR_RAW_MAX_FILE_SIZE_BYTES=10485760
 INVOICE_OCR_TIMEOUT_SECONDS=60
+DEMO_ENABLED=false                            the demo account and its login-page button (#96)
+DEMO_RESET_CRON=0 30 4 * * *                  when the demo account is reset (Spring cron, Europe/Lisbon time)
 INVOICE_AI_ENABLED=false                      optional local AI stage (experimental, #18)
 INVOICE_AI_BASE_URL=http://127.0.0.1:1234     an OpenAI-compatible server you run (llama.cpp, Ollama, ...)
 INVOICE_AI_MODEL=local-invoice-extractor
@@ -274,6 +277,7 @@ Authentication:
 POST /api/auth/register      optional inviteToken joins the inviter's shared account
 POST /api/auth/login
 GET  /api/auth/me            includes accountOwner (true for the owner of the shared account)
+POST /api/auth/demo          signs in to the demo account (#96); 404 unless DEMO_ENABLED=true
 ```
 
 Login and register are rate limited (#13). After 5 failed logins for one account, or 20 from one client address, within
@@ -424,6 +428,28 @@ An expense's optional `invoiceReviewMetadata` (what was confirmed when an invoic
 - Integration testing with MockMvc and Testcontainers.
 - Server-rendered UI with progressive JavaScript enhancement.
 - Internationalization and PWA fundamentals.
+
+## Demo account
+
+To show the app to other people without showing your data, turn on the demo account (#96):
+
+1. On the Pi, add `DEMO_ENABLED=true` to `/etc/my-wallet/my-wallet.env`.
+2. `sudo systemctl restart my-wallet`.
+
+The login page then shows **Try the demo**. It signs in to the account `demo@my-wallet.invalid` without a password (the
+account has a random password nobody knows, so it can't be used any other way), and visitors can add, edit and delete
+anything in it. The account holds about six months of expenses and incomes up to today, categories with
+subcategories, units, three vendors, ten catalog products and two purchase invoices, one of them with its expense.
+
+The demo account is a normal account, so nothing in it is shared with real accounts and nothing from real accounts
+shows in it. Every night (04:30, `DEMO_RESET_CRON`) it is emptied and filled again with fresh dates; people who joined it
+through an invite link are removed. When the app starts with the demo on and the account doesn't exist yet, it is
+created and filled at once.
+
+The reset only deletes rows whose account owner is the demo user, and it refuses to run unless the demo email ends in
+`.invalid` (a domain reserved so that no real address can have it) and the demo user owns its account. Turning the demo
+off (`DEMO_ENABLED=false`) hides the button and answers `404` on `POST /api/auth/demo`; the account and its data stay
+until you turn it on again.
 
 ## Backups
 

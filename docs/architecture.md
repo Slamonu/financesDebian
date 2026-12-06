@@ -239,6 +239,11 @@ Security is configured in `SecurityConfig`.
   window, in memory (one app instance; a restart clears the counts). Over a limit the request is refused before the
   password is checked, with HTTP 429 and `Retry-After`. Failed logins are logged with the account and the address,
   never the password.
+- `/api/auth/demo` is public and signs in to the demo account (#96) when `demo.enabled` is true; otherwise it is a
+  404. The demo account is an ordinary account; `DemoAccountService` creates it, and every night `DemoResetScheduler`
+  empties it (`DemoDataEraser`, rows whose `USER_ID` is the demo user, plus members who joined it) and fills it again
+  (`DemoDataSeeder`). The reset refuses to run unless the demo email ends in `.invalid` and the demo user owns its
+  account.
 - The client address is the TCP peer (`getRemoteAddr()`); forwarded headers are not trusted. Behind a reverse proxy
   on the same machine every request has the proxy's address, so the per-address limits then apply to all clients
   together and the per-account limit is the one that tells clients apart.
