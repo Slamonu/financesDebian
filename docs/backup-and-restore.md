@@ -12,10 +12,13 @@ There are two kinds of backup:
 
 | Kind | Made by | When | Where |
 | --- | --- | --- | --- |
-| Pre-deploy | `deploy/deploy.sh` | before every new release starts (Flyway may migrate) | `/opt/my-wallet/backups/` on the microSD card, newest 10 |
+| Pre-deploy | `deploy/deploy.sh`, through `my-wallet-backup --pre-deploy <tag>` | before every new release starts (Flyway may migrate) | the USB stick, `pre-deploy/`, newest 10; on the microSD card (`/opt/my-wallet/backups/`) only if the stick is missing |
 | Daily | `deploy/backup.sh` | every night (`my-wallet-backup.timer`, 03:17 ± 10 min, or at the next boot if the Pi was off) | the USB stick |
 
-Every daily run also copies the pre-deploy backups to the stick, so the card is never the only copy.
+Both write straight to the stick, so backups add almost no writes to the microSD card: `pg_dump` streams into a
+temporary file on the stick, which is checked and renamed there. The card only gets a dump when a release is
+deployed while the stick is missing; the next nightly run copies any such dump to the stick, so the card is never
+the only copy.
 
 ## Where the copies live
 
@@ -27,7 +30,8 @@ A USB stick in the Pi, formatted ext4 with the label `MYWALLET-BKP` and mounted 
   daily/mywallet-20261206-031702.dump      newest 14 (KEEP_DAILY)
   daily/mywallet-20261206-031702.dump.sha256
   weekly/…                                 the first daily of each ISO week, newest 8 (KEEP_WEEKLY)
-  pre-deploy/…                             copies of /opt/my-wallet/backups, newest 10 (KEEP_PRE_DEPLOY)
+  pre-deploy/mywallet-before-build-12-20261206-131500.dump
+                                           one per release, newest 10 (KEEP_PRE_DEPLOY)
 ```
 
 Each copy has a `.sha256` file next to it, so a copy damaged on the stick can be detected before it is restored.
@@ -73,9 +77,10 @@ sudo chmod 0700 /mnt/my-wallet-backups
 
 # 4. Install the script and the timer. The Pi has no checkout of the repository, so first copy the files
 #    from the PC, in the repository folder (PowerShell or Git Bash):
-#      scp deploy/backup.sh deploy/my-wallet-backup.service deploy/my-wallet-backup.timer slamonu@raspberry:/tmp/
-#    then, on the Pi:
+#      scp deploy/backup.sh deploy/deploy.sh deploy/my-wallet-backup.service deploy/my-wallet-backup.timer slamonu@raspberry:/tmp/
+#    then, on the Pi (deploy.sh is reinstalled because it now backs up to the stick through my-wallet-backup):
 sudo install -m 0755 /tmp/backup.sh /usr/local/bin/my-wallet-backup
+sudo install -m 0755 /tmp/deploy.sh /usr/local/bin/my-wallet-deploy
 sudo install -m 0644 /tmp/my-wallet-backup.service /tmp/my-wallet-backup.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now my-wallet-backup.timer
@@ -85,6 +90,9 @@ sudo systemctl start my-wallet-backup.service
 journalctl -u my-wallet-backup -n 20 --no-pager
 ls -lh /mnt/my-wallet-backups/daily
 ```
+
+Pre-deploy dumps already on the card from before this setup are copied to the stick by the first nightly run; after
+that they can be deleted with `sudo rm /opt/my-wallet/backups/*.dump`.
 
 Settings can be changed in `/etc/my-wallet/backup.env` (see `deploy/backup.env.example`); without that file the
 defaults above apply.

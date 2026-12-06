@@ -375,7 +375,7 @@ An expense's optional `invoiceReviewMetadata` (what was confirmed when an invoic
 
 ## Backups
 
-On the Raspberry Pi, `deploy/backup.sh` (run nightly by `my-wallet-backup.timer`) dumps the database to a USB stick, keeps 14 daily and 8 weekly copies, copies the pre-deploy backups there too, and refuses to write anywhere but the stick. Setup, checks, a restore test and the full restore procedure are in [`docs/backup-and-restore.md`](docs/backup-and-restore.md).
+On the Raspberry Pi, `deploy/backup.sh` (run nightly by `my-wallet-backup.timer`) dumps the database to a USB stick and keeps 14 daily and 8 weekly copies; `deploy/deploy.sh` puts its pre-deploy backup there too, so backups add almost no writes to the microSD card. The script refuses to write anywhere but the stick. Setup, checks, a restore test and the full restore procedure are in [`docs/backup-and-restore.md`](docs/backup-and-restore.md).
 
 ## Continuous Integration
 
