@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import pt.finances.management.dto.ErrorResponseDTO;
 import pt.finances.management.exception.ConflictException;
 import pt.finances.management.exception.ForbiddenException;
@@ -22,6 +23,7 @@ import pt.finances.management.exception.InvalidCredentialsException;
 import pt.finances.management.exception.ResourceNotFoundException;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.stream.Collectors;
 
 @ControllerAdvice
@@ -99,6 +101,35 @@ public class GlobalExceptionHandler {
         }
         model.addAttribute("errorMessage", ex.getMessage());
         return "error";
+    }
+
+    /**
+     * A query parameter or path variable that cannot be converted to its declared type (#95), for example
+     * {@code GET /api/categories?type=PROFIT} or {@code DELETE /api/categories/abc}. Without this handler it falls
+     * through to {@link #handleAllExceptions} and becomes a 500. The rejected value is not echoed back; for enums
+     * the accepted values are listed.
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public Object handleArgumentTypeMismatch(MethodArgumentTypeMismatchException ex, Model model,
+                                             HttpServletRequest request) {
+        String message = describeTypeMismatch(ex);
+        if (isApiRequest(request)) {
+            return buildApiError(HttpStatus.BAD_REQUEST, message, request);
+        }
+        model.addAttribute("errorMessage", message);
+        return "error";
+    }
+
+    private String describeTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        String message = "Invalid value for " + ex.getName();
+        Class<?> requiredType = ex.getRequiredType();
+        if (requiredType == null || !requiredType.isEnum()) {
+            return message;
+        }
+        String acceptedValues = Arrays.stream(requiredType.getEnumConstants())
+                .map(constant -> ((Enum<?>) constant).name())
+                .collect(Collectors.joining(", "));
+        return message + ": must be one of " + acceptedValues;
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
