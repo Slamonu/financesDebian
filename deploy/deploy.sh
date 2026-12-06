@@ -4,7 +4,8 @@
 # Runs on the Raspberry Pi (as root, from my-wallet-deploy.timer).
 # 1. Asks GitHub for the latest release.
 # 2. If it's newer than what's installed: downloads the JAR, verifies its SHA-256,
-#    backs up the database, switches to the new JAR and restarts the service.
+#    backs up the database (to the USB stick through my-wallet-backup, or to the microSD card if the stick is
+#    missing), switches to the new JAR and restarts the service.
 # 3. Health-checks the app; if it doesn't come up, switches back to the previous JAR.
 #
 # Settings live in /etc/my-wallet/deploy.env (see deploy.env.example).
@@ -26,6 +27,7 @@ HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/actuator/health}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-10}"
+BACKUP_CMD="${BACKUP_CMD:-/usr/local/bin/my-wallet-backup}"
 ASSET_NAME="my-wallet.jar"
 
 RELEASES="$APP_DIR/releases"
@@ -98,19 +100,26 @@ mkdir -p "$new_dir"
 install -o root -g "$APP_GROUP" -m 0640 "$tmp/$ASSET_NAME" "$new_dir/$ASSET_NAME"
 
 # --- 3. Back up the database (Flyway may migrate it on startup) ---------------
-mkdir -p "$BACKUPS"
-chmod 0700 "$BACKUPS"
-backup="$BACKUPS/$DB_NAME-before-$tag-$(date +%Y%m%d-%H%M%S).dump"
-if runuser -u postgres -- pg_dump -Fc "$DB_NAME" >"$backup"; then
-  chmod 0600 "$backup"
-  log "database backed up to $backup"
+# Straight to the USB stick (docs/backup-and-restore.md), so the microSD card isn't worn by a full dump per
+# release. Only if that fails (stick missing, my-wallet-backup not installed) does the dump go to the card.
+if [[ -x $BACKUP_CMD ]] && "$BACKUP_CMD" --pre-deploy "$tag"; then
+  backup="the USB stick (pre-deploy/$DB_NAME-before-$tag-*.dump)"
 else
-  rm -f "$backup"
-  die "database backup failed; not deploying $tag"
+  log "WARNING: could not back up to the USB stick; backing up to the microSD card instead"
+  mkdir -p "$BACKUPS"
+  chmod 0700 "$BACKUPS"
+  backup="$BACKUPS/$DB_NAME-before-$tag-$(date +%Y%m%d-%H%M%S).dump"
+  if runuser -u postgres -- pg_dump -Fc "$DB_NAME" >"$backup"; then
+    chmod 0600 "$backup"
+    log "database backed up to $backup"
+  else
+    rm -f "$backup"
+    die "database backup failed; not deploying $tag"
+  fi
+  # Keep only the newest backups on the card.
+  find "$BACKUPS" -maxdepth 1 -name '*.dump' -printf '%T@ %p\n' | sort -rn \
+    | tail -n +"$((KEEP_BACKUPS + 1))" | cut -d' ' -f2- | xargs -r rm -f --
 fi
-# Keep only the newest backups.
-find "$BACKUPS" -maxdepth 1 -name '*.dump' -printf '%T@ %p\n' | sort -rn \
-  | tail -n +"$((KEEP_BACKUPS + 1))" | cut -d' ' -f2- | xargs -r rm -f --
 
 # --- 4. Switch and restart -----------------------------------------------------
 previous_jar=$(readlink -f "$CURRENT_LINK" 2>/dev/null || true)

@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # FinancesDebian nightly database backup (#19). See docs/backup-and-restore.md.
 #
-# Runs on the Raspberry Pi (as root, from my-wallet-backup.timer).
+# Runs on the Raspberry Pi as root, in two ways:
+#   my-wallet-backup                     nightly, from my-wallet-backup.timer: steps 1-5
+#   my-wallet-backup --pre-deploy <tag>  from deploy.sh before a release starts: steps 1-3 into pre-deploy/, then
+#                                        keeps the newest KEEP_PRE_DEPLOY copies. Waits for a running nightly backup
+#                                        instead of skipping, so a release never starts without its backup.
+# Both write straight to the stick, so backups add almost no writes to the microSD card.
+#
 # 1. Checks that the USB stick is mounted (its marker file), so copies never land on the microSD card.
 # 2. Makes room: while free space is below MIN_FREE_MB plus the size of the last dump, deletes the oldest daily
 #    copy (never the newest one).
@@ -12,6 +18,21 @@
 # Settings live in /etc/my-wallet/backup.env (see backup.env.example). PG_DUMP_CMD, PG_RESTORE_CMD, FREE_KB_CMD,
 # LOCK_FILE and BACKUP_DATE exist so src/test/shell/backup_test.sh can run this without PostgreSQL or root.
 set -euo pipefail
+
+log() { echo "[backup] $*"; }
+die() { echo "[backup] ERROR: $*" >&2; exit 1; }
+
+mode=nightly
+release_tag=
+case "${1:-}" in
+  "") ;;
+  --pre-deploy)
+    mode=pre-deploy
+    release_tag="${2:-}"
+    [[ $release_tag =~ ^[A-Za-z0-9._-]+$ ]] || die "invalid release tag '$release_tag' (usage: $0 --pre-deploy <tag>)"
+    ;;
+  *) die "unknown argument '$1' (usage: $0 [--pre-deploy <tag>])" ;;
+esac
 
 BACKUP_CONFIG="${BACKUP_CONFIG:-/etc/my-wallet/backup.env}"
 if [[ -r $BACKUP_CONFIG ]]; then
@@ -30,15 +51,13 @@ PG_DUMP_CMD="${PG_DUMP_CMD:-runuser -u postgres -- pg_dump}"
 PG_RESTORE_CMD="${PG_RESTORE_CMD:-pg_restore}"
 FREE_KB_CMD="${FREE_KB_CMD:-}"
 LOCK_FILE="${LOCK_FILE:-/run/my-wallet-backup.lock}"
+LOCK_WAIT_SECONDS="${LOCK_WAIT_SECONDS:-900}"
 BACKUP_DATE="${BACKUP_DATE:-now}"
 MARKER=".my-wallet-backups"
 
 DAILY="$BACKUP_DIR/daily"
 WEEKLY="$BACKUP_DIR/weekly"
 PRE_DEPLOY="$BACKUP_DIR/pre-deploy"
-
-log() { echo "[backup] $*"; }
-die() { echo "[backup] ERROR: $*" >&2; exit 1; }
 
 read -ra pg_dump_cmd <<<"$PG_DUMP_CMD"
 read -ra pg_restore_cmd <<<"$PG_RESTORE_CMD"
@@ -86,7 +105,11 @@ iso_week_of() { # <copy file name>, e.g. mywallet-20261207-031700.dump -> 2026-W
 # --- 0. One backup at a time (flock is part of util-linux on the Pi) ---------------------------------------------
 if command -v flock >/dev/null 2>&1; then
   exec 9>"$LOCK_FILE"
-  flock -n 9 || { log "another backup is running, skipping"; exit 0; }
+  if [[ $mode == nightly ]]; then
+    flock -n 9 || { log "another backup is running, skipping"; exit 0; }
+  else
+    flock -w "$LOCK_WAIT_SECONDS" 9 || die "another backup held the lock for over ${LOCK_WAIT_SECONDS}s"
+  fi
 fi
 
 # --- 1. Is the stick there? -----------------------------------------------------------------------------------------
@@ -95,8 +118,15 @@ fi
 
 umask 077
 mkdir -p "$DAILY" "$WEEKLY" "$PRE_DEPLOY"
-name="$DB_NAME-$(date -d "$BACKUP_DATE" +%Y%m%d-%H%M%S).dump"
+stamp=$(date -d "$BACKUP_DATE" +%Y%m%d-%H%M%S)
 week=$(date -d "$BACKUP_DATE" +%G-W%V)
+if [[ $mode == nightly ]]; then
+  target="$DAILY"
+  name="$DB_NAME-$stamp.dump"
+else
+  target="$PRE_DEPLOY"
+  name="$DB_NAME-before-$release_tag-$stamp.dump"
+fi
 
 # --- 2. Make room ----------------------------------------------------------------------------------------------------
 last=$(copies_oldest_first "$DAILY" | tail -n 1)
@@ -112,14 +142,19 @@ while (($(free_kb) < needed_kb)); do
 done
 
 # --- 3. Dump, check, keep ---------------------------------------------------------------------------------------------
-partial="$DAILY/.$name.partial"
+partial="$target/.$name.partial"
 trap 'rm -f -- "$partial"' EXIT
 "${pg_dump_cmd[@]}" -Fc "$DB_NAME" >"$partial" || die "pg_dump failed for $DB_NAME; no new copy was written"
 "${pg_restore_cmd[@]}" --list "$partial" >/dev/null 2>&1 \
   || die "the new dump of $DB_NAME does not pass pg_restore --list; it was deleted"
-mv -- "$partial" "$DAILY/$name"
-(cd "$DAILY" && sha256sum -- "$name" >"$name.sha256")
-log "backed up $DB_NAME to $DAILY/$name ($(($(wc -c <"$DAILY/$name") / 1024)) KB)"
+mv -- "$partial" "$target/$name"
+(cd "$target" && sha256sum -- "$name" >"$name.sha256")
+log "backed up $DB_NAME to $target/$name ($(($(wc -c <"$target/$name") / 1024)) KB)"
+
+if [[ $mode == pre-deploy ]]; then
+  keep_newest_by_age "$PRE_DEPLOY" "$KEEP_PRE_DEPLOY"
+  exit 0
+fi
 
 # --- 4. Weekly copy and pre-deploy copies -----------------------------------------------------------------------------
 has_this_week=false
