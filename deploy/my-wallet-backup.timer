@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up the FinancesDebian database every night
+
+[Timer]
+OnCalendar=*-*-* 03:17:00
+RandomizedDelaySec=10min
+# If the Pi was off at that time, back up soon after it starts.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Back up the FinancesDebian database to the USB stick
+After=postgresql.service
+Requires=postgresql.service
+# Fails visibly (systemctl --failed) instead of running when the stick is not mounted.
+RequiresMountsFor=/mnt/my-wallet-backups
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/my-wallet-backup
+Nice=10
+IOSchedulingClass=idle

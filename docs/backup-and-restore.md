@@ -71,9 +71,12 @@ sudo mount /mnt/my-wallet-backups
 sudo touch /mnt/my-wallet-backups/.my-wallet-backups
 sudo chmod 0700 /mnt/my-wallet-backups
 
-# 4. Install the script and the timer (from a checkout of this repository)
-sudo install -m 0755 deploy/backup.sh /usr/local/bin/my-wallet-backup
-sudo install -m 0644 deploy/my-wallet-backup.service deploy/my-wallet-backup.timer /etc/systemd/system/
+# 4. Install the script and the timer. The Pi has no checkout of the repository, so first copy the files
+#    from the PC, in the repository folder (PowerShell or Git Bash):
+#      scp deploy/backup.sh deploy/my-wallet-backup.service deploy/my-wallet-backup.timer slamonu@raspberry:/tmp/
+#    then, on the Pi:
+sudo install -m 0755 /tmp/backup.sh /usr/local/bin/my-wallet-backup
+sudo install -m 0644 /tmp/my-wallet-backup.service /tmp/my-wallet-backup.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now my-wallet-backup.timer
 
