@@ -49,8 +49,11 @@ FAKE
 
 teardown() { rm -rf "$T"; }
 
-# Runs the backup like the timer would, with test settings. Extra VAR=value arguments override them.
-run_backup() {
+# Runs the script with test settings: [VAR=value ...] -- [script arguments ...]. VAR=value overrides a setting.
+run_script() {
+  local vars=()
+  while [ $# -gt 0 ] && [ "$1" != "--" ]; do vars+=("$1"); shift; done
+  [ $# -gt 0 ] && shift
   env BACKUP_CONFIG=/nonexistent \
       BACKUP_DIR="$STICK" \
       DEPLOY_BACKUPS_DIR="$PRE" \
@@ -60,8 +63,18 @@ run_backup() {
       FREE_KB_CMD="$T/bin/free-kb" \
       LOCK_FILE="$T/backup.lock" \
       BACKUP_DATE="$NOW" \
-      "$@" \
-      bash "$SCRIPT" >>"$T/output.log" 2>&1
+      "${vars[@]}" \
+      bash "$SCRIPT" "$@" >>"$T/output.log" 2>&1
+}
+
+# The nightly backup, as the timer runs it.
+run_backup() { run_script "$@" --; }
+
+# The backup deploy.sh takes before a release: <tag> [VAR=value ...]
+run_pre_deploy() {
+  local tag=$1
+  shift
+  run_script "$@" -- --pre-deploy "$tag"
 }
 
 # A finished daily (or weekly) copy with its checksum, as an earlier run would have left it.
@@ -75,6 +88,13 @@ seed_copy() { # <folder> <timestamp YYYYMMDD-HHMMSS>
 seed_pre_deploy() { # <file name> <date for touch -d>
   printf 'PGDMP pre-deploy\n' >"$PRE/$1"
   touch -d "$2" "$PRE/$1"
+}
+
+# A pre-deploy copy already on the stick, with a given modification time.
+seed_stick_pre_deploy() { # <file name> <date for touch -d>
+  mkdir -p "$STICK/pre-deploy"
+  printf 'PGDMP old pre-deploy\n' >"$STICK/pre-deploy/$1"
+  touch -d "$2" "$STICK/pre-deploy/$1"
 }
 
 dumps_in() { # <folder>: the .dump file names in it, one per line, sorted
@@ -180,6 +200,53 @@ test_fails_without_a_new_dump_when_even_pruning_leaves_too_little_room() {
   for day in 01 02 03; do seed_copy daily "202612$day-031700"; done
   run_backup MIN_FREE_MB=600 FAKE_FREE_BASE_KB=$((300 * 1024)) FAKE_FREE_PER_DUMP_KB=$((100 * 1024))
   [ "$(dumps_in daily)" = "mywallet-20261203-031700.dump" ]
+}
+
+# --- pre-deploy mode (deploy.sh, before a release starts) ----------------------------------------------------------
+
+test_pre_deploy_writes_a_dump_named_after_the_release_into_pre_deploy() {
+  run_pre_deploy build-12
+  grep -q '^PGDMP fake dump of mywallet$' "$STICK/pre-deploy/mywallet-before-build-12-20261206-031702.dump"
+}
+
+test_pre_deploy_writes_a_checksum_that_matches_the_dump() {
+  run_pre_deploy build-12
+  (cd "$STICK/pre-deploy" && sha256sum --check --status mywallet-before-build-12-20261206-031702.dump.sha256)
+}
+
+test_pre_deploy_makes_no_daily_copy() {
+  run_pre_deploy build-12
+  [ -z "$(dumps_in daily)" ]
+}
+
+test_pre_deploy_keeps_only_the_newest_pre_deploy_copies() {
+  seed_stick_pre_deploy mywallet-before-build-10-20261204-100000.dump "2026-12-04 10:00"
+  seed_stick_pre_deploy mywallet-before-build-11-20261205-100000.dump "2026-12-05 10:00"
+  run_pre_deploy build-12 KEEP_PRE_DEPLOY=2
+  [ "$(dumps_in pre-deploy)" = "$(printf '%s\n' mywallet-before-build-11-20261205-100000.dump \
+      mywallet-before-build-12-20261206-031702.dump)" ]
+}
+
+test_pre_deploy_refuses_to_run_when_the_stick_marker_is_missing() {
+  # deploy.sh relies on this failure to fall back to the microSD card.
+  rm "$STICK/.my-wallet-backups"
+  ! run_pre_deploy build-12 && grep -q 'is not the backup stick' "$T/output.log"
+}
+
+test_pre_deploy_fails_when_pg_dump_fails() {
+  ! run_pre_deploy build-12 FAKE_DUMP=fail && grep -q 'pg_dump failed' "$T/output.log"
+}
+
+test_pre_deploy_rejects_a_release_tag_that_is_not_a_plain_name() {
+  ! run_pre_deploy ../build-12 && grep -q 'invalid release tag' "$T/output.log"
+}
+
+test_pre_deploy_waits_for_a_running_backup_instead_of_skipping() {
+  # Skipping would let a release start without its backup. Needs flock (the Pi and CI have it; Git Bash does not).
+  command -v flock >/dev/null 2>&1 || return 0
+  (exec 9>"$T/backup.lock"; flock 9; sleep 2) &
+  sleep 0.5
+  run_pre_deploy build-12 && [ -f "$STICK/pre-deploy/mywallet-before-build-12-20261206-031702.dump" ]
 }
 
 # --- runner ------------------------------------------------------------------------------------------------------
