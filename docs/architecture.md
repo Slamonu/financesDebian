@@ -593,6 +593,7 @@ Local development uses `schema.sql`, `data.sql` and the local-only `seed/dev-cat
 
 - validation errors become HTTP 400 with field-level messages
 - malformed JSON becomes HTTP 400
+- a query parameter or path variable whose value cannot be converted to its type (an unknown enum value such as `GET /api/categories?type=PROFIT`, or text where an id is expected) becomes HTTP 400 naming the parameter, and for enums the accepted values; the rejected value is not echoed back (#95)
 - oversized multipart uploads become HTTP 413 when detected by multipart handling
 - invalid authentication and credentials become HTTP 401
 - duplicate email and domain conflicts become HTTP 409
