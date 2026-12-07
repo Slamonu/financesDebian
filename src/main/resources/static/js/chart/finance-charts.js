@@ -121,12 +121,12 @@
         }
         initChartCombobox("financeChartYear");
         initChartCombobox("financeChartMonth");
+        // No filter is ever disabled: the field the user touches wins and empties the others.
         allDataCheckbox.addEventListener("change", () => {
             if (allDataCheckbox.checked) {
                 clearYearMonthFields();
                 clearDateFields();
             }
-            syncChartFilterState();
             renderFinanceChart(applyFinanceChartFilters(financeData));
         });
         ["financeChartYear", "financeChartMonth"].forEach(elementId => {
@@ -137,7 +137,6 @@
                         allDataCheckbox.checked = false;
                         clearDateFields();
                     }
-                    syncChartFilterState();
                     renderFinanceChart(applyFinanceChartFilters(financeData));
                 });
             }
@@ -150,7 +149,6 @@
                         allDataCheckbox.checked = false;
                         clearYearMonthFields();
                     }
-                    syncChartFilterState();
                     renderFinanceChart(applyFinanceChartFilters(financeData));
                 });
             }
@@ -161,12 +159,8 @@
             renderFinanceChart(applyFinanceChartFilters(financeData));
         });
         filterForm.addEventListener("reset", () => {
-            setTimeout(() => {
-                syncChartFilterState();
-                renderFinanceChart(applyFinanceChartFilters(financeData));
-            });
+            setTimeout(() => renderFinanceChart(applyFinanceChartFilters(financeData)));
         });
-        syncChartFilterState();
     }
 
     /** Ids of the categories marked "Leave out of charts" and of their subcategories. */
@@ -198,7 +192,6 @@
 
         yearInput.value = String(new Date().getFullYear());
         allDataCheckbox.checked = false;
-        syncChartFilterState();
     }
 
     function renderFinanceChart(financeData) {
@@ -412,26 +405,6 @@
         return new Date(date.getFullYear(), date.getMonth(), 1);
     }
 
-    function syncChartFilterState() {
-        const allDataCheckbox = document.getElementById("financeChartAllData");
-        const allDataControl = allDataCheckbox ? allDataCheckbox.closest(".chart-check-control") : null;
-        const allDataMode = Boolean(allDataCheckbox && allDataCheckbox.checked);
-        const yearMonthMode = !allDataMode && hasYearMonthFilter();
-        const dateMode = !allDataMode && hasDateFilter();
-
-        setDisabled("financeChartYear", allDataMode || dateMode);
-        setDisabled("financeChartMonth", allDataMode || dateMode);
-        setDisabled("financeChartDateFrom", allDataMode || yearMonthMode);
-        setDisabled("financeChartDateTo", allDataMode || yearMonthMode);
-
-        if (allDataCheckbox) {
-            allDataCheckbox.disabled = yearMonthMode || dateMode;
-        }
-        if (allDataControl) {
-            allDataControl.classList.toggle("is-disabled", Boolean(allDataCheckbox && allDataCheckbox.disabled));
-        }
-    }
-
     function clearYearMonthFields() {
         setValue("financeChartYear", "");
         setValue("financeChartMonth", "");
@@ -448,21 +421,6 @@
 
     function hasDateFilter() {
         return Boolean(valueOf("financeChartDateFrom") || valueOf("financeChartDateTo"));
-    }
-
-    function setDisabled(elementId, disabled) {
-        const element = document.getElementById(elementId);
-        if (element) {
-            element.disabled = disabled;
-            const combobox = element.closest("[data-chart-combobox]");
-            const toggle = combobox ? combobox.querySelector(".chart-combobox-toggle") : null;
-            if (toggle) {
-                toggle.disabled = disabled;
-            }
-            if (disabled) {
-                closeCombobox(elementId);
-            }
-        }
     }
 
     function renderSavingsChart(financeData, allRecords) {

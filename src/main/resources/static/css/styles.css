@@ -470,11 +470,6 @@ form button:disabled {
     cursor: pointer;
 }
 
-.chart-check-control.is-disabled {
-    color: #94a3b8;
-    cursor: not-allowed;
-}
-
 .chart-check-control input {
     width: auto;
     min-height: 0;
