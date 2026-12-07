@@ -2,6 +2,7 @@ const {test, expect} = require("../support/test");
 
 // Dashboard Financial Overview chart.
 // Issue #91: its filters redraw the chart as soon as one changes; there is no Apply filters button.
+// Its filters are never disabled: the field you touch decides what the chart shows.
 
 function addTransactions(api) {
     api.state.expenses.push(
@@ -33,7 +34,7 @@ test.describe("overview chart filters apply on change", () => {
     test.beforeEach(async ({page, api}) => {
         addTransactions(api);
         await page.goto("/dashboard");
-        // The chart opens on the current year (All data is disabled then); Clear shows every year.
+        // The chart opens on the current year (All data is unticked then); Clear shows every year.
         await expect(page.locator("#financeChartYear")).not.toHaveValue("");
         await page.locator('#financeChartFilters [type="reset"]').click();
         await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
@@ -77,6 +78,26 @@ test.describe("overview chart filters apply on change", () => {
         await expect.poll(() => chartLabels(page)).toEqual(["2026-08", "2026-09"]);
     });
 
+    test("every filter is available while All data is ticked", async ({page}) => {
+        await expect(page.locator("#financeChartAllData")).toBeChecked();
+        for (const id of ["#financeChartYear", "#financeChartMonth", "#financeChartDateFrom", "#financeChartDateTo"]) {
+            await expect(page.locator(id)).toBeEnabled();
+        }
+    });
+
+    test("typing a year while All data is ticked unticks it", async ({page}) => {
+        await page.locator("#financeChartYear").fill("2025");
+
+        await expect(page.locator("#financeChartAllData")).not.toBeChecked();
+    });
+
+    test("filling in a date while the year is set leaves the date filled in", async ({page}) => {
+        await page.locator("#financeChartYear").fill("2026");
+        await page.locator("#financeChartDateFrom").fill("2026-08-01");
+
+        await expect(page.locator("#financeChartDateFrom")).toHaveValue("2026-08-01");
+    });
+
     test("Clear shows all data again", async ({page}) => {
         await page.locator("#financeChartAllData").uncheck();
         await page.locator("#financeChartYear").fill("2025");
@@ -114,8 +135,36 @@ test.describe("overview chart opens on the current year", () => {
         await expect(page.locator("#financeChartAllData")).not.toBeChecked();
     });
 
-    test("All data can't be ticked while the year is set; Clear is the way back", async ({page}) => {
-        await expect(page.locator("#financeChartAllData")).toBeDisabled();
+    test("every filter is available while the year is set", async ({page}) => {
+        for (const id of ["#financeChartAllData", "#financeChartYear", "#financeChartMonth",
+            "#financeChartDateFrom", "#financeChartDateTo"]) {
+            await expect(page.locator(id)).toBeEnabled();
+        }
+    });
+
+    test("ticking All data while the year is set shows every year", async ({page}) => {
+        await page.locator("#financeChartAllData").check();
+
+        await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
+    });
+
+    test("ticking All data empties the year", async ({page}) => {
+        await page.locator("#financeChartAllData").check();
+
+        await expect(page.locator("#financeChartYear")).toHaveValue("");
+    });
+
+    test("filling in dates while the year is set redraws the chart for those dates", async ({page}) => {
+        await page.locator("#financeChartDateFrom").fill("2026-08-01");
+        await page.locator("#financeChartDateTo").fill("2026-09-30");
+
+        await expect.poll(() => chartLabels(page)).toEqual(["2026-08", "2026-09"]);
+    });
+
+    test("filling in a date empties the year", async ({page}) => {
+        await page.locator("#financeChartDateFrom").fill("2026-08-01");
+
+        await expect(page.locator("#financeChartYear")).toHaveValue("");
     });
 
     test("Clear shows every year", async ({page}) => {
@@ -207,7 +256,7 @@ test.describe("clicking a bar opens the transactions behind it", () => {
     test.beforeEach(async ({page, api}) => {
         addTransactions(api);
         await page.goto("/dashboard");
-        // The chart opens on the current year (All data is disabled then); Clear shows every year.
+        // The chart opens on the current year (All data is unticked then); Clear shows every year.
         await expect(page.locator("#financeChartYear")).not.toHaveValue("");
         await page.locator('#financeChartFilters [type="reset"]').click();
         await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
