@@ -8,6 +8,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.finances.management.demo.DemoAccountService;
 import pt.finances.management.entity.Expense;
+import pt.finances.management.entity.ExpenseInvoiceAttachment;
 import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.FinanceUnit;
 import pt.finances.management.entity.InvoiceProduct;
@@ -17,6 +18,7 @@ import pt.finances.management.entity.Profit;
 import pt.finances.management.entity.User;
 import pt.finances.management.entity.Vendor;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.repository.ExpenseInvoiceAttachmentRepository;
 import pt.finances.management.repository.ExpenseRepository;
 import pt.finances.management.repository.FinanceCategoryRepository;
 import pt.finances.management.repository.FinanceUnitRepository;
@@ -83,6 +85,9 @@ class DemoAccountApiIntegrationTests {
     @Autowired
     private InvoiceProductDocumentRepository documentRepository;
 
+    @Autowired
+    private ExpenseInvoiceAttachmentRepository attachmentRepository;
+
     @BeforeEach
     void startFromTheDemoData() {
         demoAccountService.reset();
@@ -131,6 +136,25 @@ class DemoAccountApiIntegrationTests {
         List<Expense> after = expenseRepository.findAllByUserIdOrderByDateDescIdDesc(demo.getId());
         assertThat(after).hasSize(seeded);
         assertThat(after).extracting(Expense::getDescription).doesNotContain("Added by a visitor");
+    }
+
+    @Test
+    void resetRemovesAnInvoiceAttachmentAVisitorAddedToADemoExpense() {
+        User demo = demoUser();
+        Expense expense = expenseRepository.findAllByUserIdOrderByDateDescIdDesc(demo.getId()).getFirst();
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+        Long attachmentId = attachmentRepository.save(ExpenseInvoiceAttachment.builder()
+                .expense(expense)
+                .originalFilename("receipt.png")
+                .contentType("image/png")
+                .sizeBytes(png.length)
+                .uploadedAt(Instant.now())
+                .data(png)
+                .build()).getId();
+
+        demoAccountService.reset();
+
+        assertThat(attachmentRepository.findById(attachmentId)).isEmpty();
     }
 
     @Test
