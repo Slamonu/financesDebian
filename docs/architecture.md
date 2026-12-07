@@ -242,7 +242,9 @@ Security is configured in `SecurityConfig`.
 - `/api/auth/demo` is public and signs in to the demo account (#96) when `demo.enabled` is true; otherwise it is a
   404. The demo account is an ordinary account; `DemoAccountService` creates it, and every night `DemoResetScheduler`
   empties it (`DemoDataEraser`, rows whose `USER_ID` is the demo user, plus members who joined it) and fills it again
-  (`DemoDataSeeder`). The reset refuses to run unless the demo email ends in `.invalid` and the demo user owns its
+  (`DemoDataSeeder`). The eraser deletes purchase invoice lines and expense invoice attachments itself, before their
+  invoices and expenses, instead of relying on `ON DELETE CASCADE` (Flyway has it, the tables Hibernate creates in
+  tests don't). The reset refuses to run unless the demo email ends in `.invalid` and the demo user owns its
   account.
 - The client address is the TCP peer (`getRemoteAddr()`); forwarded headers are not trusted. Behind a reverse proxy
   on the same machine every request has the proxy's address, so the per-address limits then apply to all clients
