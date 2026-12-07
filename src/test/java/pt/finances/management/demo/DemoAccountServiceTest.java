@@ -7,8 +7,11 @@ import pt.finances.management.entity.User;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.UserRepository;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,6 +104,20 @@ class DemoAccountServiceTest {
         service(true, DEMO_EMAIL).ensureSeeded();
 
         verify(userRepository).save(argThat(user -> DEMO_EMAIL.equals(user.getEmail())));
+    }
+
+    @Test
+    void theDemoPasswordFitsInsideBcryptsSeventyTwoByteLimit() {
+        when(userRepository.findByEmailIgnoreCase(DEMO_EMAIL)).thenReturn(Optional.empty());
+        AtomicReference<String> rawPassword = new AtomicReference<>("");
+        when(passwordEncoder.encode(anyString())).thenAnswer(invocation -> {
+            rawPassword.set(invocation.getArgument(0));
+            return "{bcrypt}encoded";
+        });
+
+        service(true, DEMO_EMAIL).ensureSeeded();
+
+        assertThat(rawPassword.get().getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(72);
     }
 
     @Test
