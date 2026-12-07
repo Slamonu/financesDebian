@@ -117,7 +117,7 @@ Then open:
 http://localhost:8080
 ```
 
-The local profile uses an in-memory H2 database and loads seed data from `schema.sql`, `data.sql` and `seed/dev-catalog.sql`. The catalog seed gives the demo user a ready-made set of expense categories, units, vendors and about 115 products taken from real receipts, so the Products, Vendors and Invoice products pages can be tested right after startup. Tests load `data.sql` only, and production never runs these scripts.
+The local profile uses an in-memory H2 database and loads seed data from `schema.sql`, `data.sql` and `seed/dev-catalog.sql`. The catalog seed gives the demo user a ready-made set of expense categories, units, vendors and about 115 products taken from real receipts, so the Products, Vendors and Invoice products pages can be tested right after startup. Tests load `data.sql` only, and production never runs these scripts. In tests Hibernate builds the tables from the entities, so the stored files (purchase invoice documents and expense invoice attachments) declare a 20 MB column length, the same as the upload limit; production uses the Flyway `BYTEA` columns.
 
 The local profile and production share the same JPA session setting: Open Session in View is off in both (`spring.jpa.open-in-view=false`), so data is loaded inside the service transactions and a lazy-loading mistake fails locally the same way it would in production (#6).
 
