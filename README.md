@@ -437,7 +437,8 @@ To show the app to other people without showing your data, turn on the demo acco
 2. `sudo systemctl restart my-wallet`.
 
 The login page then shows **Try the demo**. It signs in to the account `demo@my-wallet.invalid` without a password (the
-account has a random password nobody knows, so it can't be used any other way), and visitors can add, edit and delete
+account has a random password nobody knows, 32 random bytes so it stays inside BCrypt's 72-byte limit, so it can't be
+used any other way), and visitors can add, edit and delete
 anything in it. The account holds about six months of expenses and incomes up to today, categories with
 subcategories, units, three vendors, ten catalog products and two purchase invoices, one of them with its expense.
 
