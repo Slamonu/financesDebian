@@ -57,9 +57,13 @@
             return;
         }
         try {
-            await apiFetch("/api/vendors", {method: "POST", body: JSON.stringify(request)});
+            const created = await apiFetch("/api/vendors", {method: "POST", body: JSON.stringify(request)});
             setFormVisible(false);
             await refreshVendors();
+            // A vendor you add shows up in the table (#98).
+            if (created && created.id !== undefined && window.highlightNewRow) {
+                window.highlightNewRow(tableBody.querySelector(`tr[data-vendor-id="${CSS.escape(String(created.id))}"]`));
+            }
             setStatus(t("vendorCreated", "Vendor created."), "success");
         } catch (error) {
             setStatus(error.message || t("requestFailed", "Request failed"), "error");

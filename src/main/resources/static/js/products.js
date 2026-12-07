@@ -101,15 +101,34 @@
             return;
         }
         try {
-            await apiFetch("/api/products", {
+            const created = await apiFetch("/api/products", {
                 method: "POST",
                 body: JSON.stringify(request)
             });
             setFormVisible(false);
             await refreshProducts();
+            revealProduct(created && created.id);
             setStatus(t("productCreated", "Product created."), "success");
         } catch (error) {
             setStatus(error.message || t("requestFailed", "Request failed"), "error");
+        }
+    }
+
+    /** A product you add shows up in the table (#98): a search or filter that would hide it is cleared. */
+    function revealProduct(productId) {
+        if (productId === null || productId === undefined) {
+            return;
+        }
+        const id = String(productId);
+        if (!filteredProducts().some(product => String(product.id) === id)) {
+            searchInput.value = "";
+            filterCategoryPicker.setValue("");
+            filterUnitSelect.value = "";
+            filterVendorSelect.value = "";
+            renderProducts();
+        }
+        if (window.highlightNewRow) {
+            window.highlightNewRow(tableBody.querySelector(`tr[data-product-id="${CSS.escape(id)}"]`));
         }
     }
 

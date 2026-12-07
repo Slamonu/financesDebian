@@ -382,6 +382,10 @@
             renderPreview(null);
             setStatus(t("invoiceProductsSaved", "Invoice products saved."), "success");
             await loadDocuments();
+            // A purchase invoice you save shows up in the saved documents (#98).
+            if (body && body.id !== undefined && body.id !== null && window.highlightNewRow) {
+                window.highlightNewRow(tableBody.querySelector(`tr[data-document-id="${CSS.escape(String(body.id))}"]`));
+            }
         } catch (error) {
             setStatus(error.message || t("requestFailed", "Request failed"), "error");
         } finally {
@@ -570,6 +574,7 @@
         listSummary.textContent = t("invoiceProductsLoaded", "{count} document(s) stored.").replace("{count}", documents.length);
         documents.forEach(doc => {
             const row = document.createElement("tr");
+            row.dataset.documentId = String(doc.id);
             const products = Array.isArray(doc.products) ? doc.products : [];
             row.innerHTML = `
                 <td>

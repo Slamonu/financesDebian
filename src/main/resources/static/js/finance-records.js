@@ -211,7 +211,7 @@
         }
 
         try {
-            await apiFetch("/api/expenses", {
+            const created = await apiFetch("/api/expenses", {
                 method: "POST",
                 body: JSON.stringify(requestBody)
             });
@@ -221,8 +221,9 @@
                 delete expenseDescriptionInput.dataset.invoiceAutofill;
             }
             applySelectedInvoice();
+            await loadAll();
+            revealRecord(expensesTableBody, expenseFilterForm, loadedExpenses, created && created.id);
             setStatus(t("expenseCreated", "Expense created."), "success");
-            loadAll();
         } catch (error) {
             setStatus(error.message, "error");
         }
@@ -248,14 +249,15 @@
         }
 
         try {
-            await apiFetch("/api/profits", {
+            const created = await apiFetch("/api/profits", {
                 method: "POST",
                 body: JSON.stringify(requestBody)
             });
             profitForm.reset();
             populatePersonSelects();
+            await loadAll();
+            revealRecord(profitsTableBody, profitFilterForm, loadedProfits, created && created.id);
             setStatus(t("profitCreated", "Income created."), "success");
-            loadAll();
         } catch (error) {
             setStatus(error.message, "error");
         }
@@ -503,6 +505,45 @@
     function applyFilters() {
         resetTablePages();
         renderFilteredTables();
+    }
+
+    /**
+     * A record you add shows up in its table (#98): filters that would hide it are cleared, the table goes to the
+     * page that holds it, and the row is highlighted.
+     */
+    function revealRecord(tableBody, filterForm, records, recordId) {
+        if (!tableBody || recordId === null || recordId === undefined) {
+            return;
+        }
+        const id = String(recordId);
+        const indexIn = list => list.findIndex(record => record && String(record.id) === id);
+        if (indexIn(records) < 0) {
+            return;
+        }
+        if (filterForm && indexIn(applyRecordFilters(records, filterForm)) < 0) {
+            clearFilterFields(filterForm);
+        }
+        const index = indexIn(applyRecordFilters(records, filterForm));
+        const pageSizeSelect = document.querySelector(`[data-page-size-for="${tableBody.id}"]`);
+        const pageSize = pageSizeSelect ? Number(pageSizeSelect.value) : 0;
+        setCurrentPage(tableBody.id, Number.isInteger(pageSize) && pageSize > 0 ? Math.floor(index / pageSize) + 1 : 1);
+        renderFilteredTables();
+        if (window.highlightNewRow) {
+            window.highlightNewRow(tableBody.querySelector(`tr[data-record-id="${CSS.escape(id)}"]`));
+        }
+    }
+
+    /** Empties a filter form without its reset event, which would replace the "created" message. */
+    function clearFilterFields(filterForm) {
+        filterForm.querySelectorAll("input, select").forEach(field => {
+            if (field.type === "checkbox" || field.type === "radio") {
+                field.checked = false;
+            } else {
+                field.value = "";
+            }
+        });
+        populateSubcategorySelect(expenseFilterSubcategorySelect, loadedExpenseCategories, valueOf(expenseFilterCategorySelect), true);
+        populateSubcategorySelect(profitFilterSubcategorySelect, loadedIncomeCategories, valueOf(profitFilterCategorySelect), true);
     }
 
     function resetFilters() {

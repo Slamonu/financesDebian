@@ -2774,6 +2774,12 @@ th[aria-sort="descending"] .sort-header::after {
     background: #f8fbff;
 }
 
+/* A record you just added (#98): highlighted for a few seconds by new-row.js */
+tbody tr.is-new td {
+    background: #ecfdf5;
+    transition: background-color 0.6s ease;
+}
+
 /* Expense created from a purchase invoice (issue #87) */
 a.secondary-action {
     display: inline-flex;

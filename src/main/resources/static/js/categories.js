@@ -71,6 +71,22 @@
         }
     }
 
+    /** A category or unit you add shows up in its table (#98): a search that would hide it is cleared. */
+    function revealReferenceRow(created, rowSelector) {
+        if (!created || created.id === undefined || created.id === null) {
+            return;
+        }
+        let row = document.querySelector(rowSelector);
+        if (!row && categoriesSearchInput && categoriesSearchInput.value) {
+            categoriesSearchInput.value = "";
+            renderCategories();
+            row = document.querySelector(rowSelector);
+        }
+        if (window.highlightNewRow) {
+            window.highlightNewRow(row);
+        }
+    }
+
     function renderCategories() {
         const filteredCategories = filterCategories(loadedCategories);
         renderCategoryRows(
@@ -116,7 +132,7 @@
         }
 
         try {
-            await apiFetch("/api/categories", {
+            const created = await apiFetch("/api/categories", {
                 method: "POST",
                 body: JSON.stringify({
                     name: name,
@@ -127,6 +143,7 @@
             });
             form.reset();
             await refreshReferenceData();
+            revealReferenceRow(created, `tr[data-category-id="${created ? CSS.escape(String(created.id)) : ""}"]`);
             setStatus(t("categoryCreated", "Category created."), "success");
         } catch (error) {
             setStatus(error.message, "error");
@@ -145,12 +162,13 @@
         }
 
         try {
-            await apiFetch("/api/units", {
+            const created = await apiFetch("/api/units", {
                 method: "POST",
                 body: JSON.stringify({name})
             });
             form.reset();
             await refreshReferenceData();
+            revealReferenceRow(created, `tr[data-unit-id="${created ? CSS.escape(String(created.id)) : ""}"]`);
             setStatus(t("unitCreated", "Unit created."), "success");
         } catch (error) {
             setStatus(error.message, "error");
