@@ -67,8 +67,9 @@ public class InvoiceProductDocument {
     @Column(name = "UPLOADED_AT", nullable = false)
     private Instant uploadedAt;
 
+    /** Up to the 20 MB upload limit; only shapes the table Hibernate creates in tests (prod: Flyway BYTEA). */
     @Basic(fetch = FetchType.LAZY)
-    @Column(name = "DATA", nullable = false)
+    @Column(name = "DATA", nullable = false, length = 20 * 1024 * 1024)
     private byte[] data;
 
     @OrderBy("lineNumber ASC")

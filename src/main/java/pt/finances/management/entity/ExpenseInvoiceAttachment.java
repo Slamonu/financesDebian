@@ -45,7 +45,8 @@ public class ExpenseInvoiceAttachment {
     @Column(nullable = false)
     private Instant uploadedAt;
 
+    /** Up to the 20 MB upload limit; only shapes the table Hibernate creates in tests (prod: Flyway BYTEA). */
     @Basic(fetch = FetchType.LAZY)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 20 * 1024 * 1024)
     private byte[] data;
 }
