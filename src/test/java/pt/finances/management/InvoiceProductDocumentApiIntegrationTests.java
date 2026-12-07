@@ -20,6 +20,7 @@ import pt.finances.management.security.JwtService;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -404,6 +405,24 @@ class InvoiceProductDocumentApiIntegrationTests {
                         .file(file("receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
                         .file(products("[{\"name\":\"Coffee\"}]")))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aReceiptOfSeveralKilobytesIsStored() throws Exception {
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
+                        .file(file("receipt.png", MediaType.IMAGE_PNG_VALUE, pngOfSize(64 * 1024)))
+                        .file(products("""
+                                [{"name": "Rice", "quantity": 1, "unit": "kg", "unitPrice": 1.25}]
+                                """))
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isCreated());
+    }
+
+    /** A PNG signature followed by zeros, so the upload is recognised as an image. */
+    private static byte[] pngOfSize(int size) {
+        return Arrays.copyOf(PNG_RECEIPT, size);
     }
 
     private MockMultipartFile file(String filename, String contentType, byte[] data) {

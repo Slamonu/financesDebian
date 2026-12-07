@@ -25,6 +25,7 @@ import pt.finances.management.security.JwtService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -717,6 +718,19 @@ class ExpenseProfitApiIntegrationTests {
                         .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(PNG_RECEIPT));
+    }
+
+    @Test
+    void anAttachmentOfSeveralKilobytesIsStored() throws Exception {
+        long expenseId = expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), currentUser)).getId();
+        MockMultipartFile receipt = new MockMultipartFile("file", "receipt.png", "image/png",
+                Arrays.copyOf(PNG_RECEIPT, 64 * 1024));
+
+        mockMvc.perform(multipart("/api/expenses/{expenseId}/invoice-attachment", expenseId)
+                        .file(receipt)
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(status().isOk());
     }
 
     @Test
