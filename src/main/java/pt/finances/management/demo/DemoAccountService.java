@@ -10,9 +10,10 @@ import pt.finances.management.entity.User;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.UserRepository;
 
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * The demo account (#96): an ordinary account full of sample data that visitors open with Try the demo on the login
@@ -101,12 +102,19 @@ public class DemoAccountService {
         }
     }
 
+    /** 32 random bytes as 43 Base64 characters, inside BCrypt's 72-byte limit. */
+    private static String randomPassword() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
     private User createDemoUser() {
         return userRepository.save(User.builder()
                 .name(name)
                 .email(email)
                 // Nobody knows this password: the demo account is only opened through Try the demo.
-                .password(passwordEncoder.encode(UUID.randomUUID() + "-" + UUID.randomUUID()))
+                .password(passwordEncoder.encode(randomPassword()))
                 .role("ROLE_USER")
                 .build());
     }
