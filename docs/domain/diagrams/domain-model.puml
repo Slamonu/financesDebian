@@ -152,6 +152,8 @@ package "Purchases" #F1F8E9 {
     id : PurchaseInvoiceId
     owner : OwnerId
     source : StoredFile
+    fileSha256 : unique per owner
+    atcud : 0..1, unique per owner
     --
     lines : 1..*
   }

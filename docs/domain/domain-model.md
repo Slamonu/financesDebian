@@ -172,6 +172,8 @@ A Unit can't be deleted while a Product uses it (INV-CAT-8).
 | `→ OwnerId` | reference | |
 | `StoredFile source` | VO | Required; at most 20 MB; PDF/JPEG/PNG/WebP verified by content (INV-FILE-1, INV-FILE-2) |
 | `PurchaseLine[1..*]` | E | At least one (INV-PUR-1); numbered 1..n with no gaps (INV-PUR-2) |
+| `FileFingerprint` | VO | SHA-256 of the source file; unique per owner, so the same file isn't saved twice (INV-PUR-8, #17) |
+| `Atcud` | VO | Optional; the invoice's unique document code (`<validation code>-<number>`), unique per owner (INV-PUR-9, #17) |
 
 **PurchaseLine (E)**: `name` (1–255 characters), `Quantity` (> 0, scale 4), `UnitName` snapshot (must exist among the owner's Units at the time of saving, INV-PUR-4), `UnitPrice` (> 0, scale 4), `lineTotal` (= round(quantity × unitPrice, 2, HALF_UP), INV-PUR-3), `notes` (up to 255 characters).
 

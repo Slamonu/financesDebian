@@ -30,6 +30,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Saving an expense or income can't send it twice: the form's Create button is disabled from the moment you press it until the server answers (it comes back after an error), so a double-click or a second press on a slow network saves one record (#99).
 - Product catalog: each product has a name, an expense category, a unit and an optional default unit price and notes, and shows its purchases per vendor (how many, the last date and the last price paid). Vendors are one per store or branch (name, NIF, location); units are per account.
 - Purchase invoices (store, date, file and product lines) linked to catalog products, so prices can be compared per product and store.
+- The same invoice can't be saved twice as a purchase invoice (#17): not the same file (compared by its SHA-256), and not the same ATCUD, so a photo and a PDF of one invoice are caught too. The ATCUD is an optional field on the form, filled in from the import draft. The import draft already says when the file or its ATCUD matches a saved purchase invoice, before you fill in the lines.
 - Invoice import drafts: upload a receipt (PDF or photo) and get a draft (merchant and NIF, invoice number and dates, totals and lines) to review before it is saved as a purchase invoice. Files are read on the server with local tools (PDF text extraction, Tesseract OCR); nothing is sent to an external service.
 - Optional local AI stage for invoice processing (`invoice.ai.*`, off by default): the OCR text is sent to an OpenAI-compatible server you run yourself, such as llama.cpp or Ollama. It is experimental: its answer is not used yet (#18).
 - Login and register are rate limited per account and per client address (#13).
@@ -340,10 +341,20 @@ Purchase invoices:
 
 ```text
 GET    /api/invoice-products                     each invoice includes total and expenseId (null when none)
-POST   /api/invoice-products                     multipart: file, products (JSON array), vendorId, purchaseDate
+POST   /api/invoice-products                     multipart: file, products (JSON array), vendorId, purchaseDate, optional atcud
 GET    /api/invoice-products/{documentId}/file
 DELETE /api/invoice-products/{documentId}
 ```
+
+**Duplicates (#17).** Each saved purchase invoice keeps the SHA-256 of its file and, when given, its ATCUD (trimmed, upper case, spaces removed; it must look like `ABCD1234-123`; `0` counts as none). Both are unique per account:
+
+| Case | Response |
+| --- | --- |
+| The same file was already saved as a purchase invoice | `409` "This file was already saved as a purchase invoice (<vendor>, <date>)" |
+| A purchase invoice with the same ATCUD was already saved | `409` "A purchase invoice with ATCUD <atcud> was already saved (<vendor>, <date>)" |
+| The ATCUD doesn't look like one | `400` "ATCUD must look like ABCD1234-123" |
+
+`POST /api/invoices/import-draft` returns the ATCUD it read (`atcud`, or `null`) and `duplicateOf`: `null`, or the saved purchase invoice with the same file or ATCUD (`documentId`, `vendorName`, `purchaseDate`, `reason`: `SAME_FILE` or `SAME_ATCUD`). Purchase invoices saved before #17 that repeat an earlier file of the same account keep no hash, so they don't block each other; the first of them still blocks new copies.
 
 In the UI, each saved purchase invoice has **Create expense** (opens Expenses with that invoice chosen in *From purchase invoice*) or **View expense** once one exists.
 

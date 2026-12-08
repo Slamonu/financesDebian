@@ -191,7 +191,7 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 
 - **Model:** the core use case is *capture an invoice and record it as an Expense with little typing* ([domain-model.md §8.1](domain-model.md#81-capture-an-invoice-into-an-expense)). The draft, with what the User confirmed, becomes the Expense, its invoice review record and its attachment.
 - **Code:** the API pieces exist: `POST /api/invoices/process` returns the draft; `POST /api/expenses` accepts `invoiceReviewMetadata` (covered by `ExpenseProfitApiIntegrationTests`); `POST /api/expenses/{id}/invoice-attachment` stores the file. But no screen uploads an attachment (`finance-records.js` only downloads one), and `ai-invoice-reader.js` only calls `/api/invoices/process` and renders the result. No UI code sends `invoiceReviewMetadata`; `finance-records.js` only reads it for search. The Purchases screen does reuse capture (`/api/invoices/import-draft`), but only for product lines.
-- **Impact:** the main value of Invoice Capture (less typing) doesn't reach the Ledger yet. Captured invoices aren't linked to Expenses, and duplicate detection (#17) has nothing to work on.
+- **Impact:** the main value of Invoice Capture (less typing) doesn't reach the Ledger yet. Captured invoices aren't linked to Expenses, and duplicate detection (#17) only covers saved purchase invoices (same file or ATCUD), not the capture page.
 - **Fix direction:** add a "Create expense from this invoice" action on the capture page that pre-fills the Expense form (amount = total, date = invoice date, description = merchant), requires an EXPENSE category, sends a bounded review record (see DEV-12) and uploads the source file as the attachment.
 
 ## DEV-19

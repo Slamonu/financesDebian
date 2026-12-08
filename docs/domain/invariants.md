@@ -93,6 +93,8 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-PUR-5** | Quantity and unit price are greater than 0 with at most 4 decimal places; discount and line total have at most 2; name is 1–255 characters; notes are at most 255 characters. | `DTO` (`@Digits`, #54) + `Svc` | ✅ |
 | **INV-PUR-6** | Deleting a Purchase invoice deletes its lines and file. | JPA cascade + `DB` `ON DELETE CASCADE` | ✅ |
 | **INV-PUR-7** | A Purchase invoice used by an Expense can't be deleted; the Expense must be deleted first. | `Svc` (409 with a clear message) + `DB` FK | ✅ (#87) |
+| **INV-PUR-8** | The same file is saved at most once as a Purchase invoice per owner (compared by the SHA-256 of its content). | `Svc` (409 naming the saved invoice) + `DB` unique `(user_id, file_sha256)` | ⚠️ Invoices saved before #17 that repeat an earlier file keep no hash (the migration keeps it on the first one only) |
+| **INV-PUR-9** | An ATCUD, when given, is unique per owner among Purchase invoices. It is stored trimmed, in upper case and without spaces, and must look like `<validation code of 8+ letters or digits>-<number>`; `0` means none. | `Svc` (400 for a malformed one, 409 naming the saved invoice) + `DB` unique `(user_id, atcud)` | ✅ (#17) |
 
 ## Invoice Capture (process rules)
 
