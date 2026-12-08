@@ -2214,6 +2214,12 @@ tfoot td {
     font-size: 13px;
 }
 
+@media (min-width: 981px) {
+    .invoice-view-dialog .invoice-product-detail-grid {
+        grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
+    }
+}
+
 .invoice-view-dialog .invoice-document-preview,
 .invoice-view-dialog .invoice-document-preview img {
     min-height: 0;

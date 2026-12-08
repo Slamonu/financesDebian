@@ -36,8 +36,8 @@
     const detailRows = document.getElementById("invoiceProductDetailRows");
     let previewUrl = null;
     let savedPreviewUrl = null;
-    // Thumbnails already fetched, by document id: an object URL, or null when the server has none (#106).
-    const thumbnailUrls = new Map();
+    // Thumbnail requests by document id (#106): each resolves to an object URL, or null when the server has none.
+    const thumbnailRequests = new Map();
     let thumbnailObserver = null;
     // Bumped on every View, so a slow file from an earlier View never replaces the current one.
     let viewRequest = 0;
@@ -689,6 +689,9 @@
         // After a delete the page may be past the end: go back to the last one.
         currentPage = Math.min(Math.max(currentPage, 1), documentPageCount());
         renderDocumentPagination();
+        if (thumbnailObserver) {
+            thumbnailObserver.disconnect();
+        }
         tableBody.replaceChildren();
         if (!documents.length) {
             const row = document.createElement("tr");
@@ -705,13 +708,15 @@
             row.dataset.documentId = String(doc.id);
             const products = Array.isArray(doc.products) ? doc.products : [];
             row.innerHTML = `
-                <td class="invoice-document-cell">
-                    <button class="invoice-document-thumb" type="button" data-document-thumb="${escapeHtml(doc.id)}"
-                            aria-label="${escapeHtml(t("invoiceProductsViewNamed", "View {name}").replace("{name}", doc.originalFilename || ""))}"></button>
-                    <span class="invoice-document-name">
-                        <strong>${escapeHtml(doc.originalFilename || "-")}</strong>
-                        <small>${escapeHtml(doc.contentType || "")}</small>
-                    </span>
+                <td>
+                    <div class="invoice-document-cell">
+                        <button class="invoice-document-thumb" type="button" data-document-thumb="${escapeHtml(doc.id)}"
+                                aria-label="${escapeHtml(t("invoiceProductsViewNamed", "View {name}").replace("{name}", doc.originalFilename || ""))}"></button>
+                        <span class="invoice-document-name">
+                            <strong>${escapeHtml(doc.originalFilename || "-")}</strong>
+                            <small>${escapeHtml(doc.contentType || "")}</small>
+                        </span>
+                    </div>
                 </td>
                 <td>${escapeHtml(doc.vendorName || "-")}</td>
                 <td>${escapeHtml(doc.purchaseDate || "-")}</td>
@@ -980,13 +985,17 @@
 
     async function loadThumbnail(button) {
         const documentId = button.dataset.documentThumb;
-        if (thumbnailUrls.has(documentId)) {
-            showThumbnail(button, thumbnailUrls.get(documentId));
-            return;
+        if (!thumbnailRequests.has(documentId)) {
+            thumbnailRequests.set(documentId, fetchThumbnail(documentId));
         }
+        showThumbnail(button, await thumbnailRequests.get(documentId));
+    }
+
+    async function fetchThumbnail(documentId) {
         const token = window.financeAuth && window.financeAuth.getToken();
         if (!token) {
-            return;
+            thumbnailRequests.delete(documentId);
+            return null;
         }
         try {
             const response = await fetch(`/api/invoice-products/${encodeURIComponent(documentId)}/thumbnail`, {
@@ -994,15 +1003,14 @@
             });
             if (response.status === 401 && window.financeAuth) {
                 window.financeAuth.handleUnauthorized();
-                return;
+                return null;
             }
             // 204: the server can't make one (e.g. a WebP), so the row keeps a file icon.
-            const url = response.status === 200 ? URL.createObjectURL(await response.blob()) : null;
-            thumbnailUrls.set(documentId, url);
-            showThumbnail(button, url);
+            return response.status === 200 ? URL.createObjectURL(await response.blob()) : null;
         } catch (error) {
             // Offline or the server is unreachable: show the icon now and try again on the next load.
-            showThumbnail(button, null);
+            thumbnailRequests.delete(documentId);
+            return null;
         }
     }
 
@@ -1022,11 +1030,15 @@
 
     function forgetThumbnail(documentId) {
         const key = String(documentId);
-        const url = thumbnailUrls.get(key);
-        if (url) {
-            URL.revokeObjectURL(url);
+        const request = thumbnailRequests.get(key);
+        thumbnailRequests.delete(key);
+        if (request) {
+            request.then(url => {
+                if (url) {
+                    URL.revokeObjectURL(url);
+                }
+            });
         }
-        thumbnailUrls.delete(key);
     }
 
     async function deleteDocument(documentId) {
