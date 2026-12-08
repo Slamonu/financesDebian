@@ -24,13 +24,19 @@
     const statusText = document.getElementById("invoiceProductsStatus");
     const tableBody = document.getElementById("invoiceProductsTableBody");
     const listSummary = document.getElementById("invoiceProductsListSummary");
-    const detailPanel = document.getElementById("invoiceProductDetailPanel");
+    const viewDialog = document.getElementById("invoiceProductViewDialog");
+    const viewOpenLink = document.getElementById("invoiceProductViewOpen");
     const detailTitle = document.getElementById("invoiceProductDetailTitle");
     const detailSummary = document.getElementById("invoiceProductDetailSummary");
     const savedPreview = document.getElementById("invoiceProductSavedPreview");
     const detailRows = document.getElementById("invoiceProductDetailRows");
     let previewUrl = null;
     let savedPreviewUrl = null;
+    // Thumbnails already fetched, by document id: an object URL, or null when the server has none (#106).
+    const thumbnailUrls = new Map();
+    let thumbnailObserver = null;
+    // Bumped on every View, so a slow file from an earlier View never replaces the current one.
+    let viewRequest = 0;
     let availableUnits = [];
     let availableVendors = [];
     let currentDraft = null;
@@ -52,6 +58,22 @@
         applyDraftButton.addEventListener("click", applyImportDraftProducts);
     }
     rowsForm.addEventListener("submit", saveInvoiceProducts);
+    if (viewDialog) {
+        viewDialog.querySelector("[data-close-view]").addEventListener("click", () => viewDialog.close());
+        // A click on the backdrop lands on the dialog itself, outside its box.
+        viewDialog.addEventListener("click", event => {
+            if (event.target !== viewDialog) {
+                return;
+            }
+            const box = viewDialog.getBoundingClientRect();
+            const inside = event.clientX >= box.left && event.clientX <= box.right
+                    && event.clientY >= box.top && event.clientY <= box.bottom;
+            if (!inside) {
+                viewDialog.close();
+            }
+        });
+        viewDialog.addEventListener("close", clearViewDialog);
+    }
     if (quickVendorToggle) {
         quickVendorToggle.addEventListener("click", () => setQuickVendorVisible(quickVendorForm.hidden));
     }
@@ -600,7 +622,7 @@
             row.innerHTML = `<td colspan="7">${escapeHtml(t("invoiceProductsNoDocuments", "No invoice product documents stored yet."))}</td>`;
             tableBody.appendChild(row);
             listSummary.textContent = t("invoiceProductsNoDocuments", "No invoice product documents stored yet.");
-            hideDetailPanel();
+            closeViewDialog();
             return;
         }
         listSummary.textContent = t("invoiceProductsLoaded", "{count} document(s) stored.").replace("{count}", documents.length);
@@ -609,9 +631,13 @@
             row.dataset.documentId = String(doc.id);
             const products = Array.isArray(doc.products) ? doc.products : [];
             row.innerHTML = `
-                <td>
-                    <strong>${escapeHtml(doc.originalFilename || "-")}</strong>
-                    <small>${escapeHtml(doc.contentType || "")}</small>
+                <td class="invoice-document-cell">
+                    <button class="invoice-document-thumb" type="button" data-document-thumb="${escapeHtml(doc.id)}"
+                            aria-label="${escapeHtml(t("invoiceProductsViewNamed", "View {name}").replace("{name}", doc.originalFilename || ""))}"></button>
+                    <span class="invoice-document-name">
+                        <strong>${escapeHtml(doc.originalFilename || "-")}</strong>
+                        <small>${escapeHtml(doc.contentType || "")}</small>
+                    </span>
                 </td>
                 <td>${escapeHtml(doc.vendorName || "-")}</td>
                 <td>${escapeHtml(doc.purchaseDate || "-")}</td>
@@ -620,13 +646,16 @@
                 <td class="invoice-product-list-cell">${formatProducts(products)}</td>
                 <td class="actions-column">
                     <div class="table-action-row">
-                        <button class="secondary-action compact-action" type="button" data-preview-document="${escapeHtml(doc.id)}">${escapeHtml(t("invoiceProductsPreview", "Preview"))}</button>
+                        <button class="secondary-action compact-action" type="button" data-view-document="${escapeHtml(doc.id)}">${escapeHtml(t("invoiceProductsView", "View"))}</button>
                         ${expenseActionHtml(doc)}
                         <button class="danger-action compact-action" type="button" data-delete-document="${escapeHtml(doc.id)}">${escapeHtml(t("invoiceProductsDelete", "Delete"))}</button>
                     </div>
                 </td>
             `;
-            row.querySelector("[data-preview-document]").addEventListener("click", () => previewSavedDocument(doc));
+            row.querySelector("[data-view-document]").addEventListener("click", () => viewSavedDocument(doc));
+            const thumbButton = row.querySelector("[data-document-thumb]");
+            thumbButton.addEventListener("click", () => viewSavedDocument(doc));
+            observeThumbnail(thumbButton);
             row.querySelector("[data-delete-document]").addEventListener("click", () => deleteDocument(doc.id));
             tableBody.appendChild(row);
         });
@@ -649,15 +678,19 @@
                    href="/expenses?fromInvoice=${encodeURIComponent(doc.id)}">${escapeHtml(t("invoiceProductsCreateExpense", "Create expense"))}</a>`;
     }
 
-    async function previewSavedDocument(savedDocument) {
+    /** View (#106): the saved invoice in a popup with its lines; the file is fetched with the login token. */
+    async function viewSavedDocument(savedDocument) {
         const token = tokenOrRedirect();
-        if (!token) {
+        if (!token || !viewDialog) {
             return;
         }
+        const request = ++viewRequest;
+        clearViewDialog();
         renderDocumentDetails(savedDocument);
-        savedPreview.replaceChildren();
         savedPreview.textContent = t("invoiceProductsLoadingPreview", "Loading preview...");
-        detailPanel.hidden = false;
+        if (!viewDialog.open) {
+            viewDialog.showModal();
+        }
 
         try {
             const response = await fetch(`/api/invoice-products/${encodeURIComponent(savedDocument.id)}/file`, {
@@ -671,8 +704,10 @@
                 throw new Error(`${t("requestFailed", "Request failed")} ${response.status}`);
             }
             const blob = await response.blob();
+            if (request !== viewRequest || !viewDialog.open) {
+                return;
+            }
             renderSavedPreview(blob, savedDocument);
-            detailPanel.scrollIntoView({behavior: "smooth", block: "start"});
         } catch (error) {
             savedPreview.textContent = "";
             setStatus(error.message || t("requestFailed", "Request failed"), "error");
@@ -685,7 +720,10 @@
         }
         savedPreviewUrl = URL.createObjectURL(blob);
         savedPreview.replaceChildren();
-        savedPreview.appendChild(previewHeader(savedDocument.originalFilename || t("invoiceProductsPreview", "Preview"), savedPreviewUrl));
+        if (viewOpenLink) {
+            viewOpenLink.href = savedPreviewUrl;
+            viewOpenLink.hidden = false;
+        }
         if (savedDocument.contentType === "application/pdf") {
             const frame = document.createElement("iframe");
             frame.className = "invoice-pdf-preview-frame";
@@ -699,15 +737,7 @@
             image.alt = "";
             image.src = savedPreviewUrl;
             savedPreview.appendChild(image);
-            return;
         }
-        const link = document.createElement("a");
-        link.className = "secondary-action compact-action";
-        link.href = savedPreviewUrl;
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = t("invoiceProductsOpen", "Open");
-        savedPreview.appendChild(link);
     }
 
     function previewHeader(filename, url) {
@@ -750,13 +780,21 @@
         });
     }
 
-    function hideDetailPanel() {
+    function closeViewDialog() {
+        if (viewDialog && viewDialog.open) {
+            viewDialog.close();
+        }
+        clearViewDialog();
+    }
+
+    function clearViewDialog() {
         if (savedPreviewUrl) {
             URL.revokeObjectURL(savedPreviewUrl);
             savedPreviewUrl = null;
         }
-        if (detailPanel) {
-            detailPanel.hidden = true;
+        if (viewOpenLink) {
+            viewOpenLink.hidden = true;
+            viewOpenLink.removeAttribute("href");
         }
         if (savedPreview) {
             savedPreview.replaceChildren();
@@ -766,29 +804,74 @@
         }
     }
 
-    async function openDocument(documentId) {
-        const token = tokenOrRedirect();
+    /** Thumbnails (#106) load as their rows come near the screen, so a long list doesn't fetch them all. */
+    function observeThumbnail(button) {
+        if (!("IntersectionObserver" in window)) {
+            loadThumbnail(button);
+            return;
+        }
+        if (!thumbnailObserver) {
+            thumbnailObserver = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        thumbnailObserver.unobserve(entry.target);
+                        loadThumbnail(entry.target);
+                    }
+                });
+            }, {rootMargin: "200px 0px"});
+        }
+        thumbnailObserver.observe(button);
+    }
+
+    async function loadThumbnail(button) {
+        const documentId = button.dataset.documentThumb;
+        if (thumbnailUrls.has(documentId)) {
+            showThumbnail(button, thumbnailUrls.get(documentId));
+            return;
+        }
+        const token = window.financeAuth && window.financeAuth.getToken();
         if (!token) {
             return;
         }
         try {
-            const response = await fetch(`/api/invoice-products/${encodeURIComponent(documentId)}/file`, {
+            const response = await fetch(`/api/invoice-products/${encodeURIComponent(documentId)}/thumbnail`, {
                 headers: {"Authorization": `Bearer ${token}`}
             });
             if (response.status === 401 && window.financeAuth) {
                 window.financeAuth.handleUnauthorized();
                 return;
             }
-            if (!response.ok) {
-                throw new Error(`${t("requestFailed", "Request failed")} ${response.status}`);
-            }
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
-            window.open(url, "_blank", "noopener");
-            window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            // 204: the server can't make one (e.g. a WebP), so the row keeps a file icon.
+            const url = response.status === 200 ? URL.createObjectURL(await response.blob()) : null;
+            thumbnailUrls.set(documentId, url);
+            showThumbnail(button, url);
         } catch (error) {
-            setStatus(error.message || t("requestFailed", "Request failed"), "error");
+            // Offline or the server is unreachable: show the icon now and try again on the next load.
+            showThumbnail(button, null);
         }
+    }
+
+    function showThumbnail(button, url) {
+        if (!button.isConnected) {
+            return;
+        }
+        button.replaceChildren();
+        button.classList.toggle("is-missing", !url);
+        if (url) {
+            const image = document.createElement("img");
+            image.alt = "";
+            image.src = url;
+            button.appendChild(image);
+        }
+    }
+
+    function forgetThumbnail(documentId) {
+        const key = String(documentId);
+        const url = thumbnailUrls.get(key);
+        if (url) {
+            URL.revokeObjectURL(url);
+        }
+        thumbnailUrls.delete(key);
     }
 
     async function deleteDocument(documentId) {
@@ -812,6 +895,7 @@
                 const body = await readResponseBody(response);
                 throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
             }
+            forgetThumbnail(documentId);
             setStatus(t("invoiceProductsDeleted", "Invoice product document deleted."), "success");
             await loadDocuments();
         } catch (error) {

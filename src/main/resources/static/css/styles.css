@@ -2112,13 +2112,122 @@ tfoot td {
     overflow-wrap: anywhere;
 }
 
-.invoice-product-detail-panel {
-    display: grid;
-    gap: 16px;
+/* Saved purchase invoices: a thumbnail per document (#106). */
+.invoice-document-cell {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 220px;
+    white-space: normal;
 }
 
-.invoice-product-detail-panel[hidden] {
+.invoice-document-thumb {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 72px;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-surface-muted);
+    cursor: zoom-in;
+}
+
+.invoice-document-thumb:hover,
+.invoice-document-thumb:focus-visible {
+    border-color: var(--color-accent);
+    background: var(--color-surface-muted);
+    transform: none;
+}
+
+.invoice-document-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+}
+
+/* No thumbnail (e.g. a WebP): a plain page outline instead. */
+.invoice-document-thumb.is-missing::before {
+    content: "";
+    width: 22px;
+    height: 28px;
+    border: 2px solid var(--color-text-faint);
+    border-radius: 3px;
+}
+
+.invoice-document-name {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.invoice-document-name strong {
+    overflow-wrap: anywhere;
+}
+
+.invoice-document-name small {
+    color: var(--color-text-muted);
+    font-size: 12px;
+}
+
+/* View (#106): the saved invoice in a popup over the page. */
+.invoice-view-dialog {
+    width: min(1100px, calc(100vw - 32px));
+    max-width: none;
+    max-height: calc(100vh - 32px);
+    padding: 20px;
+    border: 1px solid var(--color-border-card);
+    border-radius: 12px;
+    background: var(--color-surface);
+    color: var(--color-text-body);
+    box-shadow: 0 24px 60px rgba(var(--shadow-rgb), 0.35);
+    overflow: auto;
+}
+
+.invoice-view-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.6);
+}
+
+.invoice-view-dialog [hidden] {
     display: none;
+}
+
+.invoice-view-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.invoice-view-dialog-header h2 {
+    margin: 0;
+    color: var(--color-heading);
+    overflow-wrap: anywhere;
+}
+
+.invoice-view-dialog-header p {
+    margin: 4px 0 0;
+    color: var(--color-text-muted);
+    font-size: 13px;
+}
+
+.invoice-view-dialog .invoice-document-preview,
+.invoice-view-dialog .invoice-document-preview img {
+    min-height: 0;
+}
+
+.invoice-view-dialog .invoice-document-preview img {
+    max-height: calc(100vh - 150px);
+}
+
+.invoice-view-dialog .invoice-pdf-preview-frame {
+    min-height: min(680px, calc(100vh - 150px));
 }
 
 .invoice-product-detail-grid {
@@ -2785,6 +2894,16 @@ tfoot td {
 }
 
 @media (max-width: 640px) {
+    .invoice-view-dialog {
+        width: calc(100vw - 16px);
+        max-height: calc(100vh - 16px);
+        padding: 14px;
+    }
+
+    .invoice-view-dialog-header {
+        flex-direction: column;
+    }
+
     .category-picker-columns {
         grid-template-columns: 1fr;
     }

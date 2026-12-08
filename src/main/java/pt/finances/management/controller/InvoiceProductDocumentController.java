@@ -1,5 +1,6 @@
 package pt.finances.management.controller;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -19,9 +20,11 @@ import pt.finances.management.dto.InvoiceProductDocumentFileDTO;
 import pt.finances.management.dto.InvoiceProductDocumentResponseDTO;
 import pt.finances.management.dto.InvoiceProductLineRequestDTO;
 import pt.finances.management.service.InvoiceProductDocumentService;
+import pt.finances.management.service.InvoiceThumbnails;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
 import java.util.List;
 
 @RestController
@@ -31,12 +34,18 @@ public class InvoiceProductDocumentController {
     private static final TypeReference<List<InvoiceProductLineRequestDTO>> PRODUCT_LIST_TYPE = new TypeReference<>() {
     };
 
+    /** A saved invoice's file never changes, so its thumbnail can be kept for a day, by this browser only (#106). */
+    private static final CacheControl THUMBNAIL_CACHE = CacheControl.maxAge(Duration.ofDays(1)).cachePrivate();
+
     private final InvoiceProductDocumentService documentService;
+    private final InvoiceThumbnails invoiceThumbnails;
     private final ObjectMapper objectMapper;
 
     public InvoiceProductDocumentController(InvoiceProductDocumentService documentService,
+                                            InvoiceThumbnails invoiceThumbnails,
                                             ObjectMapper objectMapper) {
         this.documentService = documentService;
+        this.invoiceThumbnails = invoiceThumbnails;
         this.objectMapper = objectMapper;
     }
 
@@ -67,6 +76,18 @@ public class InvoiceProductDocumentController {
                         .build()
                         .toString())
                 .body(file.data());
+    }
+
+    /** A small JPEG of the invoice (#106); 204 when none can be made, 404 for another account's document. */
+    @GetMapping("/{documentId}/thumbnail")
+    public ResponseEntity<byte[]> getDocumentThumbnail(@PathVariable Long documentId) {
+        InvoiceProductDocumentFileDTO file = documentService.getDocumentFileForCurrentUser(documentId);
+        return invoiceThumbnails.thumbnail(file.data(), file.contentType())
+                .map(thumbnail -> ResponseEntity.ok()
+                        .contentType(MediaType.IMAGE_JPEG)
+                        .cacheControl(THUMBNAIL_CACHE)
+                        .body(thumbnail))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @DeleteMapping("/{documentId}")

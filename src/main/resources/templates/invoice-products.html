@@ -138,11 +138,18 @@
             </div>
         </section>
 
-        <section class="panel span-3 invoice-product-detail-panel" id="invoiceProductDetailPanel" hidden>
-            <div class="table-header">
+        <!-- View (#106): the saved invoice in a popup over the page; Escape, Close or a click outside closes it. -->
+        <dialog class="invoice-view-dialog" id="invoiceProductViewDialog" aria-labelledby="invoiceProductDetailTitle">
+            <div class="invoice-view-dialog-header">
                 <div>
                     <h2 id="invoiceProductDetailTitle" th:text="#{invoiceProducts.selectedInvoice}">Selected invoice</h2>
                     <p id="invoiceProductDetailSummary"></p>
+                </div>
+                <div class="table-action-row">
+                    <a class="secondary-action compact-action" id="invoiceProductViewOpen" target="_blank" rel="noopener" hidden
+                       th:text="#{invoiceProducts.openInNewTab}">Open in new tab</a>
+                    <button class="secondary-action compact-action" type="button" data-close-view
+                            th:text="#{invoiceProducts.close}">Close</button>
                 </div>
             </div>
             <div class="invoice-product-detail-grid">
@@ -164,7 +171,7 @@
                     </table>
                 </div>
             </div>
-        </section>
+        </dialog>
     </article>
 </div>
 </body>
