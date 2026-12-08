@@ -234,7 +234,7 @@ No domain events are implemented today. Cross-aggregate effects happen synchrono
 | Event | Raised by | Consumers (future) |
 | --- | --- | --- |
 | `UserRegistered` | User | Catalog: create default units (INV-CAT-3) |
-| `CategoryRenamed` | Category | Reporting caches; would remove the need for denormalised names ([DEV-02](deviations.md#dev-02)) |
+| `CategoryRenamed` | Category | Reporting caches |
 | `ExpenseRecorded` / `ExpenseCorrected` / `ExpenseDeleted` | Expense | Reporting; future budgets |
 | `IncomeRecorded` / `IncomeCorrected` / `IncomeDeleted` | Income | Reporting |
 | `InvoiceAttached` | Expense | Duplicate-invoice detection (#17) |
@@ -260,7 +260,7 @@ Application services orchestrate; aggregates decide. The table maps use cases to
 | Capture an invoice (full pipeline) | `InvoiceProcessingService` | none (stateless) |
 | Product-listing extraction / import draft / raw OCR | `InvoiceProductListingService`, `InvoiceImportDraftService`, `InvoiceOcrService` | none (stateless) |
 
-**Transaction rule:** one aggregate is changed per database transaction, plus the change-history entry that records the change (INV-HIS-1). Registering with an Invite also marks the Invite used, in the same transaction. The single accepted exception today is a Category rename, which also rewrites the denormalised category name on Transactions ([DEV-02](deviations.md#dev-02)). Once DEV-02 is fixed, that exception disappears.
+**Transaction rule:** one aggregate is changed per database transaction, plus the change-history entry that records the change (INV-HIS-1). Registering with an Invite also marks the Invite used, in the same transaction. A Category rename changes only the Category, because Transactions reference it by id (#52).
 
 ## 8. Key cross-context flows
 
@@ -282,4 +282,4 @@ Application services orchestrate; aggregates decide. The table maps use cases to
 ### 8.3 Rename a Category
 
 1. `PUT /api/categories/{id}`: the name is validated and must stay unique among its siblings (INV-LED-1, INV-LED-2). Type and parent can't change (INV-LED-5).
-2. Target: nothing else changes, because Transactions reference the Category by id. Today the denormalised names are rewritten too ([DEV-02](deviations.md#dev-02)).
+2. Nothing else changes, because Transactions reference the Category by id (#52).

@@ -48,7 +48,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-LED-4** | A subcategory has the same type as its parent. | `Svc` | ⚠️ Service only |
 | **INV-LED-5** | A category's type and parent can't change after creation. | `Svc` | ⚠️ Service only (setters exist) |
 | **INV-LED-6** | A category with subcategories can't be deleted. | `Svc` + `DB` (self-FK) | ✅ |
-| **INV-LED-7** | A category used by any Expense or Income can't be deleted. | `Svc` + `DB` FK | ⚠️ The check also matches by *name*, so a category can be blocked by an unrelated record with the same name ([DEV-02](deviations.md#dev-02)) |
+| **INV-LED-7** | A category used by any Expense or Income can't be deleted. | `Svc` + `DB` FK | By id only (#52) |
 | **INV-LED-8** | A category used by any Product can't be deleted. | `Svc` (409 *"Category is used by catalog products"*) + `DB` FK | ✅ (#55) |
 
 ## Ledger — Expense and Income
@@ -57,7 +57,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | --- | --- | --- | --- |
 | **INV-LED-9** | Amount is greater than 0, in EUR, with at most 2 decimal places. The direction comes from the type (Expense/Income), never from the sign. | `DTO` (`@DecimalMin(0, exclusive)`, `@Digits(17, 2)`) + `DB` `NUMERIC(19,2)` | ⚠️ More than 2 decimals is rejected with 400 (#54); still no currency ([DEV-05](deviations.md#dev-05)) |
 | **INV-LED-10** | A transaction date is required (a calendar date). | `DTO` + `DB` | ✅ |
-| **INV-LED-11** | Every Income, and every Expense **not** created from a Purchase invoice, references **exactly one** Category of the same owner whose type matches (EXPENSE for Expense, INCOME for Income). | `Svc` (`resolveCategoryForTransaction`) | ⚠️ `category_id` is nullable in the database, a duplicate name string is kept, and a missing id silently **creates** a root category ([DEV-02](deviations.md#dev-02), [DEV-03](deviations.md#dev-03)) |
+| **INV-LED-11** | Every Income, and every Expense **not** created from a Purchase invoice, references **exactly one** Category of the same owner whose type matches (EXPENSE for Expense, INCOME for Income). | `Svc` (`resolveCategoryForTransaction`) + `DB` (`profit.category_id NOT NULL`; `ck_expense_category_or_invoice`) | A request without `categoryId` is refused, never turned into a new Category (#52) |
 | **INV-LED-12** | Description is optional, trimmed, at most 255 characters; blank means none. | `DTO` + `Svc` | ✅ |
 | **INV-LED-13** | An Expense has at most one invoice attachment; attaching a new file replaces the old one. | `Svc` + `DB` unique `expense_id` | ✅ |
 | **INV-LED-14** | Deleting an Expense deletes its attachment. | JPA `orphanRemoval` + `DB` `ON DELETE CASCADE` | ✅ |
@@ -122,7 +122,7 @@ Capture persists nothing, so these are **rules every capture result must satisfy
 
 | ID | Invariant | Where today | Status |
 | --- | --- | --- | --- |
-| **INV-HIS-1** | Every create, update and delete of an Expense, Income, Category, Product, Vendor, Unit or Purchase invoice, every Invite created or revoked and every Member who joins writes one change-history entry in the same transaction, with the acting Member, the time, and the values before and after. | `Svc` (`ChangeHistoryService`) | ⚠️ Service only: the bulk category-name rewrite of a rename ([DEV-02](deviations.md#dev-02)) and the default units created at registration are not logged (#94) |
+| **INV-HIS-1** | Every create, update and delete of an Expense, Income, Category, Product, Vendor, Unit or Purchase invoice, every Invite created or revoked and every Member who joins writes one change-history entry in the same transaction, with the acting Member, the time, and the values before and after. | `Svc` (`ChangeHistoryService`) | ⚠️ Service only: the default units created at registration are not logged (#94) |
 | **INV-HIS-2** | An update that changes nothing writes no entry; an update entry lists only the fields that changed. | `Svc` | ✅ (#94) |
 | **INV-HIS-3** | Change-history entries are never edited or deleted, and they survive the deletion of the record they describe. Only the Members of the Account can read them. | `Svc` (no update/delete path; scoped by account owner) + `DB` (`change_log` has no foreign keys, so nothing cascades into it) | ✅ (#94) |
 

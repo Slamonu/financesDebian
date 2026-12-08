@@ -334,7 +334,9 @@ DELETE /api/expenses/{expenseId}
 
 **Expense from a purchase invoice.** `POST /api/expenses` accepts an optional `invoiceProductDocumentId`. The expense then keeps a reference to that purchase invoice and its `amount` is replaced by the invoice total, on create and on every update. Expense responses carry an `invoice` object (`documentId`, `vendorName`, `purchaseDate`, `originalFilename`, `total`, `lines`), or `null` for plain expenses.
 
-An expense created from an invoice has **no category** of its own (`category`, `categoryId` and `categoryPath` are `null`; a submitted category is ignored on create and update). Each of its `lines` carries the category of its catalog product (`categoryId`, `parentCategoryId`, `categoryPath`), so every line must be linked to a catalog product before the expense can be created. Plain expenses still require a category.
+An expense created from an invoice has **no category** of its own (`category`, `categoryId` and `categoryPath` are `null`; a submitted category is ignored on create and update). Each of its `lines` carries the category of its catalog product (`categoryId`, `parentCategoryId`, `categoryPath`), so every line must be linked to a catalog product before the expense can be created.
+
+**Category (#52).** Every income and every plain expense needs `categoryId`: a category of the account of the matching type (EXPENSE or INCOME). Without it the answer is `400` "Choose a category"; an unknown id or one of another account is `404`, and one of the wrong type is `400`. A category name sent as `category` is ignored, and a category is never created from an expense or income. Responses still carry `category` (the category's name), `categoryId` and `categoryPath`.
 
 | Case | Response |
 | --- | --- |

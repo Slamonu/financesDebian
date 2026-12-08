@@ -418,7 +418,7 @@ sequenceDiagram
 The expense and income services follow the same pattern:
 
 1. Resolve the current authenticated user.
-2. Resolve or create the relevant category.
+2. Resolve the category from `categoryId`: it must belong to the account and match the type (EXPENSE or INCOME). A request without one is refused (`400` "Choose a category"); a category is never created from a transaction request (#52).
 3. Normalize optional description fields.
 4. Save or update the JPA entity.
 5. Return a DTO rather than the entity.
@@ -435,6 +435,7 @@ Categories are user-owned and typed:
 - category parent cannot be changed after creation
 - subcategories cannot have subcategories
 - deletion is blocked when a category has children or is used by transactions
+- transactions reference their category by id only, so renaming a category changes nothing else, and "used by" means a transaction or product points to it by id (#52)
 - renaming a category also updates the denormalized category string on existing expense/income rows
 
 ### Product and Unit Management

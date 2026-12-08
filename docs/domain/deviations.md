@@ -7,8 +7,8 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 | ID | Summary | Severity | Issue |
 | --- | --- | --- | --- |
 | [DEV-01](#dev-01) | Anemic domain model: entities have public setters and no behaviour; invariants live in services | Medium | #51 |
-| [DEV-02](#dev-02) | Transactions store a duplicate category **name**; rename and "in use" checks match by name | High | #52 |
-| [DEV-03](#dev-03) | Category reference is optional in the database, and a missing id silently creates a category | Medium | #52 |
+| [DEV-02](#dev-02) | ~~Transactions store a duplicate category **name**; rename and "in use" checks match by name~~ Resolved: Transactions reference their Category by id only (#52) | Resolved | #52 |
+| [DEV-03](#dev-03) | ~~Category reference is optional in the database, and a missing id silently creates a category~~ Resolved: `categoryId` is required and the database enforces it (#52) | Resolved | #52 |
 | [DEV-04](#dev-04) | ~~Default units are re-created on every `GET /api/units`; deleted defaults come back~~ Resolved: created once, on registration (#53) | Resolved | #53 |
 | [DEV-05](#dev-05) | No `Money` value object or currency ~~; extra decimals are rounded silently~~ (extra decimals are now rejected, #54) | Low | #54 |
 | [DEV-06](#dev-06) | ~~Deleting a Category or Unit used by a Product fails only at the database foreign key (generic 409)~~ Resolved: the services refuse with a clear message (#55) | Resolved | #55 |
@@ -39,6 +39,8 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 
 ## DEV-02
 
+> **Resolved (#52, 2026-12-08).** Transactions reference their Category by id only. The name copy is no longer written or read: a rename changes only the Category, and "in use" means a Transaction or Product points to it by id. The `expense.category` and `profit.category` columns stay, unused and nullable, until a later migration drops them, so the previous release can still be rolled back to. A check of the production data on 2026-12-08 found no plain Expense or Income without a `category_id` and no name copy that differed from its Category, so nothing had to be backfilled.
+
 **Duplicate category name on Transactions; rename and usage match by name.** (High)
 
 - **Model:** a Transaction references its Category **by id only** (INV-LED-11). The name lives in exactly one place.
@@ -54,6 +56,8 @@ Severity: **High** = can produce wrong or inconsistent data · **Medium** = a ru
 - **Fix direction:** backfill `category_id` for all rows (a Flyway migration that matches by owner, type and name, creating root categories where needed), make it `NOT NULL`, stop writing and reading the string, then drop the column. Responses already prefer the FK name (`ExpenseMapper`).
 
 ## DEV-03
+
+> **Resolved (#52, 2026-12-08).** `categoryId` is required for every Income and every plain Expense (`400` "Choose a category" otherwise), and no Category is ever created from a Transaction request. Migration `V19` makes `profit.category_id` `NOT NULL` and changes `ck_expense_category_or_invoice` to require `category_id` (not the name) on every Expense not created from a Purchase invoice.
 
 **Category reference optional; implicit category creation.**
 
