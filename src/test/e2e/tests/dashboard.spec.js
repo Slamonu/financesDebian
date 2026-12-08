@@ -121,6 +121,9 @@ test.describe("overview chart opens on the current year", () => {
         addTransactions(api);
         await page.clock.setFixedTime(new Date("2026-10-15T12:00:00"));
         await page.goto("/dashboard");
+        // The Year is filled in before the data arrives (#103); wait for the chart so no test ends while the page
+        // is still loading (Chart.js comes from a CDN, and closing a page that is still loading it can hang).
+        await expect.poll(() => chartLabels(page)).toEqual(MONTHS_OF_2026);
     });
 
     test("it shows the months of the current year", async ({page}) => {
@@ -188,23 +191,23 @@ function labelsOf(page, containerId) {
     }, containerId);
 }
 
-// Issue #103: on the dashboard the chart data is loaded twice (finance-charts.js itself, and again from
-// finance-records.js once the records are loaded), and either load can finish first.
+// Issue #103: on the dashboard the chart data can be loaded twice (finance-charts.js itself, and again from
+// finance-records.js once the records are loaded, if finance-charts.js is there by then), and either load can
+// finish first.
 
-/** Holds GET /api/expenses requests that `shouldHold(n)` picks (n counts from 1) until `release()` is called. */
-async function holdExpenseLoads(page, shouldHold) {
+/** Holds every GET /api/expenses until `release()` is called. */
+async function holdExpenseLoads(page) {
     let release;
     const released = new Promise(resolve => {
         release = resolve;
     });
-    const loads = {count: 0, release};
     await page.route("**/api/expenses", async route => {
-        if (route.request().method() === "GET" && shouldHold(++loads.count)) {
+        if (route.request().method() === "GET") {
             await released;
         }
         return route.fallback();
     });
-    return loads;
+    return {release};
 }
 
 test.describe("the dashboard while its data loads", () => {
@@ -214,7 +217,7 @@ test.describe("the dashboard while its data loads", () => {
     });
 
     test("All data ticked before the data arrives stays ticked", async ({page}) => {
-        const loads = await holdExpenseLoads(page, () => true);
+        const loads = await holdExpenseLoads(page);
         await page.goto("/dashboard");
         await page.locator("#financeChartAllData").check();
 
@@ -224,14 +227,13 @@ test.describe("the dashboard while its data loads", () => {
     });
 
     test("a later load with the same records keeps the chart's canvas", async ({page}) => {
-        const loads = await holdExpenseLoads(page, count => count === 3);
         await page.goto("/dashboard");
         await expect.poll(() => chartLabels(page)).toEqual(MONTHS_OF_2026);
         const canvas = await page.locator("#financeChart canvas").elementHandle();
 
-        loads.release();
-        await expect.poll(() => loads.count).toBeGreaterThanOrEqual(3);
-        await page.waitForLoadState("networkidle");
+        // What finance-records.js does once the records are loaded; called here so it always comes after the
+        // chart is drawn, whenever Chart.js arrived.
+        await page.evaluate(() => window.financeCharts.load());
 
         expect(await canvas.evaluate(element => element.isConnected)).toBe(true);
     });
