@@ -210,6 +210,10 @@
             return;
         }
 
+        const unlockSubmit = lockSubmit(expenseForm);
+        if (!unlockSubmit) {
+            return;
+        }
         try {
             const created = await apiFetch("/api/expenses", {
                 method: "POST",
@@ -226,6 +230,8 @@
             setStatus(t("expenseCreated", "Expense created."), "success");
         } catch (error) {
             setStatus(error.message, "error");
+        } finally {
+            unlockSubmit();
         }
     }
 
@@ -248,6 +254,10 @@
             return;
         }
 
+        const unlockSubmit = lockSubmit(profitForm);
+        if (!unlockSubmit) {
+            return;
+        }
         try {
             const created = await apiFetch("/api/profits", {
                 method: "POST",
@@ -260,7 +270,31 @@
             setStatus(t("profitCreated", "Income created."), "success");
         } catch (error) {
             setStatus(error.message, "error");
+        } finally {
+            unlockSubmit();
         }
+    }
+
+    /**
+     * Disables the form's submit button while its record is being saved, so a double-click, or a second press on a
+     * slow network, can't send it twice (#99). Returns the function that enables it again, or null when a save of
+     * this form is already running (the caller then does nothing).
+     */
+    function lockSubmit(form) {
+        if (form.dataset.saving === "true") {
+            return null;
+        }
+        form.dataset.saving = "true";
+        const buttons = Array.from(form.querySelectorAll('[type="submit"]'));
+        buttons.forEach(button => {
+            button.disabled = true;
+        });
+        return () => {
+            delete form.dataset.saving;
+            buttons.forEach(button => {
+                button.disabled = false;
+            });
+        };
     }
 
     function handleRecordAction(event) {
