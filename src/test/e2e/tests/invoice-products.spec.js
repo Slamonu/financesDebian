@@ -249,3 +249,86 @@ test.describe("duplicate purchase invoices", () => {
         await expect(page.locator("#invoiceProductAtcud")).toHaveValue("");
     });
 });
+
+// Issue #107: the saved purchase invoices are paginated like Expenses and Incomes.
+test.describe("pagination of saved invoices", () => {
+    const savedRows = page => page.locator("#invoiceProductsTableBody tr[data-document-id]");
+    const pageInfo = page => page.locator('[data-page-info-for="invoiceProductsTableBody"]');
+
+    function addSavedInvoices(api, count) {
+        for (let index = 0; index < count; index++) {
+            api.state.invoiceDocuments.push({
+                id: 600 + index,
+                originalFilename: `talao-${index + 1}.pdf`,
+                contentType: "application/pdf",
+                sizeBytes: 1000,
+                uploadedAt: "2026-02-01T10:00:00Z",
+                vendorId: 10,
+                vendorName: "Mercadona Paços de Ferreira",
+                purchaseDate: "2026-02-01",
+                productCount: 1,
+                products: [{id: 9100 + index, productId: 101, name: "Banana", quantity: 1, unit: "kg", unitPrice: 1.29,
+                    discountAmount: null, totalPrice: 1.29, notes: null}]
+            });
+        }
+    }
+
+    test("ten saved invoices are shown per page by default", async ({page, api}) => {
+        addSavedInvoices(api, 14);
+        await page.reload();
+
+        await expect(savedRows(page)).toHaveCount(10);
+        await expect(pageInfo(page)).toHaveText("Showing 1-10 of 15");
+    });
+
+    test("Next and Previous move between pages", async ({page, api}) => {
+        addSavedInvoices(api, 14);
+        await page.reload();
+
+        await page.locator('[data-page-next-for="invoiceProductsTableBody"]').click();
+        await expect(savedRows(page)).toHaveCount(5);
+        await expect(pageInfo(page)).toHaveText("Showing 11-15 of 15");
+        await expect(page.locator('[data-page-next-for="invoiceProductsTableBody"]')).toBeDisabled();
+
+        await page.locator('[data-page-prev-for="invoiceProductsTableBody"]').click();
+        await expect(savedRows(page)).toHaveCount(10);
+        await expect(page.locator('[data-page-prev-for="invoiceProductsTableBody"]')).toBeDisabled();
+    });
+
+    test("Rows changes how many are shown", async ({page, api}) => {
+        addSavedInvoices(api, 14);
+        await page.reload();
+
+        await page.locator('[data-page-size-for="invoiceProductsTableBody"]').selectOption("20");
+
+        await expect(savedRows(page)).toHaveCount(15);
+    });
+
+    test("a saved invoice opens on the page that holds it, highlighted", async ({page, api}) => {
+        addSavedInvoices(api, 14);
+        await page.reload();
+        await page.locator("#invoiceProductFile").setInputFiles({name: "talao.pdf", mimeType: "application/pdf", buffer: MINIMAL_PDF});
+        await page.locator("#invoiceProductVendor").selectOption("10");
+        await page.locator("#invoiceProductPurchaseDate").fill("2026-03-01");
+        await fillLine(productRows(page).first(), {name: "Banana", unit: "kg", quantity: "1", unitPrice: "1.29"});
+
+        await page.locator('#invoiceProductRowsForm [type="submit"]').click();
+
+        // The mock lists a new invoice last, so it is on page 2 here.
+        await expect(pageInfo(page)).toHaveText("Showing 11-16 of 16");
+        await expect(page.locator('#invoiceProductsTableBody tr[data-document-id="1000"]')).toHaveClass(/is-new/);
+    });
+
+    test("deleting the only invoice on the last page goes back a page", async ({page, api}) => {
+        addSavedInvoices(api, 10);
+        await page.reload();
+        await page.locator('[data-page-next-for="invoiceProductsTableBody"]').click();
+        await expect(savedRows(page)).toHaveCount(1);
+
+        page.once("dialog", dialog => dialog.accept());
+        await savedRows(page).first().locator("[data-delete-document]").click();
+
+        await expect(pageInfo(page)).toHaveText("Showing 1-10 of 10");
+        await expect(savedRows(page)).toHaveCount(10);
+    });
+});

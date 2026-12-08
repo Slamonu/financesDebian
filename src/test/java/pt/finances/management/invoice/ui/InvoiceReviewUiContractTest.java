@@ -131,6 +131,19 @@ class InvoiceReviewUiContractTest {
         assertThat(styles).contains(".invoice-view-dialog", ".invoice-document-thumb");
     }
 
+    /** Issue #107: the saved documents use the same page size select and Previous/Next bar as Expenses. */
+    @Test
+    void savedInvoicesArePaginated() throws IOException {
+        String template = read(TEMPLATE);
+
+        assertThat(template).contains(
+                "data-page-size-for=\"invoiceProductsTableBody\"",
+                "data-page-prev-for=\"invoiceProductsTableBody\"",
+                "data-page-info-for=\"invoiceProductsTableBody\"",
+                "data-page-next-for=\"invoiceProductsTableBody\""
+        );
+    }
+
     @Test
     void documentPreviewHandlesPdfAndImagesForCurrentInvoiceProductPage() throws IOException {
         String javascript = read(JAVASCRIPT);
