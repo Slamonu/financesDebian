@@ -2089,26 +2089,23 @@ tfoot td {
     white-space: pre-wrap;
 }
 
-.invoice-product-list-cell {
-    min-width: 280px;
-    white-space: normal;
+/* Compact rows (#108): the items are a summary that expands in a row under the invoice. */
+.invoice-product-list-cell .record-invoice-toggle {
+    font-size: 13px;
+    white-space: nowrap;
 }
 
-.invoice-product-list-cell small,
-.invoice-product-list-cell span {
-    display: block;
+.expense-invoice-lines.invoice-items-lines th:nth-child(2),
+.expense-invoice-lines.invoice-items-lines td:nth-child(2) {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.expense-invoice-lines.invoice-items-lines th:last-child,
+.expense-invoice-lines.invoice-items-lines td:last-child {
+    text-align: left;
     color: var(--color-text-muted);
-    font-size: 12px;
-}
-
-.invoice-product-mini-list {
-    display: grid;
-    gap: 6px;
-    margin: 0;
-    padding-left: 16px;
-}
-
-.invoice-product-mini-list strong {
+    white-space: normal;
     overflow-wrap: anywhere;
 }
 

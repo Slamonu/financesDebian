@@ -717,7 +717,7 @@
                 <td>${escapeHtml(doc.purchaseDate || "-")}</td>
                 <td>${escapeHtml(formatDate(doc.uploadedAt))}</td>
                 <td>${escapeHtml(formatBytes(doc.sizeBytes))}</td>
-                <td class="invoice-product-list-cell">${formatProducts(products)}</td>
+                <td class="invoice-product-list-cell">${itemsToggleHtml(doc, products)}</td>
                 <td class="actions-column">
                     <div class="table-action-row">
                         <button class="secondary-action compact-action" type="button" data-view-document="${escapeHtml(doc.id)}">${escapeHtml(t("invoiceProductsView", "View"))}</button>
@@ -732,7 +732,88 @@
             observeThumbnail(thumbButton);
             row.querySelector("[data-delete-document]").addEventListener("click", () => deleteDocument(doc.id));
             tableBody.appendChild(row);
+            if (products.length) {
+                const itemsRow = itemsDetailRow(doc, products);
+                tableBody.appendChild(itemsRow);
+                row.querySelector("[data-items-toggle]").addEventListener("click", event => {
+                    const expanded = event.currentTarget.getAttribute("aria-expanded") === "true";
+                    event.currentTarget.setAttribute("aria-expanded", String(!expanded));
+                    itemsRow.hidden = expanded;
+                });
+            }
         });
+    }
+
+    /** Compact rows (#108): "8 items · €49.29", which expands the lines in a row under it. */
+    function itemsToggleHtml(doc, products) {
+        if (!products.length) {
+            return "-";
+        }
+        const total = doc.total != null
+                ? Number(doc.total)
+                : products.reduce((sum, product) => sum + (Number(product.totalPrice) || 0), 0);
+        const summary = (products.length === 1
+                ? t("invoiceProductsItemsOne", "1 item · {total}")
+                : t("invoiceProductsItemsMany", "{count} items · {total}").replace("{count}", products.length))
+                .replace("{total}", formatEuro(total));
+        return `<button class="record-attachment-link record-invoice-toggle" type="button" aria-expanded="false"
+                        aria-controls="invoice-items-${escapeHtml(doc.id)}"
+                        data-items-toggle="${escapeHtml(doc.id)}">${escapeHtml(summary)}</button>`;
+    }
+
+    function itemsDetailRow(doc, products) {
+        const row = document.createElement("tr");
+        row.className = "expense-invoice-detail invoice-items-detail";
+        row.id = `invoice-items-${doc.id}`;
+        row.dataset.itemsDetailFor = String(doc.id);
+        row.hidden = true;
+        row.innerHTML = `
+            <td colspan="7">
+                <table class="expense-invoice-lines invoice-items-lines">
+                    <thead>
+                    <tr>
+                        <th>${escapeHtml(t("expenseInvoiceProduct", "Product"))}</th>
+                        <th>${escapeHtml(t("expenseInvoiceQuantity", "Quantity"))}</th>
+                        <th>${escapeHtml(t("expenseInvoiceUnitPrice", "Unit price"))}</th>
+                        <th>${escapeHtml(t("expenseInvoiceDiscount", "Discount"))}</th>
+                        <th>${escapeHtml(t("expenseInvoiceLineTotal", "Total"))}</th>
+                        <th>${escapeHtml(t("invoiceProductsNotes", "Notes"))}</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    ${products.map(product => `
+                        <tr>
+                            <td>${escapeHtml(product.name || "-")}${product.productId ? "" : ` <small class="muted-text">(${escapeHtml(t("invoiceProductsNotInCatalog", "not in catalog"))})</small>`}</td>
+                            <td>${escapeHtml(product.quantity == null ? "-" : `${product.quantity}${product.unit ? " " + product.unit : ""}`)}</td>
+                            <td>${escapeHtml(product.unitPrice == null ? "-" : formatEuro(product.unitPrice, 4))}</td>
+                            <td>${escapeHtml(product.discountAmount ? "-" + formatEuro(product.discountAmount) : "-")}</td>
+                            <td>${escapeHtml(product.totalPrice == null ? "-" : formatEuro(product.totalPrice))}</td>
+                            <td>${escapeHtml(product.notes || "")}</td>
+                        </tr>
+                    `).join("")}
+                    </tbody>
+                </table>
+            </td>
+        `;
+        return row;
+    }
+
+    /** Euros in the page's language; unit prices keep up to 4 decimals (fuel is priced per litre to 3). */
+    function formatEuro(value, maximumFractionDigits = 2) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) {
+            return "-";
+        }
+        try {
+            return new Intl.NumberFormat(i18n.locale || "en", {
+                style: "currency",
+                currency: "EUR",
+                minimumFractionDigits: 2,
+                maximumFractionDigits
+            }).format(number);
+        } catch (error) {
+            return `€${number.toFixed(2)}`;
+        }
     }
 
     /**
@@ -1062,38 +1143,6 @@
 
     function normalizeUnitName(value) {
         return String(value == null ? "" : value).trim().toLowerCase();
-    }
-
-    function formatProducts(products) {
-        if (!products.length) {
-            return "-";
-        }
-        return `<ul class="invoice-product-mini-list">${products.map(product => `
-            <li>
-                <strong>${escapeHtml(product.name || "-")}</strong>
-                <span>${escapeHtml(formatProductDetails(product))}</span>
-            </li>
-        `).join("")}</ul>`;
-    }
-
-    function formatProductDetails(product) {
-        const parts = [];
-        if (product.quantity != null) {
-            parts.push(`${product.quantity}${product.unit ? " " + product.unit : ""}`);
-        }
-        if (product.unitPrice != null) {
-            parts.push(`${t("invoiceProductsUnitPrice", "Unit price")}: ${product.unitPrice}`);
-        }
-        if (product.discountAmount != null) {
-            parts.push(`${t("invoiceProductsDiscount", "Discount")}: -${product.discountAmount}`);
-        }
-        if (product.totalPrice != null) {
-            parts.push(`${t("invoiceProductsTotalPrice", "Total price")}: ${product.totalPrice}`);
-        }
-        if (product.notes) {
-            parts.push(product.notes);
-        }
-        return parts.join(" | ");
     }
 
     function draftField(label, value) {
