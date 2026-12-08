@@ -3,6 +3,7 @@ package pt.finances.management.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import pt.finances.management.dto.DuplicatePurchaseInvoiceDTO;
 import pt.finances.management.dto.InvoiceImportDraftDTO;
 import pt.finances.management.dto.InvoiceImportLineItemDraftDTO;
 import pt.finances.management.dto.InvoiceImportTaxDraftDTO;
@@ -24,18 +25,30 @@ import pt.finances.management.invoice.model.TaxBreakdown;
 import pt.finances.management.invoice.model.ValidationResult;
 import pt.finances.management.invoice.model.WarningCode;
 import pt.finances.management.invoice.model.WarningSeverity;
+import pt.finances.management.entity.User;
+import pt.finances.management.repository.InvoiceProductDocumentRepository;
+import pt.finances.management.repository.PurchaseInvoiceMatch;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class InvoiceImportDraftServiceTest {
 
-    private final InvoiceImportDraftService service = new InvoiceImportDraftService(null);
+    private final InvoiceProductListingService listingService = mock(InvoiceProductListingService.class);
+    private final CurrentUserService currentUserService = mock(CurrentUserService.class);
+    private final InvoiceProductDocumentRepository documentRepository = mock(InvoiceProductDocumentRepository.class);
+    private final InvoiceImportDraftService service = new InvoiceImportDraftService(
+            listingService, currentUserService, new PurchaseInvoiceDuplicates(documentRepository));
 
     @Test
     void mapsDocumentFieldsToDraft() {
@@ -124,6 +137,54 @@ class InvoiceImportDraftServiceTest {
         assertThat(draft().rawOcrText()).contains("TOTAL 12,30");
     }
 
+    // ---- #17: the draft says when the same invoice was already saved as a purchase invoice
+
+    @Test
+    void draftCarriesTheAtcudReadFromTheInvoice() {
+        assertThat(service.toDraft(receipt(), extraction(" jfbtxrks-77 ")).atcud()).isEqualTo("JFBTXRKS-77");
+    }
+
+    @Test
+    void draftLeavesOutAnAtcudThatDoesNotLookLikeOne() {
+        assertThat(service.toDraft(receipt(), extraction("ATCUD")).atcud()).isNull();
+    }
+
+    @Test
+    void aDraftOfANewInvoiceIsNotADuplicate() {
+        assertThat(createDraft("JFBTXRKS-77").duplicateOf()).isNull();
+    }
+
+    @Test
+    void aDraftOfAFileAlreadySavedPointsToTheSavedInvoice() {
+        when(documentRepository.findSavedWithFile(eq(1L), anyString()))
+                .thenReturn(List.of(new PurchaseInvoiceMatch(9L, "Mercadona Paços de Ferreira", LocalDate.of(2026, 11, 30))));
+
+        assertThat(createDraft(null).duplicateOf()).isEqualTo(new DuplicatePurchaseInvoiceDTO(
+                9L, "Mercadona Paços de Ferreira", LocalDate.of(2026, 11, 30), "SAME_FILE"));
+    }
+
+    @Test
+    void aDraftWithAnAtcudAlreadySavedPointsToTheSavedInvoice() {
+        when(documentRepository.findSavedWithAtcud(1L, "JFBTXRKS-77"))
+                .thenReturn(List.of(new PurchaseInvoiceMatch(9L, "Mercadona Paços de Ferreira", LocalDate.of(2026, 11, 30))));
+
+        assertThat(createDraft("JFBTXRKS-77").duplicateOf()).isEqualTo(new DuplicatePurchaseInvoiceDTO(
+                9L, "Mercadona Paços de Ferreira", LocalDate.of(2026, 11, 30), "SAME_ATCUD"));
+    }
+
+    private InvoiceImportDraftDTO createDraft(String atcud) {
+        User owner = new User();
+        owner.setId(1L);
+        when(currentUserService.getAccountOwner()).thenReturn(owner);
+        MockMultipartFile file = receipt();
+        when(listingService.extractProductListing(file)).thenReturn(extraction(atcud));
+        return service.createDraft(file);
+    }
+
+    private static MockMultipartFile receipt() {
+        return new MockMultipartFile("file", "receipt.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4".getBytes());
+    }
+
     private InvoiceImportDraftDTO draft() {
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -136,6 +197,10 @@ class InvoiceImportDraftServiceTest {
     }
 
     private InvoiceExtractionResult extraction() {
+        return extraction(null);
+    }
+
+    private InvoiceExtractionResult extraction(String atcud) {
         return new InvoiceExtractionResult(
                 "invoice-extraction-v1",
                 new DocumentData("INVOICE", "FT 2026/42", null, "2026-09-27", null, null, "EUR", "pt-PT"),
@@ -182,7 +247,7 @@ class InvoiceImportDraftServiceTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                new FiscalData("501234567", "999888777", null, null, null, null, 0.8, List.of()),
+                new FiscalData("501234567", "999888777", atcud, null, null, null, 0.8, List.of()),
                 null,
                 List.of(),
                 null,

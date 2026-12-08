@@ -64,7 +64,9 @@ class InvoiceImportDraftApiIntegrationTests {
                 .andExpect(jsonPath("$.reviewRequired").value(true))
                 .andExpect(jsonPath("$.lineItems[0].productName").value("Coffee beans"))
                 .andExpect(jsonPath("$.lineItems[0].needsReview").value(true))
-                .andExpect(jsonPath("$.rawOcrText").value(org.hamcrest.Matchers.containsString("TOTAL 12,30")));
+                .andExpect(jsonPath("$.rawOcrText").value(org.hamcrest.Matchers.containsString("TOTAL 12,30")))
+                .andExpect(jsonPath("$.atcud").value("JFBTXRKS-42"))
+                .andExpect(jsonPath("$.duplicateOf").doesNotExist());
     }
 
     @Test
@@ -84,7 +86,7 @@ class InvoiceImportDraftApiIntegrationTests {
         @Bean
         @Primary
         InvoiceImportDraftService invoiceImportDraftService() {
-            return new InvoiceImportDraftService(null) {
+            return new InvoiceImportDraftService(null, null, null) {
                 @Override
                 public InvoiceImportDraftDTO createDraft(MultipartFile file) {
                     return new InvoiceImportDraftDTO(
@@ -125,7 +127,9 @@ class InvoiceImportDraftApiIntegrationTests {
                             List.of(),
                             List.of(),
                             0.76,
-                            "Mercado Local\nTOTAL 12,30"
+                            "Mercado Local\nTOTAL 12,30",
+                            "JFBTXRKS-42",
+                            null
                     );
                 }
             };

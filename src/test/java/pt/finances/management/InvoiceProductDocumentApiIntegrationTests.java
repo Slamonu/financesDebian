@@ -420,6 +420,74 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .andExpect(status().isCreated());
     }
 
+    // ---- #17: the same purchase invoice can't be saved twice (INV-PUR-8, INV-PUR-9)
+
+    @Test
+    void theSameFileCantBeSavedTwiceInOneAccount() throws Exception {
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 1", null).andExpect(status().isCreated());
+
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 1", null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This file was already saved as a purchase invoice (Mercadona, " + PURCHASE_DATE + ")"));
+
+        assertThat(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(currentUser.getId())).hasSize(1);
+    }
+
+    @Test
+    void anotherAccountCanSaveTheSameFile() throws Exception {
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 1", null).andExpect(status().isCreated());
+
+        saveBread(otherUserToken, otherVendor, "%PDF-1.4 talao 1", null).andExpect(status().isCreated());
+    }
+
+    @Test
+    void theSameAtcudCantBeSavedTwiceInOneAccount() throws Exception {
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 1", "JFBTXRKS-77").andExpect(status().isCreated());
+
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 photo of talao 1", " jfbtxrks-77 ")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("A purchase invoice with ATCUD JFBTXRKS-77 was already saved (Mercadona, " + PURCHASE_DATE + ")"));
+    }
+
+    @Test
+    void theAtcudIsStoredNormalisedWithTheFileFingerprint() throws Exception {
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 1", " jfbtxrks - 77 ").andExpect(status().isCreated());
+
+        assertThat(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(currentUser.getId())).singleElement()
+                .satisfies(document -> {
+                    assertThat(document.getAtcud()).isEqualTo("JFBTXRKS-77");
+                    assertThat(document.getFileSha256()).hasSize(64);
+                });
+    }
+
+    @Test
+    void anAtcudThatDoesNotLookLikeOneIsRejected() throws Exception {
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 1", "ATCUD")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("ATCUD must look like ABCD1234-123"));
+    }
+
+    @Test
+    void invoicesWithoutAnAtcudDontBlockEachOther() throws Exception {
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 1", null).andExpect(status().isCreated());
+
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 2", "").andExpect(status().isCreated());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions saveBread(String token, Vendor vendor, String pdfContent,
+                                                                         String atcud) throws Exception {
+        var request = multipart("/api/invoice-products")
+                .file(file("talao.pdf", MediaType.APPLICATION_PDF_VALUE, pdfContent.getBytes(StandardCharsets.UTF_8)))
+                .file(products("[{\"name\":\"Bread\",\"quantity\":1,\"unit\":\"un.\",\"unitPrice\":1.20}]"))
+                .param("vendorId", String.valueOf(vendor.getId()))
+                .param("purchaseDate", PURCHASE_DATE)
+                .header("Authorization", bearer(token));
+        if (atcud != null) {
+            request.param("atcud", atcud);
+        }
+        return mockMvc.perform(request);
+    }
+
     /** A PNG signature followed by zeros, so the upload is recognised as an image. */
     private static byte[] pngOfSize(int size) {
         return Arrays.copyOf(PNG_RECEIPT, size);

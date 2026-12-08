@@ -104,3 +104,93 @@ test("deleting a saved purchase invoice asks for confirmation", async ({page, ap
     await expect.poll(() => api.requestsTo("DELETE", "/api/invoice-products/501").length).toBe(1);
     await expect(page.locator("#invoiceProductsTableBody [data-preview-document]")).toHaveCount(0);
 });
+
+// Issue #17: the same invoice can't be saved twice as a purchase invoice. The import draft fills in the ATCUD and
+// says when the file or its ATCUD matches a saved purchase invoice; the ATCUD is sent with the upload.
+test.describe("duplicate purchase invoices", () => {
+    function importDraft(overrides) {
+        return {
+            originalFilename: "talao.pdf", contentType: "application/pdf", sourceType: "PDF_TEXT",
+            merchant: "Mercadona", merchantNif: null, invoiceNumber: "FS 1/2", invoiceDate: "2026-11-30",
+            currency: "EUR", total: 12.3, taxes: [], lineItems: [], reviewRequired: false, reviewReasons: [],
+            validationMessages: [], warnings: [], overallConfidence: 0.9, rawOcrText: "",
+            atcud: null, duplicateOf: null,
+            ...overrides
+        };
+    }
+
+    async function extractDraft(page, draft) {
+        await page.route("**/api/invoices/import-draft", route => route.fulfill({
+            status: 200, contentType: "application/json", body: JSON.stringify(draft)
+        }));
+        await page.locator("#invoiceProductFile").setInputFiles({name: "talao.pdf", mimeType: "application/pdf", buffer: MINIMAL_PDF});
+        await page.locator("#extractInvoiceImportDraft").click();
+    }
+
+    async function saveBanana(page, atcud) {
+        await page.locator("#invoiceProductFile").setInputFiles({name: "talao.pdf", mimeType: "application/pdf", buffer: MINIMAL_PDF});
+        await page.locator("#invoiceProductVendor").selectOption("10");
+        await page.locator("#invoiceProductPurchaseDate").fill("2026-03-01");
+        if (atcud !== undefined) {
+            await page.locator("#invoiceProductAtcud").fill(atcud);
+        }
+        await fillLine(productRows(page).first(), {name: "Banana", unit: "kg", quantity: "1.9", unitPrice: "1.29"});
+        await page.locator('#invoiceProductRowsForm [type="submit"]').click();
+        await expect(page.locator("#invoiceProductsStatus")).toHaveClass(/is-success/);
+    }
+
+    test("the import draft fills in the ATCUD", async ({page}) => {
+        await extractDraft(page, importDraft({atcud: "JFBTXRKS-77"}));
+
+        await expect(page.locator("#invoiceProductAtcud")).toHaveValue("JFBTXRKS-77");
+    });
+
+    test("the import draft says when the same file was already saved", async ({page}) => {
+        await extractDraft(page, importDraft({
+            duplicateOf: {documentId: 5, vendorName: "Mercadona Paços de Ferreira", purchaseDate: "2026-11-30", reason: "SAME_FILE"}
+        }));
+
+        await expect(page.locator("#invoiceProductsStatus"))
+            .toHaveText("This file was already saved as a purchase invoice: Mercadona Paços de Ferreira, 2026-11-30.");
+        await expect(page.locator("#invoiceProductsStatus")).toHaveClass(/is-error/);
+    });
+
+    test("the import draft says when an invoice with the same ATCUD was already saved", async ({page}) => {
+        await extractDraft(page, importDraft({
+            atcud: "JFBTXRKS-77",
+            duplicateOf: {documentId: 5, vendorName: null, purchaseDate: null, reason: "SAME_ATCUD"}
+        }));
+
+        await expect(page.locator("#invoiceProductsStatus"))
+            .toHaveText("A purchase invoice with this ATCUD was already saved: #5.");
+    });
+
+    test("the duplicate warning is also listed with the draft warnings", async ({page}) => {
+        await extractDraft(page, importDraft({
+            duplicateOf: {documentId: 5, vendorName: "Mercadona", purchaseDate: "2026-11-30", reason: "SAME_FILE"}
+        }));
+
+        await expect(page.locator("#invoiceImportDraftWarnings li").first())
+            .toHaveText("This file was already saved as a purchase invoice: Mercadona, 2026-11-30.");
+    });
+
+    test("saving sends the ATCUD", async ({page, api}) => {
+        await saveBanana(page, "JFBTXRKS-77");
+
+        const [upload] = api.requestsTo("POST", "/api/invoice-products");
+        expect(multipartFields(upload.raw).atcud).toBe("JFBTXRKS-77");
+    });
+
+    test("saving without an ATCUD sends none", async ({page, api}) => {
+        await saveBanana(page);
+
+        const [upload] = api.requestsTo("POST", "/api/invoice-products");
+        expect(multipartFields(upload.raw).atcud).toBeUndefined();
+    });
+
+    test("the ATCUD is cleared after saving", async ({page}) => {
+        await saveBanana(page, "JFBTXRKS-77");
+
+        await expect(page.locator("#invoiceProductAtcud")).toHaveValue("");
+    });
+});

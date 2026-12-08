@@ -58,6 +58,20 @@ class ProdPostgresFlywayIntegrationTests {
     }
 
     @Test
+    void aPurchaseInvoiceFileAndAtcudAreUniquePerAccount() {
+        Set<String> constraintNames = Set.copyOf(jdbcTemplate.queryForList("""
+                select conname
+                from pg_constraint
+                where conrelid = 'invoice_product_document'::regclass
+                """, String.class));
+
+        assertThat(constraintNames).contains(
+                "uk_invoice_product_document_user_file",
+                "uk_invoice_product_document_user_atcud"
+        );
+    }
+
+    @Test
     void expenseReferencesAtMostOnePurchaseInvoiceEach() {
         Set<String> constraintNames = Set.copyOf(jdbcTemplate.queryForList("""
                 select conname

@@ -305,10 +305,13 @@ class ExpenseFromInvoiceApiIntegrationTests {
                 """);
     }
 
+    /** Each stored receipt is a different file: the same file can't be saved twice in one account (#17). */
+    private int storedReceipts;
+
     private long storeInvoice(String productsJson) throws Exception {
         String body = mockMvc.perform(multipart("/api/invoice-products")
                         .file(new MockMultipartFile("file", "talao.pdf", MediaType.APPLICATION_PDF_VALUE,
-                                "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))
+                                ("%PDF-1.4 talao " + (++storedReceipts)).getBytes(StandardCharsets.UTF_8)))
                         .file(new MockMultipartFile("products", "", MediaType.TEXT_PLAIN_VALUE,
                                 productsJson.getBytes(StandardCharsets.UTF_8)))
                         .param("vendorId", String.valueOf(currentVendor.getId()))

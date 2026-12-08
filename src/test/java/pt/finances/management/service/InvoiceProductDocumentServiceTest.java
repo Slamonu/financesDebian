@@ -22,6 +22,7 @@ import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.repository.ExpenseRepository;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
 import pt.finances.management.repository.ProductRepository;
+import pt.finances.management.repository.PurchaseInvoiceMatch;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -70,7 +71,7 @@ class InvoiceProductDocumentServiceTest {
     private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
     private final InvoiceProductDocumentService service = new InvoiceProductDocumentService(
             currentUserService, documentRepository, unitService, vendorService, productRepository, expenseRepository,
-            changeHistoryService);
+            changeHistoryService, new PurchaseInvoiceDuplicates(documentRepository));
     private static final long DOCUMENT_ID = 501L;
     private final List<InvoiceProductDocument> savedDocuments = new ArrayList<>();
 
@@ -538,5 +539,85 @@ class InvoiceProductDocumentServiceTest {
         verify(changeHistoryService).recordCreated(org.mockito.ArgumentMatchers.eq(ChangeEntityType.PURCHASE_INVOICE),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.argThat(fields -> "1".equals(fields.get("lines"))));
+    }
+
+    // ---- #17: the same purchase invoice can't be saved twice (INV-PUR-8, INV-PUR-9)
+
+    @Test
+    void aSavedPurchaseInvoiceKeepsTheSha256OfItsFile() {
+        save(line("Banana", "1", "kg", "1.29", null, null));
+
+        assertThat(savedDocuments).singleElement()
+                .returns(PurchaseInvoiceFingerprints.sha256Hex(pdf()), from(InvoiceProductDocument::getFileSha256));
+    }
+
+    @Test
+    void aSavedPurchaseInvoiceKeepsItsAtcudNormalised() {
+        saveWithAtcud(" abcd1234 - 5 ");
+
+        assertThat(savedDocuments).singleElement()
+                .returns("ABCD1234-5", from(InvoiceProductDocument::getAtcud));
+    }
+
+    @Test
+    void aPurchaseInvoiceWithoutAnAtcudKeepsNone() {
+        saveWithAtcud("  ");
+
+        assertThat(savedDocuments).singleElement()
+                .returns(null, from(InvoiceProductDocument::getAtcud));
+    }
+
+    @Test
+    void theSameFileCantBeSavedTwice() {
+        givenSavedWithTheSameFile();
+
+        assertThatThrownBy(() -> save(line("Banana", "1", "kg", "1.29", null, null)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("This file was already saved as a purchase invoice (Repsol Makro Gaia, 2026-01-15)");
+    }
+
+    @Test
+    void aSecondCopyOfAFileIsNotStored() {
+        givenSavedWithTheSameFile();
+
+        catchThrowable(() -> save(line("Banana", "1", "kg", "1.29", null, null)));
+
+        verify(documentRepository, never()).save(any(InvoiceProductDocument.class));
+    }
+
+    @Test
+    void theSameAtcudCantBeSavedTwice() {
+        when(documentRepository.findSavedWithAtcud(USER_ID, "ABCD1234-5"))
+                .thenReturn(List.of(new PurchaseInvoiceMatch(9L, "Repsol Makro Gaia", LocalDate.parse(PURCHASE_DATE))));
+
+        assertThatThrownBy(() -> saveWithAtcud("abcd1234-5"))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("A purchase invoice with ATCUD ABCD1234-5 was already saved (Repsol Makro Gaia, 2026-01-15)");
+    }
+
+    @Test
+    void aDuplicateWithoutVendorOrDateIsNamedByItsNumber() {
+        when(documentRepository.findSavedWithFile(USER_ID, PurchaseInvoiceFingerprints.sha256Hex(pdf())))
+                .thenReturn(List.of(new PurchaseInvoiceMatch(9L, null, null)));
+
+        assertThatThrownBy(() -> save(line("Banana", "1", "kg", "1.29", null, null)))
+                .hasMessage("This file was already saved as a purchase invoice (#9)");
+    }
+
+    @Test
+    void anAtcudThatDoesNotLookLikeOneIsRejected() {
+        assertThatThrownBy(() -> saveWithAtcud("ATCUD"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("ATCUD must look like ABCD1234-123");
+    }
+
+    private void givenSavedWithTheSameFile() {
+        when(documentRepository.findSavedWithFile(USER_ID, PurchaseInvoiceFingerprints.sha256Hex(pdf())))
+                .thenReturn(List.of(new PurchaseInvoiceMatch(9L, "Repsol Makro Gaia", LocalDate.parse(PURCHASE_DATE))));
+    }
+
+    private InvoiceProductDocumentResponseDTO saveWithAtcud(String atcud) {
+        return service.createDocumentForCurrentUser(pdf(), List.of(line("Banana", "1", "kg", "1.29", null, null)),
+                VENDOR_ID, PURCHASE_DATE, atcud);
     }
 }
