@@ -11,6 +11,8 @@
     let personFilterInitialized = false;
     let chartFiltersInitialized = false;
     let defaultChartYearApplied = false;
+    // The expenses, incomes and categories the charts were last drawn from, as JSON (#103).
+    let drawnDataKey = null;
 
     async function load() {
         const financeContainer = document.getElementById("financeChart");
@@ -24,6 +26,8 @@
         }
 
         initChartFilters();
+        // Before any data is requested, so a filter the user changes while the data loads is kept (#103).
+        applyDefaultChartYear();
         const [expensesResponse, profitsResponse, categoriesResponse] = await Promise.all([
             fetch("/api/expenses", {
                 headers: {
@@ -58,6 +62,13 @@
         const profits = await profitsResponse.json();
         // Without the categories the charts can't tell what to leave out, so they draw everything.
         const categories = categoriesResponse.ok ? await categoriesResponse.json() : [];
+        // On the dashboard finance-records.js asks for a second load once the records are loaded; when it brings
+        // the same data, redrawing would only replace the charts under the user's pointer (#103).
+        const dataKey = JSON.stringify([expenses, profits, categories]);
+        if (dataKey === drawnDataKey) {
+            return;
+        }
+        drawnDataKey = dataKey;
         chartRecords = [
             ...expenses.map(expense => ({...expense, financeType: "EXPENSE"})),
             ...profits.map(profit => ({...profit, financeType: "INCOME"}))
@@ -76,7 +87,6 @@
 
         populateYearOptions();
         populateMonthOptions();
-        applyDefaultChartYear();
         renderFinanceChart(applyFinanceChartFilters(financeData));
         renderSavingsChart(financeData, allRecords);
         renderMonthlyTotals(financeData);
