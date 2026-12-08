@@ -188,6 +188,55 @@ function labelsOf(page, containerId) {
     }, containerId);
 }
 
+// Issue #103: on the dashboard the chart data is loaded twice (finance-charts.js itself, and again from
+// finance-records.js once the records are loaded), and either load can finish first.
+
+/** Holds GET /api/expenses requests that `shouldHold(n)` picks (n counts from 1) until `release()` is called. */
+async function holdExpenseLoads(page, shouldHold) {
+    let release;
+    const released = new Promise(resolve => {
+        release = resolve;
+    });
+    const loads = {count: 0, release};
+    await page.route("**/api/expenses", async route => {
+        if (route.request().method() === "GET" && shouldHold(++loads.count)) {
+            await released;
+        }
+        return route.fallback();
+    });
+    return loads;
+}
+
+test.describe("the dashboard while its data loads", () => {
+    test.beforeEach(async ({page, api}) => {
+        addTransactions(api);
+        await page.clock.setFixedTime(new Date("2026-10-15T12:00:00"));
+    });
+
+    test("All data ticked before the data arrives stays ticked", async ({page}) => {
+        const loads = await holdExpenseLoads(page, () => true);
+        await page.goto("/dashboard");
+        await page.locator("#financeChartAllData").check();
+
+        loads.release();
+
+        await expect.poll(() => chartLabels(page)).toEqual(ALL_MONTHS);
+    });
+
+    test("a later load with the same records keeps the chart's canvas", async ({page}) => {
+        const loads = await holdExpenseLoads(page, count => count === 3);
+        await page.goto("/dashboard");
+        await expect.poll(() => chartLabels(page)).toEqual(MONTHS_OF_2026);
+        const canvas = await page.locator("#financeChart canvas").elementHandle();
+
+        loads.release();
+        await expect.poll(() => loads.count).toBeGreaterThanOrEqual(3);
+        await page.waitForLoadState("networkidle");
+
+        expect(await canvas.evaluate(element => element.isConnected)).toBe(true);
+    });
+});
+
 test.describe("categories left out of the charts", () => {
     test.beforeEach(async ({page, api}) => {
         addTransactions(api);

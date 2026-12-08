@@ -41,14 +41,20 @@ test.beforeEach(async ({page}) => {
 
 test("asks before saving an expense like one already recorded", async ({page}) => {
     await answerFirstPostAsPossibleDuplicate(page);
-    const question = page.waitForEvent("dialog");
+    // The box blocks the page, so it is answered by a handler registered before the click (#103), never after
+    // awaiting the click: when the 409 comes back quickly, the click would not finish until the box is answered.
+    const questions = [];
+    page.once("dialog", dialog => {
+        questions.push({type: dialog.type(), message: dialog.message()});
+        return dialog.dismiss();
+    });
 
     await createCoffee(page);
 
-    const dialog = await question;
-    expect(dialog.type()).toBe("confirm");
-    expect(dialog.message()).toBe("An expense with this amount and date is already recorded for this person. Save it anyway?");
-    await dialog.dismiss();
+    await expect.poll(() => questions).toEqual([{
+        type: "confirm",
+        message: "An expense with this amount and date is already recorded for this person. Save it anyway?"
+    }]);
 });
 
 test("saving anyway sends it again with allowDuplicate and shows it", async ({page}) => {
