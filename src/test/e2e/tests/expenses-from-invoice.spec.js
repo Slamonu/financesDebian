@@ -170,6 +170,19 @@ test.describe("expenses page", () => {
         await expect(lines.nth(1)).toContainText("Supermercado / Bebidas");
     });
 
+    // Issue #104: the scanned image or PDF of the invoice opens from the expense.
+    test("the expanded invoice opens the invoice's stored file in a new tab", async ({page, api}) => {
+        await page.locator('[data-invoice-toggle="801"]').click();
+        const openFile = page.locator('[data-invoice-file="502"]');
+        await expect(openFile).toHaveText("Open invoice file");
+
+        const popup = page.context().waitForEvent("page");
+        await openFile.click();
+        await popup;
+
+        expect(api.requestsTo("GET", "/api/invoice-products/502/file")).toHaveLength(1);
+    });
+
     test("filtering by a category shows only an invoice's matching items and their subtotal", async ({page}) => {
         await filterExpenses(page, "3");
 
