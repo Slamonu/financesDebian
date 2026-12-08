@@ -17,6 +17,7 @@ import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
 import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ConflictException;
+import pt.finances.management.exception.PossibleDuplicateExpenseException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.ExpenseMapper;
 import pt.finances.management.repository.ExpenseInvoiceAttachmentRepository;
@@ -863,6 +864,81 @@ class ExpenseServiceTest {
         expenseService.getCurrentUserExpenses();
 
         verify(expenseRepository).findAllByUserIdOrderByDateDescIdDesc(owner.getId());
+    }
+
+    // ---- #100: ask before saving an expense like one already recorded (INV-LED-22)
+
+    @Test
+    void anExpenseLikeOneAlreadyRecordedIsAPossibleDuplicate() {
+        User user = user();
+        givenGroceriesAlreadyRecordedFor(user.getId());
+
+        assertThatThrownBy(() -> createGroceries(user, request()))
+                .isInstanceOf(PossibleDuplicateExpenseException.class)
+                .hasMessage("A similar expense is already recorded: same person, date and amount");
+    }
+
+    @Test
+    void aPossibleDuplicateIsNotSaved() {
+        User user = user();
+        givenGroceriesAlreadyRecordedFor(user.getId());
+
+        catchThrowable(() -> createGroceries(user, request()));
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void aPossibleDuplicateIsSavedWhenTheRequestAllowsIt() {
+        User user = user();
+        givenGroceriesAlreadyRecordedFor(user.getId());
+        CreateExpenseRequestDTO request = request();
+        request.setAllowDuplicate(true);
+
+        createGroceries(user, request);
+
+        verify(expenseRepository).save(any(Expense.class));
+    }
+
+    @Test
+    void theSameExpenseForAnotherPersonIsNotAPossibleDuplicate() {
+        User user = user();
+        User ana = User.builder().id(2L).name("Ana").accountOwner(user).build();
+        when(accountService.requireMember(user, 2L)).thenReturn(ana);
+        givenGroceriesAlreadyRecordedFor(user.getId());
+        CreateExpenseRequestDTO request = request();
+        request.setPersonId(2L);
+
+        createGroceries(user, request);
+
+        verify(expenseRepository).save(any(Expense.class));
+    }
+
+    @Test
+    void anExpenseFromAnInvoiceLikeOneAlreadyRecordedIsAPossibleDuplicate() {
+        User user = user();
+        when(expenseRepository.existsByUserIdAndPersonIdAndDateAndAmount(
+                1L, 1L, LocalDate.of(2026, 7, 23), new BigDecimal("5.61"))).thenReturn(true);
+
+        assertThatThrownBy(() -> createExpenseFromInvoice(user, "1.00"))
+                .isInstanceOf(PossibleDuplicateExpenseException.class);
+    }
+
+    @Test
+    void anEditIsNeverAPossibleDuplicate() {
+        User user = user();
+        givenGroceriesAlreadyRecordedFor(user.getId());
+        Expense expense = expense(user);
+
+        updateExpenseToBusTicket(user, expense, transportCategory(user));
+
+        assertThat(expense.getDescription()).isEqualTo("Bus ticket");
+    }
+
+    /** The account already has groceries of 45.90 on 2026-07-23 (what request() creates) for this person. */
+    private void givenGroceriesAlreadyRecordedFor(Long personId) {
+        when(expenseRepository.existsByUserIdAndPersonIdAndDateAndAmount(
+                1L, personId, LocalDate.of(2026, 7, 23), new BigDecimal("45.90"))).thenReturn(true);
     }
 
     private ExpenseResponseDTO createGroceries(User user, CreateExpenseRequestDTO request) {

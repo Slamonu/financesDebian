@@ -9,6 +9,7 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import pt.finances.management.dto.ErrorResponseDTO;
 import pt.finances.management.enums.CategoryType;
+import pt.finances.management.exception.PossibleDuplicateExpenseException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -50,6 +51,30 @@ class GlobalExceptionHandlerTest {
                 request("/categories"));
 
         assertThat(result).isEqualTo("error");
+    }
+
+    @Test
+    void aPossibleDuplicateExpenseIsAConflict() {
+        ResponseEntity<ErrorResponseDTO> result = handler.handlePossibleDuplicateExpense(
+                new PossibleDuplicateExpenseException(), request("/api/expenses"));
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void aPossibleDuplicateExpenseCarriesItsCode() {
+        ResponseEntity<ErrorResponseDTO> result = handler.handlePossibleDuplicateExpense(
+                new PossibleDuplicateExpenseException(), request("/api/expenses"));
+
+        assertThat(result.getBody().code()).isEqualTo("POSSIBLE_DUPLICATE_EXPENSE");
+    }
+
+    @Test
+    void otherErrorsCarryNoCode() throws Exception {
+        Object result = handler.handleArgumentTypeMismatch(unknownCategoryType(), new ExtendedModelMap(),
+                request("/api/categories"));
+
+        assertThat(body(result).code()).isNull();
     }
 
     private static MethodArgumentTypeMismatchException unknownCategoryType() throws NoSuchMethodException {

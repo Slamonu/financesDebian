@@ -587,6 +587,66 @@ class ExpenseProfitApiIntegrationTests {
         assertThat(savedExpense.getDescription()).isEqualTo("TV");
     }
 
+    // ---- #100: ask before saving an expense like one already recorded (INV-LED-22)
+
+    @Test
+    void anExpenseLikeOneAlreadyRecordedIsAConflictWithACode() throws Exception {
+        postGroceries("2026-07-23", null).andExpect(status().isCreated());
+
+        postGroceries("2026-07-23", null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("POSSIBLE_DUPLICATE_EXPENSE"))
+                .andExpect(jsonPath("$.message").value("A similar expense is already recorded: same person, date and amount"));
+
+        assertThat(expenseRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void anExpenseLikeOneAlreadyRecordedIsSavedWhenAllowed() throws Exception {
+        postGroceries("2026-07-23", null).andExpect(status().isCreated());
+
+        postGroceries("2026-07-23", true).andExpect(status().isCreated());
+
+        assertThat(expenseRepository.findAll()).hasSize(2);
+    }
+
+    @Test
+    void theSameAmountOnAnotherDayIsNotAPossibleDuplicate() throws Exception {
+        postGroceries("2026-07-23", null).andExpect(status().isCreated());
+
+        postGroceries("2026-07-24", null).andExpect(status().isCreated());
+    }
+
+    @Test
+    void anotherUsersExpenseIsNotAPossibleDuplicate() throws Exception {
+        expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), otherUser));
+
+        postGroceries("2026-07-23", null).andExpect(status().isCreated());
+    }
+
+    @Test
+    void otherConflictsCarryNoCode() throws Exception {
+        categoryRepository.save(category("Groceries", CategoryType.EXPENSE, currentUser));
+
+        mockMvc.perform(post("/api/categories")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Groceries", "type": "EXPENSE"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").doesNotExist());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions postGroceries(String date, Boolean allowDuplicate)
+            throws Exception {
+        String allow = allowDuplicate == null ? "" : ", \"allowDuplicate\": " + allowDuplicate;
+        return mockMvc.perform(post("/api/expenses")
+                .header("Authorization", bearer(currentUserToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\": 45.90, \"date\": \"" + date + "\", \"category\": \"Groceries\"" + allow + "}"));
+    }
+
     @Test
     void reviewedInvoiceMetadataSurvivesExpenseCreateAndReload() throws Exception {
         String reviewMetadata = objectMapper.writeValueAsString(Map.of(
