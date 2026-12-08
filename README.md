@@ -39,7 +39,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Expenses created from a purchase invoice: the expense keeps the invoice, its amount is the invoice total, and the expense list expands to every line bought. Such an expense has no category of its own: each item takes the category of its catalog product, and the category filter shows only the matching items and their subtotal. In the lists, all of its categories are shown (largest subtotal first) and, like long descriptions, wrap onto several lines instead of widening the table, so there's no sideways scrolling.
 - Invoice PDF reader for local Tesseract OCR and raw text review.
 - Portuguese and English UI localization.
-- PWA manifest, service worker, app icons, and offline fallback page.
+- PWA manifest, service worker, app icons, and offline fallback page. Every page is saved for offline use in English and Portuguese, and a page opened while the server can't be reached is shown in the app's language (the `lang` in the address, otherwise the language you chose), not in the language it was last opened in (#102).
 - H2-backed local development profile and PostgreSQL/Flyway production profile.
 - Integration and service tests covering authentication, validation, ownership checks, CRUD, categories, localization, and migrations.
 

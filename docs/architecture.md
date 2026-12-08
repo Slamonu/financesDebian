@@ -636,7 +636,8 @@ The PWA layer includes:
 - `manifest.json` with app metadata, icons, shortcuts, and standalone display mode
 - `sw.js` service worker
 - app-shell caching for main pages and static assets
-- runtime caching for pages and static files
+- runtime caching for static files
+- offline copies of pages kept per language (`en`, `pt`): every page in both languages is saved at install, fetched without cookies so the user's language cookie is not changed, and each page loaded from the server replaces its copy for its language
 - network-first API caching for authenticated GET requests
 - per-user API cache keys derived from the Authorization header
 - offline fallback page
@@ -647,6 +648,7 @@ The service worker is intentionally conservative:
 - mutating requests are not cached
 - API cache is scoped by a digest of the bearer token
 - stale API responses are marked with `X-My-Wallet-Offline: true`
+- a page that cannot be loaded is served from the copy in the user's language: `lang` in the address, otherwise the `finance-language` cookie (read with the Cookie Store API where the browser offers it), otherwise the language of the last page loaded from the server, otherwise English (#102)
 
 ## 17. Testing Strategy
 
