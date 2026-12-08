@@ -9,6 +9,14 @@
     function setSession(authenticationResponse) {
         localStorage.setItem(tokenKey, authenticationResponse.accessToken);
         localStorage.setItem(userKey, JSON.stringify(authenticationResponse.user));
+        adoptAccountTheme(authenticationResponse.user);
+    }
+
+    /** The user's own theme (#105) replaces the one this device last used, unless a choice is still unsaved. */
+    function adoptAccountTheme(user) {
+        if (window.financeTheme) {
+            window.financeTheme.adoptAccountTheme(user);
+        }
     }
 
     function clearSession() {
@@ -66,7 +74,9 @@
                 return;
             }
 
-            localStorage.setItem(userKey, JSON.stringify(await response.json()));
+            const user = await response.json();
+            localStorage.setItem(userKey, JSON.stringify(user));
+            adoptAccountTheme(user);
         } catch (error) {
             if (getToken()) {
                 window.dispatchEvent(new CustomEvent("finance:offline-session"));

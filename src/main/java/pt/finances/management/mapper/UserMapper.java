@@ -13,7 +13,8 @@ public class UserMapper {
                 user.getName(),
                 user.getEmail(),
                 user.getRole(),
-                user.getAccountOwner() == null
+                user.getAccountOwner() == null,
+                user.getThemePreference()
         );
     }
 }

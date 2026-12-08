@@ -1,4 +1,4 @@
-const CACHE_VERSION = "my-wallet-pwa-v21";
+const CACHE_VERSION = "my-wallet-pwa-v22";
 const APP_SHELL_CACHE = `${CACHE_VERSION}:app-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}:runtime`;
 const PAGE_CACHE = `${CACHE_VERSION}:pages`;
@@ -27,6 +27,7 @@ const PAGE_URLS = [
 const APP_SHELL_URLS = [
     "/offline.html",
     "/css/styles.css",
+    "/js/theme.js",
     "/js/auth-guard.js",
     "/js/auth-page.js",
     "/js/finance-records.js",

@@ -2,6 +2,8 @@ package pt.finances.management.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,10 +13,12 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
+import pt.finances.management.enums.ThemePreference;
 
 import java.time.LocalDateTime;
 
@@ -56,6 +60,12 @@ public class User {
     @ManyToOne
     @JoinColumn(name = "ACCOUNT_OWNER_ID")
     private User accountOwner;
+
+    /** This User's own theme (#105, INV-ID-6); not shared with the other Members of the Account. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "THEME_PREFERENCE", nullable = false, length = 10)
+    @Builder.Default
+    private ThemePreference themePreference = ThemePreference.SYSTEM;
 
     /** The User whose id identifies this User's account: the account owner, which may be this User. */
     public User accountOwnerOrSelf() {

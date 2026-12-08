@@ -1,4 +1,6 @@
 <th:block th:fragment="metadata">
+    <!-- Not deferred: sets the light or dark theme on <html> before the page draws (#105). -->
+    <script th:src="@{/js/theme.js}"></script>
     <meta name="theme-color" content="#111827">
     <meta name="application-name" content="My Wallet">
     <meta name="mobile-web-app-capable" content="yes">

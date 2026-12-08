@@ -8,6 +8,10 @@ CREATE TABLE USERS
     UPDATED_AT TIMESTAMP    NOT NULL,
     NAME       VARCHAR(255) NOT NULL,
     ACCOUNT_OWNER_ID BIGINT,
+    THEME_PREFERENCE VARCHAR(10)  DEFAULT 'SYSTEM' NOT NULL,
+    -- A regular expression, not IN (...): H2 2.4 keeps the session that created an IN (or OR of constants) check and
+    -- fails it with "Check constraint invalid" once that connection is closed, as @DataJpaTest's data source does.
+    CONSTRAINT CK_USERS_THEME_PREFERENCE CHECK (REGEXP_LIKE(THEME_PREFERENCE, '^(SYSTEM|LIGHT|DARK)$')),
     CONSTRAINT FK_USERS_ACCOUNT_OWNER FOREIGN KEY (ACCOUNT_OWNER_ID) REFERENCES USERS (ID)
 );
 

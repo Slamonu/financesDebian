@@ -17,6 +17,14 @@
             <option value="pt" th:selected="${#locale.language == 'pt'}">Portugu&ecirc;s</option>
         </select>
     </form>
+    <div class="language-switcher theme-switcher">
+        <label for="appTheme" th:text="#{app.theme}">Theme</label>
+        <select id="appTheme" data-theme-select>
+            <option value="system" th:text="#{theme.system}">System</option>
+            <option value="light" th:text="#{theme.light}">Light</option>
+            <option value="dark" th:text="#{theme.dark}">Dark</option>
+        </select>
+    </div>
     <button class="sidebar-btn pwa-install-button"
             type="button"
             data-pwa-install

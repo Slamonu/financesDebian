@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -14,12 +15,14 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.finances.management.dto.AuthRegisterRequestDTO;
 import pt.finances.management.dto.AuthenticationResponseDTO;
 import pt.finances.management.dto.LoginRequestDTO;
+import pt.finances.management.dto.ThemeRequestDTO;
 import pt.finances.management.dto.UserResponseDTO;
 import pt.finances.management.exception.InvalidCredentialsException;
 import pt.finances.management.mapper.UserMapper;
 import pt.finances.management.security.AuthenticationRateLimiter;
 import pt.finances.management.service.AuthenticationService;
 import pt.finances.management.service.CurrentUserService;
+import pt.finances.management.service.UserSettingsService;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -31,15 +34,18 @@ public class AuthenticationController {
     private final CurrentUserService currentUserService;
     private final UserMapper userMapper;
     private final AuthenticationRateLimiter rateLimiter;
+    private final UserSettingsService userSettingsService;
 
     public AuthenticationController(AuthenticationService authenticationService,
                                     CurrentUserService currentUserService,
                                     UserMapper userMapper,
-                                    AuthenticationRateLimiter rateLimiter) {
+                                    AuthenticationRateLimiter rateLimiter,
+                                    UserSettingsService userSettingsService) {
         this.authenticationService = authenticationService;
         this.currentUserService = currentUserService;
         this.userMapper = userMapper;
         this.rateLimiter = rateLimiter;
+        this.userSettingsService = userSettingsService;
     }
 
     @PostMapping("/register")
@@ -78,5 +84,11 @@ public class AuthenticationController {
     @GetMapping("/me")
     public UserResponseDTO me() {
         return userMapper.toResponseDTO(currentUserService.getCurrentUser());
+    }
+
+    /** The signed-in user's own theme (#105); the other members of a shared account keep theirs. */
+    @PutMapping("/me/theme")
+    public UserResponseDTO updateTheme(@Valid @RequestBody ThemeRequestDTO request) {
+        return userSettingsService.updateTheme(request.theme());
     }
 }
