@@ -69,6 +69,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-LED-20** | Every Expense and Income has a Person who is a Member of its Account. It defaults to the Member who records it; an update without a Person keeps the current one. | `Svc` (400 "Choose a person from this account") + `DB` (`person_id NOT NULL`, FK) | ✅ (#94) |
 | **INV-LED-21** | Every Expense and Income records the Member who created it and when; every change records the Member who made it and when. These are set by the server, never taken from the request. An update that changes nothing leaves them as they were. | `Svc` + `DB` (`created_by_user_id NOT NULL`) | ⚠️ Records from before #94 have their owner as creator but no creation time (`created_at` is NULL for them) |
 | **INV-LED-22** | A new Expense for the same Person, date and amount as one already recorded in the Account is saved only when the request confirms it (`allowDuplicate`); otherwise the User is asked first. Identical expenses are allowed, so this is a confirmation, not a ban. Updates are not checked. | `Svc` (409 with `code: POSSIBLE_DUPLICATE_EXPENSE`) | ✅ (#100) |
+| **INV-LED-23** | A client request id, when a new Expense or Income carries one, is a UUID unique per Account; a create that repeats it returns the record it created and saves nothing (safe retries). | `DTO` (`@Pattern`) + `Svc` (lookup first) + `DB` unique `(user_id, client_request_id)` | ⚠️ Two creates with the same new id at the same moment: one gets the generic 409 from the database (#101) |
 
 ## Catalog
 

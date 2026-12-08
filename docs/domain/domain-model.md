@@ -122,10 +122,11 @@ Why a separate aggregate: Categories change on their own lifecycle and are refer
 | `→ updatedBy: UserId?`, `updatedAt?` | attributes | Who last changed it and when; empty until the first change (INV-LED-21) |
 | `InvoiceReviewRecord` | VO | Optional; what the User confirmed from Invoice Capture (INV-LED-15) |
 | `InvoiceAttachment` | E | 0..1 (INV-LED-13); wraps a `StoredFile` (INV-FILE-1, INV-FILE-2); deleted with the Expense (INV-LED-14) |
+| `ClientRequestId` | VO | Optional UUID the client made for the create; unique per owner, so a retried create returns this Expense (INV-LED-23, #101) |
 
 Behaviour: `record(..., person)`, `correct(amount, date, category, description, person?)`, `attachInvoice(file)` (replaces any existing attachment), `delete()`.
 
-**Income (R)**: the same as Expense (including Person and created/edited by) but without `InvoiceAttachment` and `InvoiceReviewRecord`; its category must be of type INCOME (INV-LED-11).
+**Income (R)**: the same as Expense (including Person, created/edited by and `ClientRequestId`) but without `InvoiceAttachment` and `InvoiceReviewRecord`; its category must be of type INCOME (INV-LED-11).
 
 > Expense and Income are separate aggregates on purpose: different rules apply (only Expenses carry invoices) and the UI treats them separately. A shared `Transaction` abstraction is a modelling concept, not a required class.
 
