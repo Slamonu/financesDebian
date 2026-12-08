@@ -3,7 +3,6 @@ package pt.finances.management.dto;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -37,13 +36,10 @@ public class CreateProfitRequestDTO {
     @NotNull
     private LocalDate date;
 
-    @NotBlank
-    @Size(max = 100)
-    private String category;
-
     @Size(max = 255)
     private String description;
 
+    /** Required (checked by the service, "Choose a category"); a name sent as {@code category} is ignored (#52). */
     private Long categoryId;
 
     /** A member of the shared account; null means the signed-in user on create and "unchanged" on update (#94). */

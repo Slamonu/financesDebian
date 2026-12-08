@@ -18,7 +18,6 @@ public class ExpenseMapper {
         return Expense.builder()
                 .amount(request.getAmount())
                 .date(request.getDate())
-                .category(request.getCategory())
                 .description(request.getDescription())
                 .invoiceReviewMetadata(request.getInvoiceReviewMetadata())
                 .user(user)
@@ -34,7 +33,7 @@ public class ExpenseMapper {
         FinanceCategory category = expense.getFinanceCategory();
         FinanceCategory parentCategory = category == null ? null : category.getParentCategory();
         ExpenseInvoiceAttachment attachment = expense.getInvoiceAttachment();
-        String categoryName = category == null ? expense.getCategory() : category.getName();
+        String categoryName = category == null ? null : category.getName();
         String parentCategoryName = parentCategory == null ? null : parentCategory.getName();
         return new ExpenseResponseDTO(
                 expense.getId(),

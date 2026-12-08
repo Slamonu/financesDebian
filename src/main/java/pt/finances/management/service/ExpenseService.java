@@ -112,10 +112,8 @@ public class ExpenseService {
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
                 CategoryType.EXPENSE,
-                request.getCategoryId(),
-                request.getCategory()
+                request.getCategoryId()
         );
-        request.setCategory(category.getName());
         request.setDescription(normalizeDescription(request.getDescription()));
         request.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         Expense expense = expenseMapper.toEntity(request, user);
@@ -130,7 +128,6 @@ public class ExpenseService {
     private ExpenseResponseDTO createExpenseFromInvoice(User user, CreateExpenseRequestDTO request, Long documentId) {
         ExpenseInvoiceDTO invoice = requireUsableInvoice(user, documentId);
         request.setAmount(invoice.total());
-        request.setCategory(null);
         request.setDescription(normalizeDescription(request.getDescription()));
         request.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         Expense expense = expenseMapper.toEntity(request, user);
@@ -209,11 +206,9 @@ public class ExpenseService {
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
                 CategoryType.EXPENSE,
-                request.getCategoryId(),
-                request.getCategory()
+                request.getCategoryId()
         );
         expense.setAmount(request.getAmount());
-        expense.setCategory(category.getName());
         expense.setFinanceCategory(category);
         recordUpdate(expense, before);
         return expenseMapper.toResponseDTO(expense);

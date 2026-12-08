@@ -36,15 +36,15 @@ public class CreateExpenseRequestDTO {
     @NotNull
     private LocalDate date;
 
-    /** Required for a plain expense (checked by the service); ignored for an expense created from an invoice. */
-    @Size(max = 100)
-    private String category;
-
     @Size(max = 255)
     private String description;
 
     private String invoiceReviewMetadata;
 
+    /**
+     * Required for a plain expense (checked by the service, "Choose a category"); ignored for an expense created
+     * from an invoice. A category name sent as {@code category} is ignored (#52).
+     */
     private Long categoryId;
 
     /** A member of the shared account; null means the signed-in user on create and "unchanged" on update (#94). */

@@ -30,7 +30,7 @@ final class ChangeSnapshots {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("amount", amount(expense.getAmount()));
         fields.put("date", text(expense.getDate()));
-        fields.put("category", categoryPath(expense.getFinanceCategory(), expense.getCategory()));
+        fields.put("category", categoryPath(expense.getFinanceCategory(), null));
         fields.put("description", expense.getDescription());
         fields.put("person", name(expense.getPerson()));
         fields.put("purchaseInvoice", purchaseInvoiceLabel(expense.getInvoiceProductDocument()));
@@ -44,7 +44,7 @@ final class ChangeSnapshots {
                 text(expense.getDate()),
                 expense.getDescription(),
                 expense.getInvoiceProductDocument() == null
-                        ? categoryPath(expense.getFinanceCategory(), expense.getCategory())
+                        ? categoryPath(expense.getFinanceCategory(), null)
                         : purchaseInvoiceLabel(expense.getInvoiceProductDocument())
         );
     }
@@ -53,7 +53,7 @@ final class ChangeSnapshots {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("amount", amount(profit.getAmount()));
         fields.put("date", text(profit.getDate()));
-        fields.put("category", categoryPath(profit.getFinanceCategory(), profit.getCategory()));
+        fields.put("category", categoryPath(profit.getFinanceCategory(), null));
         fields.put("description", profit.getDescription());
         fields.put("person", name(profit.getPerson()));
         return fields;
@@ -63,7 +63,7 @@ final class ChangeSnapshots {
         return transactionLabel(
                 text(profit.getDate()),
                 profit.getDescription(),
-                categoryPath(profit.getFinanceCategory(), profit.getCategory())
+                categoryPath(profit.getFinanceCategory(), null)
         );
     }
 

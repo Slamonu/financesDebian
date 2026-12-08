@@ -36,14 +36,12 @@ public class Profit {
     @Column(nullable = false)
     private LocalDate date;
 
-    @Column(nullable = false, length = 100)
-    private String category;
-
     @Column(length = 255)
     private String description;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "CATEGORY_ID")
+    /** Every income references its category by id (#52, INV-LED-11). */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "CATEGORY_ID", nullable = false)
     private FinanceCategory financeCategory;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

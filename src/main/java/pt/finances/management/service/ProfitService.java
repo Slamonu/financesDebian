@@ -66,10 +66,8 @@ public class ProfitService {
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
                 CategoryType.INCOME,
-                request.getCategoryId(),
-                request.getCategory()
+                request.getCategoryId()
         );
-        request.setCategory(category.getName());
         request.setDescription(normalizeDescription(request.getDescription()));
         Profit profit = profitMapper.toEntity(request, user);
         profit.setFinanceCategory(category);
@@ -102,13 +100,11 @@ public class ProfitService {
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
                 CategoryType.INCOME,
-                request.getCategoryId(),
-                request.getCategory()
+                request.getCategoryId()
         );
 
         profit.setAmount(request.getAmount());
         profit.setDate(request.getDate());
-        profit.setCategory(category.getName());
         profit.setDescription(normalizeDescription(request.getDescription()));
         profit.setFinanceCategory(category);
         if (request.getPersonId() != null) {

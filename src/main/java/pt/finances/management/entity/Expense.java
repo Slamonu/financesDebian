@@ -38,10 +38,6 @@ public class Expense {
     @Column(nullable = false)
     private LocalDate date;
 
-    /** Null for an expense created from a purchase invoice: its items carry the categories (issue #88). */
-    @Column(length = 100)
-    private String category;
-
     @Column(length = 255)
     private String description;
 

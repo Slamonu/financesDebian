@@ -16,7 +16,6 @@ public class ProfitMapper {
         return Profit.builder()
                 .amount(request.getAmount())
                 .date(request.getDate())
-                .category(request.getCategory())
                 .description(request.getDescription())
                 .user(user)
                 .build();
@@ -25,7 +24,7 @@ public class ProfitMapper {
     public ProfitResponseDTO toResponseDTO(Profit profit) {
         FinanceCategory category = profit.getFinanceCategory();
         FinanceCategory parentCategory = category == null ? null : category.getParentCategory();
-        String categoryName = category == null ? profit.getCategory() : category.getName();
+        String categoryName = category == null ? null : category.getName();
         String parentCategoryName = parentCategory == null ? null : parentCategory.getName();
         return new ProfitResponseDTO(
                 profit.getId(),

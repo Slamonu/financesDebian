@@ -100,18 +100,10 @@ public class CategoryService {
                 });
 
         Map<String, String> before = ChangeSnapshots.category(category);
-        String previousName = category.getName();
+        // Transactions reference the category by id, so a rename changes nothing else (#52).
         category.setName(nextName);
         if (request.getExcludedFromCharts() != null) {
             category.setExcludedFromCharts(request.getExcludedFromCharts());
-        }
-
-        if (category.getType() == CategoryType.EXPENSE) {
-            expenseRepository.updateCategoryByUserIdAndCategoryId(user.getId(), category.getId(), nextName);
-            expenseRepository.updateCategoryByUserId(user.getId(), previousName, nextName);
-        } else {
-            profitRepository.updateCategoryByUserIdAndCategoryId(user.getId(), category.getId(), nextName);
-            profitRepository.updateCategoryByUserId(user.getId(), previousName, nextName);
         }
 
         changeHistoryService.recordUpdated(ChangeEntityType.CATEGORY, category.getId(),
@@ -142,34 +134,19 @@ public class CategoryService {
                 ChangeSnapshots.categoryLabel(category), ChangeSnapshots.category(category));
     }
 
-    @Transactional
-    public FinanceCategory ensureCategory(User user, CategoryType type, String name) {
-        String normalizedName = normalizeName(name);
-        return categoryRepository.findByUserIdAndTypeAndParentCategoryIsNullAndNameIgnoreCase(
-                        user.getId(),
-                        type,
-                        normalizedName
-                )
-                .orElseGet(() -> {
-                    FinanceCategory category = categoryRepository.save(FinanceCategory.builder()
-                            .name(normalizedName)
-                            .type(type)
-                            .user(user)
-                            .build());
-                    recordCreated(category);
-                    return category;
-                });
-    }
-
     private void recordCreated(FinanceCategory category) {
         changeHistoryService.recordCreated(ChangeEntityType.CATEGORY, category.getId(),
                 ChangeSnapshots.categoryLabel(category), ChangeSnapshots.category(category));
     }
 
+    /**
+     * The category an expense or income references: one of the account's categories, of the transaction's type
+     * (INV-LED-11). A transaction without one is refused; a category is never created here (#52).
+     */
     @Transactional
-    public FinanceCategory resolveCategoryForTransaction(User user, CategoryType type, Long categoryId, String name) {
+    public FinanceCategory resolveCategoryForTransaction(User user, CategoryType type, Long categoryId) {
         if (categoryId == null) {
-            return ensureCategory(user, type, name);
+            throw new IllegalArgumentException("Choose a category");
         }
 
         FinanceCategory category = categoryRepository.findByIdAndUserId(categoryId, user.getId())
@@ -182,11 +159,9 @@ public class CategoryService {
 
     private boolean isCategoryInUse(Long userId, FinanceCategory category) {
         if (category.getType() == CategoryType.EXPENSE) {
-            return expenseRepository.existsByUserIdAndFinanceCategoryId(userId, category.getId())
-                    || expenseRepository.existsByUserIdAndCategoryIgnoreCase(userId, category.getName());
+            return expenseRepository.existsByUserIdAndFinanceCategoryId(userId, category.getId());
         }
-        return profitRepository.existsByUserIdAndFinanceCategoryId(userId, category.getId())
-                || profitRepository.existsByUserIdAndCategoryIgnoreCase(userId, category.getName());
+        return profitRepository.existsByUserIdAndFinanceCategoryId(userId, category.getId());
     }
 
     private FinanceCategory resolveParentCategory(User user, CategoryType type, Long parentCategoryId) {
