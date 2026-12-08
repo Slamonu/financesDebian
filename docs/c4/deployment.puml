@@ -30,19 +30,21 @@ Deployment_Node(server, "Raspberry Pi", "Debian-based Linux, hostname raspberry"
     ContainerDb(db, "Application database", "PostgreSQL (name set in SPRING_DATASOURCE_URL)", "Schema owned by Flyway; clean disabled.")
   }
 
+  Deployment_Node(stick, "USB stick", "mounted at /mnt/my-wallet-backups") {
+    Container(backups, "Database backups", "pg_dump -Fc + .sha256", "deploy/backup.sh: nightly (my-wallet-backup.timer) and before each deploy; newest 14 daily, 8 weekly, 10 pre-deploy.")
+  }
+
   Deployment_Node(llmHost, "Optional inference server", "llama.cpp / Ollama / vLLM / LM Studio", $tags="optional") {
     Container(llm, "Local LLM endpoint", "OpenAI-compatible HTTP, default 127.0.0.1:1234", "Only if INVOICE_AI_ENABLED=true.", $tags="optional")
   }
 }
-
-Deployment_Node(backup, "Backup target", "off-server storage (to be defined, #19)", $tags="assumed")
 
 Rel(webui, tls, "HTTPS over the tailnet", "443")
 Rel(tls, app, "HTTP", "127.0.0.1:8080")
 Rel(app, db, "JDBC", "localhost:5432")
 Rel(app, ocr, "ProcessBuilder")
 Rel(app, llm, "HTTP JSON", "optional")
-Rel(db, backup, "pg_dump (planned)", "#19")
+Rel(db, backups, "pg_dump", "#19")
 
 SHOW_LEGEND()
 

@@ -51,8 +51,8 @@ and only then renamed into place.
 
 - Protected: the microSD card failing or getting corrupted; a bad migration or a mistaken delete (restore last
   night's copy, or the copy taken before the release that broke things).
-- **Not protected yet**: anything that takes out the whole Pi at once (power surge, theft, water), and the stick
-  itself wearing out. #19 also asks for off-server or encrypted copies; that part is tracked separately.
+- **Not protected, by choice**: anything that takes out the whole Pi at once (power surge, theft, water), and the
+  stick itself wearing out. Backups stay on the stick only: no copies are kept off the Pi (decided 2026-12-08, #19).
 
 ## One-time setup on the Pi
 
