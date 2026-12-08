@@ -1,10 +1,16 @@
-const CACHE_VERSION = "my-wallet-pwa-v20";
+const CACHE_VERSION = "my-wallet-pwa-v21";
 const APP_SHELL_CACHE = `${CACHE_VERSION}:app-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}:runtime`;
+const PAGE_CACHE = `${CACHE_VERSION}:pages`;
 const API_CACHE = `${CACHE_VERSION}:api`;
 
-const APP_SHELL_URLS = [
-    "/offline.html",
+// Pages are rendered in the app's language, so their offline copies are kept per language (#102).
+const SUPPORTED_LANGUAGES = ["en", "pt"];
+const DEFAULT_LANGUAGE = "en";
+const LANGUAGE_COOKIE = "finance-language";
+const LANGUAGE_STATE_KEY = "/__pwa/language";
+
+const PAGE_URLS = [
     "/login",
     "/dashboard",
     "/expenses",
@@ -15,7 +21,11 @@ const APP_SHELL_URLS = [
     "/invoice-products",
     "/ai/invoice-reader",
     "/account",
-    "/history",
+    "/history"
+];
+
+const APP_SHELL_URLS = [
+    "/offline.html",
     "/css/styles.css",
     "/js/auth-guard.js",
     "/js/auth-page.js",
@@ -48,14 +58,15 @@ const SAME_ORIGIN_STATIC_PREFIXES = [
 
 self.addEventListener("install", function (event) {
     event.waitUntil(
-        caches.open(APP_SHELL_CACHE)
-            .then(cache => cache.addAll(APP_SHELL_URLS))
-            .then(() => self.skipWaiting())
+        Promise.all([
+            caches.open(APP_SHELL_CACHE).then(cache => cache.addAll(APP_SHELL_URLS)),
+            precachePages()
+        ]).then(() => self.skipWaiting())
     );
 });
 
 self.addEventListener("activate", function (event) {
-    const expectedCaches = new Set([APP_SHELL_CACHE, RUNTIME_CACHE, API_CACHE]);
+    const expectedCaches = new Set([APP_SHELL_CACHE, RUNTIME_CACHE, PAGE_CACHE, API_CACHE]);
 
     event.waitUntil(
         caches.keys()
@@ -99,20 +110,101 @@ self.addEventListener("message", function (event) {
 });
 
 async function networkFirstPage(request) {
+    const url = new URL(request.url);
+
     try {
         const response = await fetch(request);
         if (response.ok && response.type === "basic") {
-            const cache = await caches.open(RUNTIME_CACHE);
-            await cache.put(request, response.clone());
+            await savePage(url.pathname, response.clone());
         }
         return response;
     } catch (error) {
-        const cache = await caches.open(RUNTIME_CACHE);
-        const url = new URL(request.url);
-        return await cache.match(request)
-            || await cache.match(url.pathname)
+        const language = requestedLanguage(url) || await chosenLanguage();
+        const cache = await caches.open(PAGE_CACHE);
+        return await cache.match(pageCacheKey(language, url.pathname))
             || await caches.match("/offline.html");
     }
+}
+
+/**
+ * Saves an offline copy of every page in every language. The copies are fetched without cookies so that
+ * asking for `?lang=` here does not change the language the user chose.
+ */
+async function precachePages() {
+    const cache = await caches.open(PAGE_CACHE);
+    await Promise.all(PAGE_URLS.flatMap(pathname => SUPPORTED_LANGUAGES.map(async language => {
+        const response = await fetch(`${pathname}?lang=${language}`, {credentials: "omit"});
+        if (!response.ok) {
+            throw new Error(`Could not save ${pathname} (${language}) for offline use: ${response.status}`);
+        }
+        await cache.put(pageCacheKey(language, pathname), response);
+    })));
+}
+
+/**
+ * Keeps a page loaded from the server as the offline copy for its language. A page the user opened is
+ * in the language they use, so that language is remembered for pages opened while offline.
+ */
+async function savePage(pathname, response) {
+    const language = await pageLanguage(response.clone());
+    if (!language) {
+        return;
+    }
+
+    const cache = await caches.open(PAGE_CACHE);
+    await cache.put(pageCacheKey(language, pathname), response);
+    await cache.put(LANGUAGE_STATE_KEY, new Response(language, {headers: {"Content-Type": "text/plain"}}));
+}
+
+function pageCacheKey(language, pathname) {
+    return `${self.location.origin}/__page-cache/${language}${pathname}`;
+}
+
+async function pageLanguage(response) {
+    const header = supportedLanguage(response.headers.get("Content-Language"));
+    if (header) {
+        return header;
+    }
+
+    const html = await response.text();
+    const match = html.match(/<html\b[^>]*\blang="([^"]+)"/i);
+    return match ? supportedLanguage(match[1]) : null;
+}
+
+function requestedLanguage(url) {
+    return supportedLanguage(url.searchParams.get("lang"));
+}
+
+/**
+ * The language the user chose: the server's language cookie when the browser lets the service worker read
+ * it, otherwise the language of the last page loaded from the server.
+ */
+async function chosenLanguage() {
+    return await cookieLanguage() || await rememberedLanguage() || DEFAULT_LANGUAGE;
+}
+
+async function cookieLanguage() {
+    if (!self.cookieStore) {
+        return null;
+    }
+
+    try {
+        const cookie = await self.cookieStore.get(LANGUAGE_COOKIE);
+        return cookie ? supportedLanguage(cookie.value) : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+async function rememberedLanguage() {
+    const cache = await caches.open(PAGE_CACHE);
+    const saved = await cache.match(LANGUAGE_STATE_KEY);
+    return saved ? supportedLanguage(await saved.text()) : null;
+}
+
+function supportedLanguage(value) {
+    const language = String(value || "").trim().toLowerCase().split(/[-_,;]/)[0];
+    return SUPPORTED_LANGUAGES.includes(language) ? language : null;
 }
 
 async function networkFirstApi(request) {
