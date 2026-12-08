@@ -180,6 +180,9 @@ The UI is server-rendered at the page level and progressively enhanced with Java
 - `auth-page.js` performs login and registration.
 - `auth-guard.js` stores the JWT and user payload in `localStorage`, verifies sessions with `/api/auth/me`, redirects unauthenticated users, and clears cached API data on logout.
 - `finance-records.js`, `categories.js`, `products.js`, `invoice-products.js`, and `ai-invoice-reader.js` drive the main workflows.
+- `chart/finance-charts.js` draws the dashboard charts. It loads their data itself, and `finance-records.js` asks it to load again (`financeCharts.load()`) once the records are loaded or changed, so on the dashboard two loads can be in flight and either can finish first (#103):
+  - the chart filters, including the current year in the Year filter, are set up before any data is requested, so a filter the user changes while the data loads is kept;
+  - a load whose expenses, incomes and categories are the same as those already drawn does not redraw the charts, so the chart canvas is not replaced under the user's pointer.
 
 Server-side route permissions intentionally allow page assets to load publicly. API endpoints are the enforcement boundary. Pages that require a login depend on the client-side auth guard for redirect behavior, while every protected data operation still requires a valid JWT at the API layer.
 
