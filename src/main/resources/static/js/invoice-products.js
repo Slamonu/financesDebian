@@ -24,6 +24,10 @@
     const statusText = document.getElementById("invoiceProductsStatus");
     const tableBody = document.getElementById("invoiceProductsTableBody");
     const listSummary = document.getElementById("invoiceProductsListSummary");
+    const pageSizeSelect = document.querySelector('[data-page-size-for="invoiceProductsTableBody"]');
+    const pageInfo = document.querySelector('[data-page-info-for="invoiceProductsTableBody"]');
+    const previousPageButton = document.querySelector('[data-page-prev-for="invoiceProductsTableBody"]');
+    const nextPageButton = document.querySelector('[data-page-next-for="invoiceProductsTableBody"]');
     const viewDialog = document.getElementById("invoiceProductViewDialog");
     const viewOpenLink = document.getElementById("invoiceProductViewOpen");
     const detailTitle = document.getElementById("invoiceProductDetailTitle");
@@ -37,6 +41,9 @@
     let thumbnailObserver = null;
     // Bumped on every View, so a slow file from an earlier View never replaces the current one.
     let viewRequest = 0;
+    // All saved documents and the page shown (#107).
+    let savedDocuments = [];
+    let currentPage = 1;
     let availableUnits = [];
     let availableVendors = [];
     let currentDraft = null;
@@ -58,6 +65,18 @@
         applyDraftButton.addEventListener("click", applyImportDraftProducts);
     }
     rowsForm.addEventListener("submit", saveInvoiceProducts);
+    if (pageSizeSelect) {
+        pageSizeSelect.addEventListener("change", () => {
+            currentPage = 1;
+            renderDocumentPage();
+        });
+    }
+    if (previousPageButton) {
+        previousPageButton.addEventListener("click", () => changeDocumentPage(-1));
+    }
+    if (nextPageButton) {
+        nextPageButton.addEventListener("click", () => changeDocumentPage(1));
+    }
     if (viewDialog) {
         viewDialog.querySelector("[data-close-view]").addEventListener("click", () => viewDialog.close());
         // A click on the backdrop lands on the dialog itself, outside its box.
@@ -417,7 +436,10 @@
             renderPreview(null);
             setStatus(t("invoiceProductsSaved", "Invoice products saved."), "success");
             await loadDocuments();
-            // A purchase invoice you save shows up in the saved documents (#98).
+            // A purchase invoice you save shows up in the saved documents (#98), on the page that holds it (#107).
+            if (body && body.id !== undefined && body.id !== null) {
+                showDocumentPage(body.id);
+            }
             if (body && body.id !== undefined && body.id !== null && window.highlightNewRow) {
                 window.highlightNewRow(tableBody.querySelector(`tr[data-document-id="${CSS.escape(String(body.id))}"]`));
             }
@@ -616,6 +638,57 @@
     }
 
     function renderDocuments(documents) {
+        savedDocuments = documents;
+        renderDocumentPage();
+    }
+
+    function documentPageSize() {
+        const size = pageSizeSelect ? Number(pageSizeSelect.value) : 0;
+        return Number.isInteger(size) && size > 0 ? size : savedDocuments.length || 1;
+    }
+
+    function documentPageCount() {
+        return Math.max(1, Math.ceil(savedDocuments.length / documentPageSize()));
+    }
+
+    function changeDocumentPage(direction) {
+        currentPage = Math.min(Math.max(currentPage + direction, 1), documentPageCount());
+        renderDocumentPage();
+    }
+
+    function showDocumentPage(documentId) {
+        const index = savedDocuments.findIndex(doc => String(doc.id) === String(documentId));
+        if (index >= 0) {
+            currentPage = Math.floor(index / documentPageSize()) + 1;
+            renderDocumentPage();
+        }
+    }
+
+    function renderDocumentPagination() {
+        const total = savedDocuments.length;
+        const size = documentPageSize();
+        const start = total === 0 ? 0 : (currentPage - 1) * size + 1;
+        const end = Math.min(currentPage * size, total);
+        if (pageInfo) {
+            pageInfo.textContent = t("tablePageInfo", "Showing {start}-{end} of {total}")
+                    .replace("{start}", start)
+                    .replace("{end}", end)
+                    .replace("{total}", total);
+        }
+        if (previousPageButton) {
+            previousPageButton.disabled = currentPage <= 1;
+        }
+        if (nextPageButton) {
+            nextPageButton.disabled = currentPage >= documentPageCount() || total === 0;
+        }
+    }
+
+    /** The saved documents on the current page (#107), like the Expenses and Incomes tables. */
+    function renderDocumentPage() {
+        const documents = savedDocuments;
+        // After a delete the page may be past the end: go back to the last one.
+        currentPage = Math.min(Math.max(currentPage, 1), documentPageCount());
+        renderDocumentPagination();
         tableBody.replaceChildren();
         if (!documents.length) {
             const row = document.createElement("tr");
@@ -626,7 +699,8 @@
             return;
         }
         listSummary.textContent = t("invoiceProductsLoaded", "{count} document(s) stored.").replace("{count}", documents.length);
-        documents.forEach(doc => {
+        const size = documentPageSize();
+        documents.slice((currentPage - 1) * size, currentPage * size).forEach(doc => {
             const row = document.createElement("tr");
             row.dataset.documentId = String(doc.id);
             const products = Array.isArray(doc.products) ? doc.products : [];
