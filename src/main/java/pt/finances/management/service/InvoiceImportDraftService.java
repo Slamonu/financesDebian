@@ -32,14 +32,28 @@ public class InvoiceImportDraftService {
     private static final double LINE_ITEM_REVIEW_CONFIDENCE_THRESHOLD = 0.75;
 
     private final InvoiceProductListingService invoiceProductListingService;
+    private final CurrentUserService currentUserService;
+    private final PurchaseInvoiceDuplicates purchaseInvoiceDuplicates;
 
-    public InvoiceImportDraftService(InvoiceProductListingService invoiceProductListingService) {
+    public InvoiceImportDraftService(InvoiceProductListingService invoiceProductListingService,
+                                     CurrentUserService currentUserService,
+                                     PurchaseInvoiceDuplicates purchaseInvoiceDuplicates) {
         this.invoiceProductListingService = invoiceProductListingService;
+        this.currentUserService = currentUserService;
+        this.purchaseInvoiceDuplicates = purchaseInvoiceDuplicates;
     }
 
+    /**
+     * A draft to review before saving a purchase invoice. It says when the account already has a purchase invoice
+     * with the same file or ATCUD (#17), so the user knows before filling in the lines.
+     */
     public InvoiceImportDraftDTO createDraft(MultipartFile file) {
+        // Hashed before extraction, which copies the upload to a temporary folder.
+        String fileSha256 = PurchaseInvoiceFingerprints.sha256Hex(file);
         InvoiceExtractionResult extraction = invoiceProductListingService.extractProductListing(file);
-        return toDraft(file, extraction);
+        InvoiceImportDraftDTO draft = toDraft(file, extraction);
+        Long userId = currentUserService.getAccountOwner().getId();
+        return draft.withDuplicateOf(purchaseInvoiceDuplicates.find(userId, fileSha256, draft.atcud()).orElse(null));
     }
 
     InvoiceImportDraftDTO toDraft(MultipartFile file, InvoiceExtractionResult extraction) {
@@ -79,7 +93,9 @@ public class InvoiceImportDraftService {
                 validationMessages,
                 warnings,
                 overallConfidence(extraction.confidence()),
-                extraction.rawText()
+                extraction.rawText(),
+                PurchaseInvoiceFingerprints.atcudOrNull(value(fiscal, FiscalData::atcud)),
+                null
         );
     }
 

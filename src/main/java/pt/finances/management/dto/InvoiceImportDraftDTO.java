@@ -27,7 +27,11 @@ public record InvoiceImportDraftDTO(
         List<String> validationMessages,
         List<String> warnings,
         double overallConfidence,
-        String rawOcrText
+        String rawOcrText,
+        /* The invoice's ATCUD as read, normalised; null when none was read or it didn't look like one (#17). */
+        String atcud,
+        /* The account's saved purchase invoice with the same file or ATCUD, or null (#17). */
+        DuplicatePurchaseInvoiceDTO duplicateOf
 ) {
     public InvoiceImportDraftDTO {
         taxes = taxes == null ? List.of() : List.copyOf(taxes);
@@ -35,5 +39,13 @@ public record InvoiceImportDraftDTO(
         reviewReasons = reviewReasons == null ? List.of() : List.copyOf(reviewReasons);
         validationMessages = validationMessages == null ? List.of() : List.copyOf(validationMessages);
         warnings = warnings == null ? List.of() : List.copyOf(warnings);
+    }
+
+    /** This draft, saying which saved purchase invoice it duplicates (or none). */
+    public InvoiceImportDraftDTO withDuplicateOf(DuplicatePurchaseInvoiceDTO duplicate) {
+        return new InvoiceImportDraftDTO(originalFilename, contentType, sourceType, merchant, merchantNif, customerName,
+                customerNif, invoiceNumber, invoiceDate, transactionDate, currency, subtotal, discountTotal, taxTotal, total,
+                amountPaid, taxes, lineItems, reviewRequired, reviewReasons, validationMessages, warnings,
+                overallConfidence, rawOcrText, atcud, duplicate);
     }
 }

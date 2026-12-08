@@ -67,6 +67,14 @@ public class InvoiceProductDocument {
     @Column(name = "UPLOADED_AT", nullable = false)
     private Instant uploadedAt;
 
+    /** Lower-case hex SHA-256 of {@link #data}; unique per account, so the same file isn't saved twice (#17). */
+    @Column(name = "FILE_SHA256", length = 64)
+    private String fileSha256;
+
+    /** The invoice's ATCUD, normalised, when known; unique per account (#17). */
+    @Column(name = "ATCUD", length = 100)
+    private String atcud;
+
     /** Up to the 20 MB upload limit; only shapes the table Hibernate creates in tests (prod: Flyway BYTEA). */
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "DATA", nullable = false, length = 20 * 1024 * 1024)

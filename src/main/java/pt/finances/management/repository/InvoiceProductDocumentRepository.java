@@ -32,6 +32,26 @@ public interface InvoiceProductDocumentRepository extends JpaRepository<InvoiceP
             """)
     List<Object[]> findHeaders(@Param("userId") Long userId, @Param("documentIds") Collection<Long> documentIds);
 
+    /** The user's purchase invoices saved from a file with this SHA-256 (#17), oldest first, without their files. */
+    @Query("""
+            select new pt.finances.management.repository.PurchaseInvoiceMatch(d.id, v.name, d.purchaseDate)
+            from InvoiceProductDocument d
+            left join d.vendor v
+            where d.user.id = :userId and d.fileSha256 = :fileSha256
+            order by d.id
+            """)
+    List<PurchaseInvoiceMatch> findSavedWithFile(@Param("userId") Long userId, @Param("fileSha256") String fileSha256);
+
+    /** The user's purchase invoices with this ATCUD (#17), oldest first, without their files. */
+    @Query("""
+            select new pt.finances.management.repository.PurchaseInvoiceMatch(d.id, v.name, d.purchaseDate)
+            from InvoiceProductDocument d
+            left join d.vendor v
+            where d.user.id = :userId and d.atcud = :atcud
+            order by d.id
+            """)
+    List<PurchaseInvoiceMatch> findSavedWithAtcud(@Param("userId") Long userId, @Param("atcud") String atcud);
+
     @Query("select d.vendor.id, count(d) from InvoiceProductDocument d where d.user.id = :userId and d.vendor is not null group by d.vendor.id")
     List<Object[]> countDocumentsByVendor(@Param("userId") Long userId);
 }

@@ -17,6 +17,7 @@
     const draftRaw = document.getElementById("invoiceImportDraftRaw");
     const vendorSelect = document.getElementById("invoiceProductVendor");
     const purchaseDateInput = document.getElementById("invoiceProductPurchaseDate");
+    const atcudInput = document.getElementById("invoiceProductAtcud");
     const quickVendorToggle = document.getElementById("toggleQuickVendor");
     const quickVendorForm = document.getElementById("quickVendorForm");
     const quickVendorButton = document.getElementById("createQuickVendor");
@@ -191,7 +192,13 @@
             currentDraft = body;
             renderImportDraft(body);
             prefillDocumentFromDraft(body);
-            setStatus(t("invoiceImportDraftReady", "Invoice draft extracted. Review values before saving."), "success");
+            // The same file or ATCUD was already saved: say so before the lines are filled in (#17).
+            const duplicate = duplicateText(body);
+            if (duplicate) {
+                setStatus(duplicate, "error");
+            } else {
+                setStatus(t("invoiceImportDraftReady", "Invoice draft extracted. Review values before saving."), "success");
+            }
         } catch (error) {
             currentDraft = null;
             hideDraftPanel();
@@ -217,6 +224,7 @@
                 ${draftField("Merchant", draft.merchant)}
                 ${draftField("Merchant NIF", draft.merchantNif)}
                 ${draftField("Invoice number", draft.invoiceNumber)}
+                ${draftField("ATCUD", draft.atcud)}
                 ${draftField("Invoice date", draft.invoiceDate || draft.transactionDate)}
                 ${draftField("Subtotal", moneyValue(draft.subtotal, draft.currency))}
                 ${draftField("VAT", moneyValue(draft.taxTotal, draft.currency))}
@@ -226,6 +234,7 @@
         `;
 
         const warnings = [
+            duplicateText(draft),
             ...(Array.isArray(draft.reviewReasons) ? draft.reviewReasons : []),
             ...(Array.isArray(draft.validationMessages) ? draft.validationMessages : []),
             ...(Array.isArray(draft.warnings) ? draft.warnings : [])
@@ -359,6 +368,10 @@
         formData.append("products", JSON.stringify(products));
         formData.append("vendorId", vendorSelect.value);
         formData.append("purchaseDate", purchaseDateInput.value);
+        const atcud = atcudInput ? atcudInput.value.trim() : "";
+        if (atcud) {
+            formData.append("atcud", atcud);
+        }
         setStatus(t("invoiceProductsSaving", "Saving..."), "success");
         setSaving(true);
 
@@ -486,7 +499,26 @@
         }
     }
 
+    /**
+     * "This file was already saved as a purchase invoice: Vendor, date." when the draft matches a saved purchase
+     * invoice (same file or ATCUD, #17), otherwise null.
+     */
+    function duplicateText(draft) {
+        const duplicate = draft && draft.duplicateOf;
+        if (!duplicate) {
+            return null;
+        }
+        const prefix = duplicate.reason === "SAME_ATCUD"
+                ? t("invoiceImportDraftDuplicateAtcud", "A purchase invoice with this ATCUD was already saved:")
+                : t("invoiceImportDraftDuplicateFile", "This file was already saved as a purchase invoice:");
+        const details = [duplicate.vendorName, duplicate.purchaseDate].filter(Boolean).join(", ");
+        return `${prefix} ${details || `#${duplicate.documentId}`}.`;
+    }
+
     function prefillDocumentFromDraft(draft) {
+        if (atcudInput && draft && draft.atcud && !atcudInput.value) {
+            atcudInput.value = draft.atcud;
+        }
         const draftDate = draft && (draft.invoiceDate || draft.transactionDate);
         if (draftDate && !purchaseDateInput.value && /^\d{4}-\d{2}-\d{2}/.test(String(draftDate))) {
             purchaseDateInput.value = String(draftDate).slice(0, 10);

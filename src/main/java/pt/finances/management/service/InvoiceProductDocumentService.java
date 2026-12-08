@@ -48,6 +48,7 @@ public class InvoiceProductDocumentService {
     private final ProductRepository productRepository;
     private final ExpenseRepository expenseRepository;
     private final ChangeHistoryService changeHistoryService;
+    private final PurchaseInvoiceDuplicates purchaseInvoiceDuplicates;
 
     public InvoiceProductDocumentService(CurrentUserService currentUserService,
                                          InvoiceProductDocumentRepository documentRepository,
@@ -55,7 +56,8 @@ public class InvoiceProductDocumentService {
                                          VendorService vendorService,
                                          ProductRepository productRepository,
                                          ExpenseRepository expenseRepository,
-                                         ChangeHistoryService changeHistoryService) {
+                                         ChangeHistoryService changeHistoryService,
+                                         PurchaseInvoiceDuplicates purchaseInvoiceDuplicates) {
         this.currentUserService = currentUserService;
         this.documentRepository = documentRepository;
         this.unitService = unitService;
@@ -63,6 +65,7 @@ public class InvoiceProductDocumentService {
         this.productRepository = productRepository;
         this.expenseRepository = expenseRepository;
         this.changeHistoryService = changeHistoryService;
+        this.purchaseInvoiceDuplicates = purchaseInvoiceDuplicates;
     }
 
     @Transactional(readOnly = true)
@@ -83,46 +86,69 @@ public class InvoiceProductDocumentService {
                                                                           List<InvoiceProductLineRequestDTO> products,
                                                                           Long vendorId,
                                                                           String purchaseDate) {
+        return createDocumentForCurrentUser(file, products, vendorId, purchaseDate, null);
+    }
+
+    /**
+     * Saves a purchase invoice. The same file, or the same ATCUD, can't be saved twice in one account (#17,
+     * INV-PUR-8, INV-PUR-9): that is a 409 naming the invoice already saved, checked before the lines.
+     */
+    @Transactional
+    public InvoiceProductDocumentResponseDTO createDocumentForCurrentUser(MultipartFile file,
+                                                                          List<InvoiceProductLineRequestDTO> products,
+                                                                          Long vendorId,
+                                                                          String purchaseDate,
+                                                                          String atcud) {
         String detectedContentType = validateFile(file);
+        String normalizedAtcud = PurchaseInvoiceFingerprints.normalizeAtcud(atcud);
         User user = currentUserService.getAccountOwner();
+        byte[] content = readContent(file);
+        String fileSha256 = PurchaseInvoiceFingerprints.sha256Hex(content);
+        purchaseInvoiceDuplicates.rejectDuplicate(user.getId(), fileSha256, normalizedAtcud);
         Vendor vendor = vendorService.requireCurrentUserVendor(user, vendorId);
         LocalDate normalizedPurchaseDate = parsePurchaseDate(purchaseDate);
         Map<String, String> unitsByNormalizedName = currentUserUnitsByNormalizedName();
         List<InvoiceProductLineRequestDTO> normalizedProducts = validateAndNormalizeProducts(products, unitsByNormalizedName);
 
+        InvoiceProductDocument document = new InvoiceProductDocument();
+        document.setUser(user);
+        document.setVendor(vendor);
+        document.setPurchaseDate(normalizedPurchaseDate);
+        document.setOriginalFilename(normalizeFilename(file.getOriginalFilename()));
+        document.setContentType(detectedContentType);
+        document.setSizeBytes(file.getSize());
+        document.setUploadedAt(Instant.now());
+        document.setData(content);
+        document.setFileSha256(fileSha256);
+        document.setAtcud(normalizedAtcud);
+
+        List<InvoiceProduct> productEntities = new ArrayList<>();
+        for (int index = 0; index < normalizedProducts.size(); index++) {
+            InvoiceProductLineRequestDTO request = normalizedProducts.get(index);
+            InvoiceProduct product = new InvoiceProduct();
+            product.setDocument(document);
+            product.setProduct(resolveCatalogProduct(user, request));
+            product.setLineNumber(index + 1);
+            product.setName(request.getName());
+            product.setQuantity(request.getQuantity());
+            product.setUnit(request.getUnit());
+            product.setUnitPrice(request.getUnitPrice());
+            product.setDiscountAmount(request.getDiscountAmount());
+            product.setTotalPrice(request.getTotalPrice());
+            product.setNotes(request.getNotes());
+            productEntities.add(product);
+        }
+        document.setProducts(productEntities);
+
+        InvoiceProductDocument saved = documentRepository.save(document);
+        changeHistoryService.recordCreated(ChangeEntityType.PURCHASE_INVOICE, saved.getId(),
+                ChangeSnapshots.purchaseInvoiceLabel(saved), ChangeSnapshots.purchaseInvoice(saved));
+        return toResponse(saved, null);
+    }
+
+    private static byte[] readContent(MultipartFile file) {
         try {
-            InvoiceProductDocument document = new InvoiceProductDocument();
-            document.setUser(user);
-            document.setVendor(vendor);
-            document.setPurchaseDate(normalizedPurchaseDate);
-            document.setOriginalFilename(normalizeFilename(file.getOriginalFilename()));
-            document.setContentType(detectedContentType);
-            document.setSizeBytes(file.getSize());
-            document.setUploadedAt(Instant.now());
-            document.setData(file.getBytes());
-
-            List<InvoiceProduct> productEntities = new ArrayList<>();
-            for (int index = 0; index < normalizedProducts.size(); index++) {
-                InvoiceProductLineRequestDTO request = normalizedProducts.get(index);
-                InvoiceProduct product = new InvoiceProduct();
-                product.setDocument(document);
-                product.setProduct(resolveCatalogProduct(user, request));
-                product.setLineNumber(index + 1);
-                product.setName(request.getName());
-                product.setQuantity(request.getQuantity());
-                product.setUnit(request.getUnit());
-                product.setUnitPrice(request.getUnitPrice());
-                product.setDiscountAmount(request.getDiscountAmount());
-                product.setTotalPrice(request.getTotalPrice());
-                product.setNotes(request.getNotes());
-                productEntities.add(product);
-            }
-            document.setProducts(productEntities);
-
-            InvoiceProductDocument saved = documentRepository.save(document);
-            changeHistoryService.recordCreated(ChangeEntityType.PURCHASE_INVOICE, saved.getId(),
-                    ChangeSnapshots.purchaseInvoiceLabel(saved), ChangeSnapshots.purchaseInvoice(saved));
-            return toResponse(saved, null);
+            return file.getBytes();
         } catch (IOException exception) {
             throw new IllegalStateException("Could not store invoice product document", exception);
         }

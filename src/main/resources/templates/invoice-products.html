@@ -49,6 +49,10 @@
                 <label for="invoiceProductPurchaseDate" th:text="#{invoiceProducts.purchaseDate}">Purchase date</label>
                 <input id="invoiceProductPurchaseDate" name="purchaseDate" type="date" required>
 
+                <label for="invoiceProductAtcud" th:text="#{invoiceProducts.atcud}">ATCUD (optional)</label>
+                <input id="invoiceProductAtcud" name="atcud" type="text" maxlength="100" autocomplete="off"
+                       spellcheck="false" placeholder="ABCD1234-123">
+
                 <div class="button-row">
                     <button class="secondary-action" id="extractInvoiceImportDraft" type="button">Extract draft</button>
                 </div>

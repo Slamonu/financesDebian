@@ -50,8 +50,10 @@ public class InvoiceProductDocumentController {
     public InvoiceProductDocumentResponseDTO createDocument(@RequestPart("file") MultipartFile file,
                                                             @RequestPart("products") String productsJson,
                                                             @RequestParam(value = "vendorId", required = false) String vendorId,
-                                                            @RequestParam(value = "purchaseDate", required = false) String purchaseDate) {
-        return documentService.createDocumentForCurrentUser(file, readProducts(productsJson), parseVendorId(vendorId), purchaseDate);
+                                                            @RequestParam(value = "purchaseDate", required = false) String purchaseDate,
+                                                            @RequestParam(value = "atcud", required = false) String atcud) {
+        return documentService.createDocumentForCurrentUser(file, readProducts(productsJson), parseVendorId(vendorId),
+                purchaseDate, atcud);
     }
 
     @GetMapping("/{documentId}/file")
