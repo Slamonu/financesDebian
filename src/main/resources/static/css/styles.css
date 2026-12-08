@@ -2806,6 +2806,18 @@ a.secondary-action {
     white-space: normal;
 }
 
+.expense-invoice-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 0 0 8px;
+}
+
+.expense-invoice-header .expense-invoice-summary {
+    margin: 0;
+}
+
 .expense-invoice-summary {
     margin: 0 0 8px;
     color: #475569;

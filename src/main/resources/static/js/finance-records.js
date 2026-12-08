@@ -354,6 +354,12 @@
             return;
         }
 
+        const invoiceFileButton = event.target.closest("[data-invoice-file]");
+        if (invoiceFileButton) {
+            openInvoiceFile(invoiceFileButton);
+            return;
+        }
+
         const editButton = event.target.closest("[data-record-edit]");
         if (editButton) {
             beginEditRecord(editButton);
@@ -522,8 +528,22 @@
         if (!expenseId) {
             return;
         }
+        await openStoredFile(`/api/expenses/${encodeURIComponent(expenseId)}/invoice-attachment`);
+    }
+
+    /** The scanned image or PDF of the purchase invoice an expense was created from (#104). */
+    async function openInvoiceFile(button) {
+        const documentId = button.dataset.invoiceFile;
+        if (!documentId) {
+            return;
+        }
+        await openStoredFile(`/api/invoice-products/${encodeURIComponent(documentId)}/file`);
+    }
+
+    /** Fetches a stored file with the login token and shows it in a new tab; it never has a public URL. */
+    async function openStoredFile(path) {
         try {
-            const response = await fetch(`/api/expenses/${encodeURIComponent(expenseId)}/invoice-attachment`, {
+            const response = await fetch(path, {
                 headers: {
                     "Authorization": `Bearer ${window.financeAuth.getToken()}`
                 }
@@ -871,11 +891,17 @@
             <tr class="expense-invoice-detail" id="expense-invoice-${escapeHtml(record.id)}"
                 data-invoice-detail-for="${escapeHtml(record.id)}" hidden>
                 <td colspan="${colspan}">
-                    <p class="expense-invoice-summary">${escapeHtml([
-                        invoice.vendorName || t("expenseInvoiceNoVendor", "No vendor"),
-                        invoice.purchaseDate,
-                        invoice.originalFilename
-                    ].filter(Boolean).join(" · "))}</p>
+                    <div class="expense-invoice-header">
+                        <p class="expense-invoice-summary">${escapeHtml([
+                            invoice.vendorName || t("expenseInvoiceNoVendor", "No vendor"),
+                            invoice.purchaseDate,
+                            invoice.originalFilename
+                        ].filter(Boolean).join(" · "))}</p>
+                        ${invoice.documentId != null
+                            ? `<button class="record-attachment-link" type="button"
+                                       data-invoice-file="${escapeHtml(invoice.documentId)}">${escapeHtml(t("expenseInvoiceOpenFile", "Open invoice file"))}</button>`
+                            : ""}
+                    </div>
                     <table class="expense-invoice-lines">
                         <thead>
                         <tr>
