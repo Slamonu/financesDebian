@@ -21,6 +21,7 @@ import pt.finances.management.exception.ForbiddenException;
 import pt.finances.management.exception.EmailAlreadyRegisteredException;
 import pt.finances.management.exception.InvalidAuthenticationException;
 import pt.finances.management.exception.InvalidCredentialsException;
+import pt.finances.management.exception.PossibleDuplicateExpenseException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.exception.TooManyRequestsException;
 
@@ -88,6 +89,22 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponseDTO> handleConflict(ConflictException ex,
                                                           HttpServletRequest request) {
         return buildApiError(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    /** A 409 the Expenses page handles by asking whether to save the expense anyway (#100). */
+    @ExceptionHandler(PossibleDuplicateExpenseException.class)
+    public ResponseEntity<ErrorResponseDTO> handlePossibleDuplicateExpense(PossibleDuplicateExpenseException ex,
+                                                                          HttpServletRequest request) {
+        HttpStatus status = HttpStatus.CONFLICT;
+        return ResponseEntity.status(status)
+                .body(new ErrorResponseDTO(
+                        Instant.now(),
+                        status.value(),
+                        status.getReasonPhrase(),
+                        ex.getMessage(),
+                        request.getRequestURI(),
+                        PossibleDuplicateExpenseException.CODE
+                ));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

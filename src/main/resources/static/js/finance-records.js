@@ -215,10 +215,7 @@
             return;
         }
         try {
-            const created = await apiFetch("/api/expenses", {
-                method: "POST",
-                body: JSON.stringify(requestBody)
-            });
+            const created = await postExpense(requestBody);
             expenseForm.reset();
             populatePersonSelects();
             if (expenseDescriptionInput) {
@@ -272,6 +269,26 @@
             setStatus(error.message, "error");
         } finally {
             unlockSubmit();
+        }
+    }
+
+    /**
+     * POST /api/expenses. When the server answers that a similar expense (same person, date and amount) is already
+     * recorded, asks whether to save it anyway and, if so, sends it again with allowDuplicate (#100).
+     */
+    async function postExpense(requestBody) {
+        const send = body => apiFetch("/api/expenses", {method: "POST", body: JSON.stringify(body)});
+        try {
+            return await send(requestBody);
+        } catch (error) {
+            if (error.code !== "POSSIBLE_DUPLICATE_EXPENSE") {
+                throw error;
+            }
+            if (!window.confirm(t("expenseDuplicateConfirm",
+                    "An expense with this amount and date is already recorded for this person. Save it anyway?"))) {
+                throw new Error(t("expenseDuplicateNotSaved", "Not saved: a similar expense is already recorded."));
+            }
+            return send({...requestBody, allowDuplicate: true});
         }
     }
 
@@ -612,7 +629,10 @@
         }
 
         if (!response.ok) {
-            throw new Error(apiErrorMessage(response, body, path));
+            const error = new Error(apiErrorMessage(response, body, path));
+            error.status = response.status;
+            error.code = body && body.code ? body.code : null;
+            throw error;
         }
 
         return body;

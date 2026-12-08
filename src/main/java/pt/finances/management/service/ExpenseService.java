@@ -15,6 +15,7 @@ import pt.finances.management.entity.User;
 import pt.finances.management.enums.CategoryType;
 import pt.finances.management.enums.ChangeEntityType;
 import pt.finances.management.exception.ConflictException;
+import pt.finances.management.exception.PossibleDuplicateExpenseException;
 import pt.finances.management.exception.ResourceNotFoundException;
 import pt.finances.management.mapper.ExpenseMapper;
 import pt.finances.management.repository.ExpenseInvoiceAttachmentRepository;
@@ -107,7 +108,7 @@ public class ExpenseService {
         request.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         Expense expense = expenseMapper.toEntity(request, user);
         expense.setFinanceCategory(category);
-        return expenseMapper.toResponseDTO(saveNew(user, expense, request.getPersonId()));
+        return expenseMapper.toResponseDTO(saveNew(user, expense, request));
     }
 
     /**
@@ -122,16 +123,23 @@ public class ExpenseService {
         request.setInvoiceReviewMetadata(normalizeReviewMetadata(request.getInvoiceReviewMetadata()));
         Expense expense = expenseMapper.toEntity(request, user);
         expense.setInvoiceProductDocument(documentRepository.getReferenceById(documentId));
-        return expenseMapper.toResponseDTO(saveNew(user, expense, request.getPersonId()), invoice);
+        return expenseMapper.toResponseDTO(saveNew(user, expense, request), invoice);
     }
 
     /**
-     * Saves a new expense for a member of the account (the signed-in user unless {@code personId} names another,
-     * INV-LED-20), stamped with who recorded it and when (INV-LED-21), and logs it in the change history.
+     * Saves a new expense for a member of the account (the signed-in user unless the request's {@code personId} names
+     * another, INV-LED-20), stamped with who recorded it and when (INV-LED-21), and logs it in the change history.
+     * One for the same person, date and amount as an expense already recorded is only saved when the request allows
+     * it (INV-LED-22, #100).
      */
-    private Expense saveNew(User accountOwner, Expense expense, Long personId) {
+    private Expense saveNew(User accountOwner, Expense expense, CreateExpenseRequestDTO request) {
         User signedIn = currentUserService.getCurrentUser();
+        Long personId = request.getPersonId();
         expense.setPerson(personId == null ? signedIn : accountService.requireMember(accountOwner, personId));
+        if (!Boolean.TRUE.equals(request.getAllowDuplicate()) && expenseRepository.existsByUserIdAndPersonIdAndDateAndAmount(
+                accountOwner.getId(), expense.getPerson().getId(), expense.getDate(), expense.getAmount())) {
+            throw new PossibleDuplicateExpenseException();
+        }
         expense.setCreatedBy(signedIn);
         expense.setCreatedAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
         Expense saved = expenseRepository.save(expense);

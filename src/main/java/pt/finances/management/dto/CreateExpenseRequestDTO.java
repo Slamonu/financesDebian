@@ -55,6 +55,12 @@ public class CreateExpenseRequestDTO {
      */
     private Long invoiceProductDocumentId;
 
+    /**
+     * True saves the expense even when the account already has one for the same person, date and amount; otherwise
+     * that is a 409 with code POSSIBLE_DUPLICATE_EXPENSE (#100). Only read on create.
+     */
+    private Boolean allowDuplicate;
+
     @JsonAnySetter
     public void handleUnknownField(String fieldName, Object value) {
         if (OWNERSHIP_FIELDS.contains(fieldName.toLowerCase(Locale.ROOT))) {

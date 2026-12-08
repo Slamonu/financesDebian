@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pt.finances.management.entity.Expense;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,6 +23,9 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     boolean existsByUserIdAndCategoryIgnoreCase(Long userId, String category);
 
     boolean existsByInvoiceProductDocumentId(Long documentId);
+
+    /** Whether the account already has an expense for this person, date and amount (#100, INV-LED-22). */
+    boolean existsByUserIdAndPersonIdAndDateAndAmount(Long userId, Long personId, LocalDate date, BigDecimal amount);
 
     /**
      * The user's expenses that were created from a purchase invoice. Each row: documentId, expenseId.
