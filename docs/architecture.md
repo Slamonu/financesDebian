@@ -224,7 +224,7 @@ Server-side route permissions intentionally allow page assets to load publicly. 
 | Units | `GET/POST /api/units`, `PUT/DELETE /api/units/{id}` | JWT |
 | Products | `GET/POST /api/products`, `PUT/DELETE /api/products/{id}` | JWT |
 | Invoice extraction | `POST /api/invoices/product-listing`, `POST /api/invoices/import-draft`, `POST /api/invoices/process` | JWT |
-| Invoice product documents | `GET/POST /api/invoice-products`, `GET /api/invoice-products/{id}/file`, `DELETE /api/invoice-products/{id}` | JWT |
+| Invoice product documents | `GET/POST /api/invoice-products`, `GET /api/invoice-products/{id}/file`, `GET /api/invoice-products/{id}/thumbnail`, `DELETE /api/invoice-products/{id}` | JWT |
 | AI invoice reader | `POST /api/ai/invoice-reader` | JWT |
 
 ## 9. Security Architecture

@@ -32,6 +32,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Saving an expense or income can't send it twice: the form's Create button is disabled from the moment you press it until the server answers (it comes back after an error), so a double-click or a second press on a slow network saves one record (#99).
 - Product catalog: each product has a name, an expense category, a unit and an optional default unit price and notes, and shows its purchases per vendor (how many, the last date and the last price paid). Vendors are one per store or branch (name, NIF, location); units are per account.
 - Purchase invoices (store, date, file and product lines) linked to catalog products, so prices can be compared per product and store.
+- Saved purchase invoices show a thumbnail of the receipt (the first page of a PDF) next to the file name (#106). **View** (or a click on the thumbnail) opens it in a popup over the page with its item lines and an **Open in new tab** link; Escape, **Close** or a click outside closes it.
 - The same invoice can't be saved twice as a purchase invoice (#17): not the same file (compared by its SHA-256), and not the same ATCUD, so a photo and a PDF of one invoice are caught too. The ATCUD is an optional field on the form, filled in from the import draft. The import draft already says when the file or its ATCUD matches a saved purchase invoice, before you fill in the lines.
 - Invoice import drafts: upload a receipt (PDF or photo) and get a draft (merchant and NIF, invoice number and dates, totals and lines) to review before it is saved as a purchase invoice. Files are read on the server with local tools (PDF text extraction, Tesseract OCR); nothing is sent to an external service.
 - Optional local AI stage for invoice processing (`invoice.ai.*`, off by default): the OCR text is sent to an OpenAI-compatible server you run yourself, such as llama.cpp or Ollama. It is experimental: its answer is not used yet (#18).
@@ -356,8 +357,11 @@ Purchase invoices:
 GET    /api/invoice-products                     each invoice includes total and expenseId (null when none)
 POST   /api/invoice-products                     multipart: file, products (JSON array), vendorId, purchaseDate, optional atcud
 GET    /api/invoice-products/{documentId}/file
+GET    /api/invoice-products/{documentId}/thumbnail  small JPEG (longest side at most 320 px); 204 when no thumbnail can be made
 DELETE /api/invoice-products/{documentId}
 ```
+
+**Thumbnails (#106).** The thumbnail is made on the server each time it is asked for and never stored: the first page of a PDF (PDFBox) or the image, read at a reduced resolution so a huge photo can't fill the memory, turned upright by its EXIF orientation, and shrunk so its longest side is at most 320 px. A file that isn't a readable PDF, JPEG or PNG (e.g. WebP) answers `204` and the page shows a file icon instead. The response has `Cache-Control: private, max-age=86400`, since a saved invoice's file never changes. Another account's document is a `404`, like its file.
 
 **Duplicates (#17).** Each saved purchase invoice keeps the SHA-256 of its file and, when given, its ATCUD (trimmed, upper case, spaces removed; it must look like `ABCD1234-123`; `0` counts as none). Both are unique per account:
 

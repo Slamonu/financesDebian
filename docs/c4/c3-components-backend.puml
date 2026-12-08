@@ -42,7 +42,7 @@ Container_Boundary(app, "Spring Boot application") {
   }
 
   Boundary(purchases, "Purchases") {
-    Component(purchaseCtl, "InvoiceProductDocumentController", "REST /api/invoice-products", "Save, list, download, delete purchase invoices.")
+    Component(purchaseCtl, "InvoiceProductDocumentController", "REST /api/invoice-products", "Save, list, download (file and thumbnail), delete purchase invoices.")
     Component(purchaseSvc, "InvoiceProductDocumentService", "Application service", "File + lines validation, line totals, unit snapshot.")
     Component(purchaseRepo, "InvoiceProductDocumentRepository", "Spring Data JPA", "", $tags="repo")
   }
