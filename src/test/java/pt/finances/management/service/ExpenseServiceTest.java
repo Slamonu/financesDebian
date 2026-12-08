@@ -935,6 +935,79 @@ class ExpenseServiceTest {
         assertThat(expense.getDescription()).isEqualTo("Bus ticket");
     }
 
+    // ---- #101: a retried create returns the expense it created (INV-LED-23)
+
+    private static final String REQUEST_ID = "3f1c2a9e-8b7d-4c6e-9a5f-0e1d2c3b4a59";
+
+    @Test
+    void aRetriedCreateReturnsTheExpenseItCreated() {
+        assertThat(retryGroceries().id()).isEqualTo(1L);
+    }
+
+    @Test
+    void aRetriedCreateSavesNothing() {
+        retryGroceries();
+
+        verify(expenseRepository, never()).save(any(Expense.class));
+    }
+
+    @Test
+    void aRetriedCreateIsNotLoggedAgain() {
+        retryGroceries();
+
+        verify(changeHistoryService, never()).recordCreated(any(), any(), any(), any());
+    }
+
+    @Test
+    void aRetriedCreateIsNotAPossibleDuplicate() {
+        givenGroceriesAlreadyRecordedFor(1L);
+
+        assertThat(retryGroceries().id()).isEqualTo(1L);
+    }
+
+    @Test
+    void aRetriedCreateOfAnExpenseFromAnInvoiceReturnsItWithTheInvoice() {
+        User user = user();
+        givenSignedIn(user);
+        givenInvoice(user);
+        when(expenseRepository.existsByInvoiceProductDocumentId(INVOICE_ID)).thenReturn(true);
+        Expense created = expense(user);
+        created.setInvoiceProductDocument(invoiceDocument);
+        when(expenseRepository.findByUserIdAndClientRequestId(1L, REQUEST_ID)).thenReturn(Optional.of(created));
+        CreateExpenseRequestDTO request = invoiceRequest("5.61");
+        request.setClientRequestId(REQUEST_ID);
+
+        assertThat(expenseService.createExpenseForCurrentUser(request).invoice()).isEqualTo(mercadonaInvoice());
+    }
+
+    @Test
+    void aNewExpenseKeepsItsClientRequestIdInLowerCase() {
+        CreateExpenseRequestDTO request = request();
+        request.setClientRequestId("3F1C2A9E-8B7D-4C6E-9A5F-0E1D2C3B4A59");
+
+        createGroceries(user(), request);
+
+        verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense ->
+                REQUEST_ID.equals(expense.getClientRequestId())));
+    }
+
+    @Test
+    void aCreateWithoutAClientRequestIdLooksNothingUp() {
+        createGroceries(user(), request());
+
+        verify(expenseRepository, never()).findByUserIdAndClientRequestId(any(), any());
+    }
+
+    /** Creates groceries again with a client request id the account already used for expense 1. */
+    private ExpenseResponseDTO retryGroceries() {
+        User user = user();
+        givenSignedIn(user);
+        when(expenseRepository.findByUserIdAndClientRequestId(1L, REQUEST_ID)).thenReturn(Optional.of(expense(user)));
+        CreateExpenseRequestDTO request = request();
+        request.setClientRequestId(REQUEST_ID);
+        return expenseService.createExpenseForCurrentUser(request);
+    }
+
     /** The account already has groceries of 45.90 on 2026-07-23 (what request() creates) for this person. */
     private void givenGroceriesAlreadyRecordedFor(Long personId) {
         when(expenseRepository.existsByUserIdAndPersonIdAndDateAndAmount(

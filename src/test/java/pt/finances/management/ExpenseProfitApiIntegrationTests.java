@@ -638,6 +638,68 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(jsonPath("$.code").doesNotExist());
     }
 
+    // ---- #101: a retried create returns the record it created (INV-LED-23)
+
+    private static final String REQUEST_ID = "3f1c2a9e-8b7d-4c6e-9a5f-0e1d2c3b4a59";
+
+    @Test
+    void aRetriedExpenseCreateReturnsTheExpenseItCreated() throws Exception {
+        String first = postWithRequestId("/api/expenses", currentUserToken, REQUEST_ID)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Object expenseId = com.jayway.jsonpath.JsonPath.read(first, "$.id");
+
+        postWithRequestId("/api/expenses", currentUserToken, REQUEST_ID.toUpperCase(java.util.Locale.ROOT))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(expenseId));
+
+        assertThat(expenseRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void aRetriedIncomeCreateReturnsTheIncomeItCreated() throws Exception {
+        String first = postWithRequestId("/api/profits", currentUserToken, REQUEST_ID)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Object profitId = com.jayway.jsonpath.JsonPath.read(first, "$.id");
+
+        postWithRequestId("/api/profits", currentUserToken, REQUEST_ID)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(profitId));
+
+        assertThat(profitRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void theSameClientRequestIdInAnotherAccountCreatesItsOwnExpense() throws Exception {
+        postWithRequestId("/api/expenses", currentUserToken, REQUEST_ID).andExpect(status().isCreated());
+
+        postWithRequestId("/api/expenses", jwtService.generateToken(otherUser.getEmail()), REQUEST_ID)
+                .andExpect(status().isCreated());
+
+        assertThat(expenseRepository.findAll()).hasSize(2);
+    }
+
+    @Test
+    void aClientRequestIdThatIsNotAUuidIsRejected() throws Exception {
+        postWithRequestId("/api/expenses", currentUserToken, "retry-1")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("clientRequestId")));
+        postWithRequestId("/api/profits", currentUserToken, "retry-1")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("clientRequestId")));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions postWithRequestId(String path, String token,
+                                                                                  String clientRequestId) throws Exception {
+        String category = path.equals("/api/profits") ? "Salary" : "Groceries";
+        return mockMvc.perform(post(path)
+                .header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\": 45.90, \"date\": \"2026-07-23\", \"category\": \"" + category
+                        + "\", \"clientRequestId\": \"" + clientRequestId + "\"}"));
+    }
+
     private org.springframework.test.web.servlet.ResultActions postGroceries(String date, Boolean allowDuplicate)
             throws Exception {
         String allow = allowDuplicate == null ? "" : ", \"allowDuplicate\": " + allowDuplicate;

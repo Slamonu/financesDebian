@@ -365,6 +365,56 @@ class ProfitServiceTest {
                 org.mockito.ArgumentMatchers.anyMap());
     }
 
+    // ---- #101: a retried create returns the income it created (INV-LED-23)
+
+    private static final String REQUEST_ID = "3f1c2a9e-8b7d-4c6e-9a5f-0e1d2c3b4a59";
+
+    @Test
+    void aRetriedCreateReturnsTheIncomeItCreated() {
+        assertThat(retrySalary().id()).isEqualTo(10L);
+    }
+
+    @Test
+    void aRetriedCreateSavesNothing() {
+        retrySalary();
+
+        verify(profitRepository, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any(Profit.class));
+    }
+
+    @Test
+    void aRetriedCreateIsNotLoggedAgain() {
+        retrySalary();
+
+        verify(changeHistoryService, org.mockito.Mockito.never()).recordCreated(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void aNewIncomeKeepsItsClientRequestIdInLowerCase() {
+        User user = user();
+        givenSignedIn(user);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, null, "Salary"))
+                .thenReturn(category(user, "Salary", CategoryType.INCOME));
+        when(profitRepository.save(org.mockito.ArgumentMatchers.any(Profit.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        CreateProfitRequestDTO request = request();
+        request.setClientRequestId("3F1C2A9E-8B7D-4C6E-9A5F-0E1D2C3B4A59");
+
+        profitService.createProfitForCurrentUser(request);
+
+        verify(profitRepository).save(org.mockito.ArgumentMatchers.argThat(profit ->
+                REQUEST_ID.equals(profit.getClientRequestId())));
+    }
+
+    /** Creates the salary again with a client request id the account already used for income 10. */
+    private ProfitResponseDTO retrySalary() {
+        User user = user();
+        givenSignedIn(user);
+        when(profitRepository.findByUserIdAndClientRequestId(1L, REQUEST_ID)).thenReturn(Optional.of(profit(user)));
+        CreateProfitRequestDTO request = request();
+        request.setClientRequestId(REQUEST_ID);
+        return profitService.createProfitForCurrentUser(request);
+    }
+
     /** The signed-in user owns the account, so they are both the data scope and the one making changes. */
     private void givenSignedIn(User user) {
         when(currentUserService.getAccountOwner()).thenReturn(user);
