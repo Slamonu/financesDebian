@@ -12,14 +12,14 @@ Deployment_Node(device, "User device", "Phone / laptop") {
   }
 }
 
-Deployment_Node(server, "Self-hosted server", "Debian-based Linux") {
+Deployment_Node(server, "Raspberry Pi", "Debian-based Linux, hostname raspberry") {
 
-  Deployment_Node(proxy, "Reverse proxy", "e.g. Nginx / Caddy (not in repo)", $tags="assumed") {
-    Container(tls, "TLS termination + routing", "HTTPS :443 → HTTP 127.0.0.1:8080", "Certificates, HTTP→HTTPS redirect; candidate place for rate limiting (#13).", $tags="assumed")
+  Deployment_Node(proxy, "Tailscale", "tailscaled + tailscale serve (#85)") {
+    Container(tls, "TLS termination + routing", "HTTPS :443 → HTTP 127.0.0.1:8080", "MagicDNS name raspberry.<tailnet>.ts.net with a Tailscale certificate; tailnet only, no router ports open.")
   }
 
-  Deployment_Node(jvm, "systemd service", "Java 21 JVM, SPRING_PROFILES_ACTIVE=prod (unit file not in repo, #20)") {
-    Container(app, "Spring Boot application", "my-wallet-*.jar", "Bound to 127.0.0.1:8080 (server.address); secrets from environment: SPRING_DATASOURCE_*, JWT_SECRET, optional INVOICE_AI_*.")
+  Deployment_Node(jvm, "systemd service", "Java 21 JVM, SPRING_PROFILES_ACTIVE=prod (deploy/my-wallet.service)") {
+    Container(app, "Spring Boot application", "my-wallet-*.jar", "Bound to 127.0.0.1:8080 (SERVER_ADDRESS); secrets from /etc/my-wallet/my-wallet.env: SPRING_DATASOURCE_*, JWT_SECRET, optional INVOICE_AI_*.")
   }
 
   Deployment_Node(tools, "OS packages", "apt") {
@@ -27,7 +27,7 @@ Deployment_Node(server, "Self-hosted server", "Debian-based Linux") {
   }
 
   Deployment_Node(pg, "PostgreSQL", "Debian package / local service") {
-    ContainerDb(db, "Application database", "PostgreSQL (name set in SPRING_DATASOURCE_URL)", "Schema owned by Flyway (V1–V8); clean disabled.")
+    ContainerDb(db, "Application database", "PostgreSQL (name set in SPRING_DATASOURCE_URL)", "Schema owned by Flyway; clean disabled.")
   }
 
   Deployment_Node(llmHost, "Optional inference server", "llama.cpp / Ollama / vLLM / LM Studio", $tags="optional") {
@@ -37,7 +37,7 @@ Deployment_Node(server, "Self-hosted server", "Debian-based Linux") {
 
 Deployment_Node(backup, "Backup target", "off-server storage (to be defined, #19)", $tags="assumed")
 
-Rel(webui, tls, "HTTPS", "443")
+Rel(webui, tls, "HTTPS over the tailnet", "443")
 Rel(tls, app, "HTTP", "127.0.0.1:8080")
 Rel(app, db, "JDBC", "localhost:5432")
 Rel(app, ocr, "ProcessBuilder")

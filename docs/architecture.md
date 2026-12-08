@@ -247,7 +247,7 @@ Security is configured in `SecurityConfig`.
   tests don't). The reset refuses to run unless the demo email ends in `.invalid` and the demo user owns its
   account.
 - The client address is the TCP peer (`getRemoteAddr()`); forwarded headers are not trusted. Behind a reverse proxy
-  on the same machine every request has the proxy's address, so the per-address limits then apply to all clients
+  on the same machine (in production, `tailscale serve` on the Pi, #85) every request has the proxy's address, so the per-address limits then apply to all clients
   together and the per-account limit is the one that tells clients apart.
 - finance, product, invoice, unit, and AI API routes require authentication.
 - static assets, PWA files, login pages, page shells, and health checks are public.

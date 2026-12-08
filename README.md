@@ -471,6 +471,25 @@ The reset only deletes rows whose account owner is the demo user, and it refuses
 off (`DEMO_ENABLED=false`) hides the button and answers `404` on `POST /api/auth/demo`; the account and its data stay
 until you turn it on again.
 
+## Access from phones and laptops (Tailscale)
+
+The Raspberry Pi is reached through [Tailscale](https://tailscale.com), at home and away, at a fixed HTTPS address with a real certificate and no router ports open (#85). HTTPS is also what lets the service worker, and so the installed PWA, work on phones.
+
+- The app listens on `127.0.0.1:8080` only (`SERVER_ADDRESS=127.0.0.1` in `/etc/my-wallet/my-wallet.env`), so it is not reachable over plain HTTP from the home network.
+- `tailscale serve` publishes it to the tailnet as `https://raspberry.<tailnet>.ts.net` (the Pi's MagicDNS name, with a certificate from Tailscale) and proxies every request to `http://127.0.0.1:8080`. It is tailnet only: Funnel is off, so the app is not on the public internet.
+- Every phone or laptop that opens the app runs the Tailscale app, signed in to a tailnet that can reach the Pi.
+- Because every request reaches the app from the proxy at `127.0.0.1`, the per-address login and register limits (#13) count all devices together; the per-account limit is the one that tells people apart.
+
+One-time setup on the Pi, with Tailscale installed and signed in, and MagicDNS and HTTPS certificates turned on in the Tailscale admin console (DNS page):
+
+```bash
+sudo tailscale serve --bg 8080   # HTTPS on 443 for the tailnet, proxied to http://127.0.0.1:8080
+tailscale serve status           # https://raspberry.<tailnet>.ts.net (tailnet only)  |-- / proxy http://127.0.0.1:8080
+sudo ss -tlnp | grep 8080        # must show 127.0.0.1:8080, never *:8080 or 0.0.0.0:8080
+```
+
+After changing `SERVER_ADDRESS`, restart the app with `sudo systemctl restart my-wallet`; deploys don't touch `/etc/my-wallet/my-wallet.env`.
+
 ## Backups
 
 On the Raspberry Pi, `deploy/backup.sh` (run nightly by `my-wallet-backup.timer`) dumps the database to a USB stick and keeps 14 daily and 8 weekly copies; `deploy/deploy.sh` puts its pre-deploy backup there too, so backups add almost no writes to the microSD card. The script refuses to write anywhere but the stick. Setup, checks, a restore test and the full restore procedure are in [`docs/backup-and-restore.md`](docs/backup-and-restore.md).
