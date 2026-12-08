@@ -71,6 +71,7 @@ Diagram of everything below: [diagrams/domain-model.puml](diagrams/domain-model.
 | `DisplayName` | VO | 1–255 characters (INV-ID-4) |
 | `Role` | VO | Always `ROLE_USER`; can't be set by the client (INV-ID-3) |
 | `→ accountOwner: UserId?` | reference | Absent for an account owner; set for a Member who joined with an Invite (INV-ACC-1, #94) |
+| `ThemePreference` | VO | `SYSTEM` (default), `LIGHT` or `DARK`; a display setting of this User, not of the Account: each Member has their own and only they change it (INV-ID-6, #105) |
 | `createdAt`, `updatedAt` | attributes | Set by the aggregate |
 
 **Account** (shared space): not stored on its own; it is identified by its owner User ([DEV-19](deviations.md#dev-19)). Its Members are the owner and the Users whose `accountOwner` is the owner. Every Member sees and changes all of the Account's data: Transactions, Categories, Products, Units, Vendors and Purchase invoices. Nothing is private to one Member.

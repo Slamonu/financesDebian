@@ -10,6 +10,7 @@ PT = the Portuguese UI label (`messages_pt.properties`).
 | --- | --- | --- | --- |
 | **User** | A person with their own login (email and password). Belongs to exactly one Account. | `User` (table `users`) | Utilizador |
 | **Account** | The shared space that holds financial data. Everyone in it sees and edits all of it; nobody outside sees any of it. Every User starts with an Account of their own and can join another one only by registering with an Invite (#94). | the owner's `User` (no table of its own, [DEV-19](deviations.md#dev-19)) | Conta |
+| **Theme** | How the pages look: System (follow the phone or PC), Light or Dark. A setting of each User, not of the Account (#105). | `User.themePreference` | Tema |
 | **Account owner** | The User who created the Account; the only one who can invite people. Its id identifies the Account. | `User.accountOwner == null` | Titular da conta |
 | **Member** | A User of an Account: the account owner or someone who joined with an Invite. | `User.accountOwner` | Membro |
 | **Owner** | The Account a record belongs to (stored as the account owner's id). Every aggregate in every context except Invoice Capture has exactly one owner. | `user` / `user_id` | — |

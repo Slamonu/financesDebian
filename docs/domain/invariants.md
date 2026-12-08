@@ -32,6 +32,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-ID-2** | The password is 8–128 characters when set and is stored only as a one-way hash. | `DTO` (`@Size(min=8,max=128)`) + `Svc` (`PasswordEncoder`) | ✅ |
 | **INV-ID-3** | A new User always gets `ROLE_USER`; the role can't be supplied by the client. | `Svc` (`DEFAULT_ROLE`) + `DTO` (rejects `role`/`authorities` fields) | ✅ |
 | **INV-ID-4** | Display name is not blank after trimming and is at most 255 characters. | `DTO` + `Svc` (trim) + `DB` | ✅ |
+| **INV-ID-6** | A User's theme is `SYSTEM`, `LIGHT` or `DARK`, and `SYSTEM` for a new User. Only the User changes it (`PUT /api/auth/me/theme` acts on the caller), the other Members of the Account keep theirs, and it is not a change-history entry: it is a display setting, not Account data. | `DTO` (`@NotNull` enum) + `Svc` (current user only) + `DB` (`NOT NULL`, default and check on `users.theme_preference`) | ✅ (#105) |
 | **INV-ID-5** | An access token is accepted only if its signature is valid and it has not expired. | `Svc` (`JwtService`) | ✅ (hand-written, see #9) |
 | **INV-ACC-1** | Every User belongs to exactly one Account. A User registered without an Invite owns a new Account; a Member's account owner is itself an account owner (no chains). | `Svc` (`AuthenticationService`, `AccountService`) + `DB` FK `account_owner_id` | ✅ (#94) |
 | **INV-ACC-2** | Only the account owner can create, list or revoke Invites. | `Svc` (403) | ✅ (#94) |

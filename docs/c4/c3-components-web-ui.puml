@@ -10,6 +10,7 @@ Container(app, "Spring Boot application", "REST /api/** + Thymeleaf pages")
 
 Container_Boundary(webui, "Web UI / PWA") {
   Component(templates, "Thymeleaf templates + fragments", "HTML (server-rendered)", "dashboard, expenses, incomes, categories, products, invoice-products, ai-invoice-reader, login, error; sidebar, chart, i18n and PWA head fragments.")
+  Component(theme, "theme.js", "JS module", "Applies the light or dark theme before the page draws; saves the Theme choice to the user (#105).")
   Component(authGuard, "auth-guard.js / auth-page.js", "JS module", "Login/registration, token storage, Authorization header, redirect to /login on 401.")
   Component(records, "finance-records.js", "JS module", "Expense and income tables, forms, search/filter, edit/delete, invoice attachment download (no upload in the UI, DEV-18).")
   Component(categories, "categories.js", "JS module", "Category tree and units management.")
@@ -18,7 +19,7 @@ Container_Boundary(webui, "Web UI / PWA") {
   Component(capture, "ai-invoice-reader.js", "JS module", "Upload → /api/invoices/process → show draft, issues, decision badge.")
   Component(charts, "chart/finance-charts.js, chart-utils.js", "JS module", "Reporting read model: totals, savings, overview and monthly charts computed in the browser (DEV-10).")
   Component(pwa, "pwa.js + sw.js + manifest.json", "Service Worker", "Install prompt, app-shell cache, network-first API cache, offline page.")
-  ComponentDb(local, "localStorage", "Browser", "JWT + current user (#12).", $tags="store")
+  ComponentDb(local, "localStorage", "Browser", "JWT + current user (#12); last theme (#105).", $tags="store")
   ComponentDb(cache, "Cache Storage", "Browser", "App shell, static assets, API GET responses.", $tags="store")
 }
 
@@ -36,6 +37,9 @@ Rel(records, authGuard, "uses token")
 Rel(capture, authGuard, "uses token")
 Rel(purchases, authGuard, "uses token")
 Rel(pwa, cache, "read/write")
+Rel(theme, app, "PUT /api/auth/me/theme", "JSON")
+Rel(theme, local, "read/write theme")
+Rel(authGuard, theme, "hands over the loaded user")
 
 SHOW_LEGEND()
 

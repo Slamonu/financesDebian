@@ -40,6 +40,7 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Expenses created from a purchase invoice: the expense keeps the invoice, its amount is the invoice total, and the expense list expands to every line bought, with an **Open invoice file** link that shows the scanned image or PDF in a new tab (#104). Such an expense has no category of its own: each item takes the category of its catalog product, and the category filter shows only the matching items and their subtotal. In the lists, all of its categories are shown (largest subtotal first) and, like long descriptions, wrap onto several lines instead of widening the table, so there's no sideways scrolling.
 - Invoice PDF reader for local Tesseract OCR and raw text review.
 - Portuguese and English UI localization.
+- Dark mode (#105): a **Theme** choice in the sidebar (System, Light or Dark). System, the default, follows the phone or PC setting and changes with it. The choice is saved on your login, so it follows you to every device you sign in on, and each member of a shared account has their own. The device also keeps the last choice, so pages open in the right theme straight away (no white flash), including the login page and pages opened offline; a choice made offline is saved to your login the next time the app reaches the server. The dashboard charts and the offline page follow it too, and light mode looks as it did before.
 - PWA manifest, service worker, app icons, and offline fallback page. Every page is saved for offline use in English and Portuguese, and a page opened while the server can't be reached is shown in the app's language (the `lang` in the address, otherwise the language you chose), not in the language it was last opened in (#102).
 - H2-backed local development profile and PostgreSQL/Flyway production profile.
 - Integration and service tests covering authentication, validation, ownership checks, CRUD, categories, localization, and migrations.
@@ -281,7 +282,8 @@ Authentication:
 ```text
 POST /api/auth/register      optional inviteToken joins the inviter's shared account
 POST /api/auth/login
-GET  /api/auth/me            includes accountOwner (true for the owner of the shared account)
+GET  /api/auth/me            includes accountOwner (true for the owner of the shared account) and theme
+PUT  /api/auth/me/theme      {"theme": "SYSTEM" | "LIGHT" | "DARK"}; your own theme (#105), answers like /me
 POST /api/auth/demo          signs in to the demo account (#96); 404 unless DEMO_ENABLED=true
 ```
 
@@ -290,6 +292,9 @@ Login and register are rate limited (#13). After 5 failed logins for one account
 header (seconds) until the oldest counted failure is 15 minutes old; a successful login clears the account's count.
 One client address can register 5 times an hour. Failed logins are logged with the account and the address, never
 the password. The limits are the `RATE_LIMIT_*` variables above.
+
+The theme is a setting of the signed-in user only: it is `SYSTEM` for a new user, any other value or a missing
+`theme` answers `400`, and changing it is not written to the change history (it is not account data).
 
 Shared account:
 

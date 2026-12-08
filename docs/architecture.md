@@ -179,6 +179,14 @@ The UI is server-rendered at the page level and progressively enhanced with Java
 - Static JavaScript files handle page-specific interaction and API calls.
 - `auth-page.js` performs login and registration.
 - `auth-guard.js` stores the JWT and user payload in `localStorage`, verifies sessions with `/api/auth/me`, redirects unauthenticated users, and clears cached API data on logout.
+- `theme.js` applies the theme (#105). It is loaded without `defer` from the PWA head fragment, before the stylesheet is used, so the page is drawn in the right theme from the start:
+  - it sets `data-theme` (`light` or `dark`) and `data-theme-preference` (`system`, `light` or `dark`) on `<html>`; System follows `prefers-color-scheme` and changes with it;
+  - the last choice is kept in `localStorage` (`finance.theme`), so the login page and offline pages use it too;
+  - the user's own theme comes from `/api/auth/me` (and the login answer): `auth-guard.js` hands the user to `financeTheme.adoptAccountTheme()`;
+  - the sidebar's Theme select saves with `PUT /api/auth/me/theme`; if that fails (offline), the choice stays on the device marked unsaved for that user (`finance.themeUnsaved`) and is sent the next time the user is loaded from the server, instead of taking the server's value;
+  - a change fires `finance:themechange` on `window`.
+- `styles.css` uses CSS custom properties for every colour of the page content. `:root` holds the light values (the colours used before #105, unchanged) and `html[data-theme="dark"]` the dark ones, with `color-scheme` so native controls match. The sidebar, the login page's hero and the JSON output were already dark and look the same in both themes.
+- `chart/chart-white.js` sets the Chart.js text and grid colours from those properties, and on `finance:themechange` sets them again and redraws every chart.
 - `finance-records.js`, `categories.js`, `products.js`, `invoice-products.js`, and `ai-invoice-reader.js` drive the main workflows.
 - `chart/finance-charts.js` draws the dashboard charts. It loads their data itself, and `finance-records.js` asks it to load again (`financeCharts.load()`) once the records are loaded or changed, so on the dashboard two loads can be in flight and either can finish first (#103):
   - the chart filters, including the current year in the Year filter, are set up before any data is requested, so a filter the user changes while the data loads is kept;
@@ -208,7 +216,7 @@ Server-side route permissions intentionally allow page assets to load publicly. 
 | Area | Endpoints | Auth |
 | --- | --- | --- |
 | Authentication | `POST /api/auth/register`, `POST /api/auth/login` | Public |
-| Current user | `GET /api/auth/me` | JWT |
+| Current user | `GET /api/auth/me`, `PUT /api/auth/me/theme` | JWT |
 | Expenses | `GET/POST /api/expenses`, `GET/PUT/DELETE /api/expenses/{id}` | JWT |
 | Expense attachments | `POST /api/expenses/{id}/invoice-attachment`, `GET /api/expenses/{id}/invoice-attachment` | JWT |
 | Income | `GET/POST /api/profits`, `GET/PUT/DELETE /api/profits/{id}` | JWT |
@@ -644,7 +652,7 @@ The PWA layer includes:
 - offline copies of pages kept per language (`en`, `pt`): every page in both languages is saved at install, fetched without cookies so the user's language cookie is not changed, and each page loaded from the server replaces its copy for its language
 - network-first API caching for authenticated GET requests
 - per-user API cache keys derived from the Authorization header
-- offline fallback page
+- offline fallback page, in the device's last theme (it loads `theme.js`, #105)
 - explicit API cache clearing on logout
 
 The service worker is intentionally conservative:
