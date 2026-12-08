@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class ProfitService {
@@ -48,9 +49,20 @@ public class ProfitService {
         return profitMapper.toResponseDTOs(profitRepository.findAllByUserIdOrderByDateDescIdDesc(user.getId()));
     }
 
+    /**
+     * Creates an income. A request whose client request id the account already used is a retry: it returns the
+     * income that request created and saves nothing (#101, INV-LED-23).
+     */
     @Transactional
     public ProfitResponseDTO createProfitForCurrentUser(CreateProfitRequestDTO request) {
         User user = currentUserService.getAccountOwner();
+        String clientRequestId = ClientRequestIds.normalize(request.getClientRequestId());
+        if (clientRequestId != null) {
+            Optional<Profit> created = profitRepository.findByUserIdAndClientRequestId(user.getId(), clientRequestId);
+            if (created.isPresent()) {
+                return profitMapper.toResponseDTO(created.get());
+            }
+        }
         FinanceCategory category = categoryService.resolveCategoryForTransaction(
                 user,
                 CategoryType.INCOME,
@@ -64,6 +76,7 @@ public class ProfitService {
         // The income is for a member of the account: the signed-in user unless personId names another (INV-LED-20).
         User signedIn = currentUserService.getCurrentUser();
         profit.setPerson(request.getPersonId() == null ? signedIn : accountService.requireMember(user, request.getPersonId()));
+        profit.setClientRequestId(clientRequestId);
         profit.setCreatedBy(signedIn);
         profit.setCreatedAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
         Profit saved = profitRepository.save(profit);

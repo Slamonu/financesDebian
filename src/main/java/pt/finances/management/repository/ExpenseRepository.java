@@ -20,6 +20,10 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     @EntityGraph(attributePaths = {"financeCategory", "financeCategory.parentCategory", "invoiceAttachment", "person", "createdBy", "updatedBy"})
     Optional<Expense> findByIdAndUserId(Long expenseId, Long userId);
 
+    /** The account's expense created by the request with this client request id (#101). */
+    @EntityGraph(attributePaths = {"financeCategory", "financeCategory.parentCategory", "invoiceAttachment", "person", "createdBy", "updatedBy"})
+    Optional<Expense> findByUserIdAndClientRequestId(Long userId, String clientRequestId);
+
     boolean existsByUserIdAndCategoryIgnoreCase(Long userId, String category);
 
     boolean existsByInvoiceProductDocumentId(Long documentId);

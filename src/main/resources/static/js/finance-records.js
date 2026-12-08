@@ -196,6 +196,7 @@
             categoryId: category.id
         };
         addPersonId(requestBody, expensePersonSelect);
+        requestBody.clientRequestId = clientRequestIdFor(expenseForm);
         if (invoice) {
             // The server sets the amount to the invoice total and keeps the invoice lines on the expense.
             // No category: the invoice items carry their products' categories (#88).
@@ -217,6 +218,7 @@
         try {
             const created = await postExpense(requestBody);
             expenseForm.reset();
+            delete expenseForm.dataset.clientRequestId;
             populatePersonSelects();
             if (expenseDescriptionInput) {
                 delete expenseDescriptionInput.dataset.invoiceAutofill;
@@ -245,6 +247,7 @@
             categoryId: category.id
         };
         addPersonId(requestBody, profitPersonSelect);
+        requestBody.clientRequestId = clientRequestIdFor(profitForm);
 
         if (!category.name) {
             setStatus(t("categoryRequired", "Choose or create a category."), "error");
@@ -261,6 +264,7 @@
                 body: JSON.stringify(requestBody)
             });
             profitForm.reset();
+            delete profitForm.dataset.clientRequestId;
             populatePersonSelects();
             await loadAll();
             revealRecord(profitsTableBody, profitFilterForm, loadedProfits, created && created.id);
@@ -270,6 +274,29 @@
         } finally {
             unlockSubmit();
         }
+    }
+
+    /**
+     * The client request id of the record this form is creating (#101): made on the first try and kept until the
+     * record is saved, so trying again after a failure (or a lost answer) can't save it twice.
+     */
+    function clientRequestIdFor(form) {
+        if (!form.dataset.clientRequestId) {
+            form.dataset.clientRequestId = newUuid();
+        }
+        return form.dataset.clientRequestId;
+    }
+
+    /** A random (version 4) UUID; crypto.randomUUID only exists on HTTPS and localhost, so it isn't relied on. */
+    function newUuid() {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+            return window.crypto.randomUUID();
+        }
+        const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 
     /**

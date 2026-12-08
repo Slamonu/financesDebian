@@ -17,6 +17,10 @@ public interface ProfitRepository extends JpaRepository<Profit, Long> {
     @EntityGraph(attributePaths = {"financeCategory", "financeCategory.parentCategory", "person", "createdBy", "updatedBy"})
     Optional<Profit> findByIdAndUserId(Long profitId, Long userId);
 
+    /** The account's income created by the request with this client request id (#101). */
+    @EntityGraph(attributePaths = {"financeCategory", "financeCategory.parentCategory", "person", "createdBy", "updatedBy"})
+    Optional<Profit> findByUserIdAndClientRequestId(Long userId, String clientRequestId);
+
     boolean existsByUserIdAndCategoryIgnoreCase(Long userId, String category);
 
     boolean existsByUserIdAndFinanceCategoryId(Long userId, Long categoryId);

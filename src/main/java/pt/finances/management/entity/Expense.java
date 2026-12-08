@@ -83,4 +83,8 @@ public class Expense {
     private User updatedBy;
 
     private Instant updatedAt;
+
+    /** The UUID the client made for the create, in lower case; unique per account (#101, INV-LED-23). */
+    @Column(name = "CLIENT_REQUEST_ID", length = 36)
+    private String clientRequestId;
 }

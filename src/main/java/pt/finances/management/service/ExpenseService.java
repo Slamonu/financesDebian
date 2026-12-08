@@ -32,6 +32,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -90,9 +91,20 @@ public class ExpenseService {
                 .toList();
     }
 
+    /**
+     * Creates an expense. A request whose client request id the account already used is a retry: it returns the
+     * expense that request created and saves nothing, before any other check (#101, INV-LED-23).
+     */
     @Transactional
     public ExpenseResponseDTO createExpenseForCurrentUser(CreateExpenseRequestDTO request) {
         User user = currentUserService.getAccountOwner();
+        String clientRequestId = ClientRequestIds.normalize(request.getClientRequestId());
+        if (clientRequestId != null) {
+            Optional<Expense> created = expenseRepository.findByUserIdAndClientRequestId(user.getId(), clientRequestId);
+            if (created.isPresent()) {
+                return expenseMapper.toResponseDTO(created.get(), linkedInvoice(user, created.get()));
+            }
+        }
         Long documentId = request.getInvoiceProductDocumentId();
         if (documentId != null) {
             return createExpenseFromInvoice(user, request, documentId);
@@ -140,6 +152,7 @@ public class ExpenseService {
                 accountOwner.getId(), expense.getPerson().getId(), expense.getDate(), expense.getAmount())) {
             throw new PossibleDuplicateExpenseException();
         }
+        expense.setClientRequestId(ClientRequestIds.normalize(request.getClientRequestId()));
         expense.setCreatedBy(signedIn);
         expense.setCreatedAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
         Expense saved = expenseRepository.save(expense);

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -48,6 +49,13 @@ public class CreateExpenseRequestDTO {
 
     /** A member of the shared account; null means the signed-in user on create and "unchanged" on update (#94). */
     private Long personId;
+
+    /**
+     * Optional UUID the client makes for this new record. A create whose id the account already used returns the
+     * record it created instead of saving another one (#101, INV-LED-23). Ignored on update.
+     */
+    @Pattern(regexp = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", message = "must be a UUID")
+    private String clientRequestId;
 
     /**
      * Optional: the saved purchase invoice this expense is created from. When set, the amount is replaced by the
