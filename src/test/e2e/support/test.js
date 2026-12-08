@@ -16,6 +16,8 @@ class MockApi {
         this.state = data;
         this.requests = [];
         this.nextId = 1000;
+        // The signed-in user, as /api/auth/me answers; their theme is saved with PUT /api/auth/me/theme (#105).
+        this.me = {id: 1, email: "e2e@example.com", name: "E2E", role: "ROLE_USER", accountOwner: true, theme: "SYSTEM"};
     }
 
     /** Requests with the given method whose path starts with `pathPrefix`, e.g. ("PUT", "/api/products/"). */
@@ -171,8 +173,15 @@ class MockApi {
         }
         this.requests.push({method, path: url.pathname, body, raw});
 
+        if (resource === "auth" && id === "me" && sub === "theme" && method === "PUT") {
+            if (!["SYSTEM", "LIGHT", "DARK"].includes(body && body.theme)) {
+                return json(route, {message: "Choose a theme"}, 400);
+            }
+            this.me = {...this.me, theme: body.theme};
+            return json(route, this.me);
+        }
         if (resource === "auth" && id === "me") {
-            return json(route, {id: 1, email: "e2e@example.com", name: "E2E", role: "ROLE_USER", accountOwner: true});
+            return json(route, this.me);
         }
         if (resource === "account") {
             return this.handleAccount(route, method, id, sub, url);
