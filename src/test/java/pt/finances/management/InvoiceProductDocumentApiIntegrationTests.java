@@ -18,6 +18,10 @@ import pt.finances.management.repository.UserRepository;
 import pt.finances.management.repository.VendorRepository;
 import pt.finances.management.security.JwtService;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -178,6 +182,42 @@ class InvoiceProductDocumentApiIntegrationTests {
 
         mockMvc.perform(get("/api/invoice-products/{documentId}/file", documentId)
                         .header("Authorization", bearer(otherUserToken)))
+                .andExpect(status().isNotFound());
+    }
+
+    /** Issue #106: a small JPEG of the user's own invoice, cached privately; another account's is a 404. */
+    @Test
+    void authenticatedUserGetsAThumbnailOfOnlyOwnInvoiceProductDocuments() throws Exception {
+        Long documentId = saveReceipt("receipt.png", MediaType.IMAGE_PNG_VALUE, realPng(640, 480));
+
+        byte[] thumbnail = mockMvc.perform(get("/api/invoice-products/{documentId}/thumbnail", documentId)
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", MediaType.IMAGE_JPEG_VALUE))
+                .andExpect(header().string("Cache-Control", "max-age=86400, private"))
+                .andReturn().getResponse().getContentAsByteArray();
+        BufferedImage image = ImageIO.read(new java.io.ByteArrayInputStream(thumbnail));
+        assertThat(image.getWidth()).isEqualTo(320);
+        assertThat(image.getHeight()).isEqualTo(240);
+
+        mockMvc.perform(get("/api/invoice-products/{documentId}/thumbnail", documentId)
+                        .header("Authorization", bearer(otherUserToken)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void invoiceProductDocumentThatIsNotAReadableImageHasNoThumbnail() throws Exception {
+        Long documentId = saveReceipt("receipt.png", MediaType.IMAGE_PNG_VALUE, PNG_RECEIPT);
+
+        mockMvc.perform(get("/api/invoice-products/{documentId}/thumbnail", documentId)
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void thumbnailOfAMissingInvoiceProductDocumentIsNotFound() throws Exception {
+        mockMvc.perform(get("/api/invoice-products/{documentId}/thumbnail", 999_999L)
+                        .header("Authorization", bearer(currentUserToken)))
                 .andExpect(status().isNotFound());
     }
 
@@ -486,6 +526,23 @@ class InvoiceProductDocumentApiIntegrationTests {
             request.param("atcud", atcud);
         }
         return mockMvc.perform(request);
+    }
+
+    private Long saveReceipt(String filename, String contentType, byte[] data) throws Exception {
+        mockMvc.perform(multipart("/api/invoice-products")
+                        .param("vendorId", String.valueOf(currentVendor.getId()))
+                        .param("purchaseDate", PURCHASE_DATE)
+                        .file(file(filename, contentType, data))
+                        .file(products("[{\"name\":\"Coffee\",\"quantity\":1,\"unit\":\"un.\",\"unitPrice\":1.70}]"))
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isCreated());
+        return documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(currentUser.getId()).getFirst().getId();
+    }
+
+    private static byte[] realPng(int width, int height) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", output);
+        return output.toByteArray();
     }
 
     /** A PNG signature followed by zeros, so the upload is recognised as an image. */

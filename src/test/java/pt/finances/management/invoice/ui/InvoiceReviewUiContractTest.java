@@ -32,7 +32,7 @@ class InvoiceReviewUiContractTest {
                 "id=\"invoiceProductRows\"",
                 "id=\"addInvoiceProductRow\"",
                 "id=\"invoiceProductsTableBody\"",
-                "id=\"invoiceProductDetailPanel\"",
+                "id=\"invoiceProductViewDialog\"",
                 "id=\"invoiceProductSavedPreview\""
         );
         assertThat(template).contains(
@@ -92,22 +92,43 @@ class InvoiceReviewUiContractTest {
     }
 
     @Test
-    void invoiceProductListSupportsPreviewAndDeleteWorkflows() throws IOException {
+    void invoiceProductListSupportsViewAndDeleteWorkflows() throws IOException {
         String javascript = read(JAVASCRIPT);
 
         assertThat(javascript).contains(
                 "async function loadDocuments()",
                 "renderDocuments(Array.isArray(body) ? body : [])",
-                "data-preview-document",
-                "previewSavedDocument(doc)",
+                "data-view-document",
+                "viewSavedDocument(doc)",
                 "renderDocumentDetails(savedDocument)",
                 "fetch(`/api/invoice-products/${encodeURIComponent(savedDocument.id)}/file`",
                 "data-delete-document",
                 "deleteDocument(doc.id)",
                 "method: \"DELETE\""
         );
+        assertThat(javascript).doesNotContain("data-preview-document", "previewSavedDocument");
         // A parameter named `document` shadows window.document and broke the saved list rendering (#68).
         assertThat(javascript).doesNotContain("documents.forEach(document =>", "function renderDocumentDetails(document)");
+    }
+
+    /** Issue #106: a thumbnail per saved invoice, fetched with the login token, and View in a popup. */
+    @Test
+    void savedInvoicesShowThumbnailsAndOpenInAViewPopup() throws IOException {
+        String javascript = read(JAVASCRIPT);
+        String template = read(TEMPLATE);
+        String styles = read(STYLES);
+
+        assertThat(javascript).contains(
+                "/thumbnail`",
+                "data-document-thumb",
+                "IntersectionObserver",
+                "viewDialog.showModal()"
+        );
+        assertThat(template).contains(
+                "<dialog class=\"invoice-view-dialog\" id=\"invoiceProductViewDialog\"",
+                "data-close-view"
+        );
+        assertThat(styles).contains(".invoice-view-dialog", ".invoice-document-thumb");
     }
 
     @Test

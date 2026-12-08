@@ -6,6 +6,11 @@
 const base = require("@playwright/test");
 const {referenceData} = require("./fixtures");
 
+/** A 1x1 PNG: what the mock answers for a purchase invoice's thumbnail (#106). */
+const TINY_PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"
+);
+
 const MINIMAL_PDF = Buffer.from(
     "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\n" +
     "trailer<</Root 1 0 R>>\n%%EOF\n"
@@ -192,6 +197,16 @@ class MockApi {
         const collection = this.collection(resource);
         if (!collection) {
             return json(route, {message: `Not mocked: ${method} ${url.pathname}`}, 404);
+        }
+        // A document with `hasThumbnail: false` has none, like a WebP on the server (#106).
+        if (resource === "invoice-products" && sub === "thumbnail") {
+            const item = collection.items.find(document => String(document.id) === id);
+            if (!item) {
+                return json(route, {message: "Not found"}, 404);
+            }
+            return item.hasThumbnail === false
+                ? route.fulfill({status: 204})
+                : route.fulfill({status: 200, contentType: "image/png", body: TINY_PNG});
         }
         if (resource === "invoice-products" && sub === "file") {
             return route.fulfill({status: 200, contentType: "application/pdf", body: MINIMAL_PDF});

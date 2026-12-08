@@ -52,7 +52,7 @@ test("saving uploads the file with vendor, purchase date and calculated lines", 
     await page.locator('#invoiceProductRowsForm [type="submit"]').click();
 
     await expect(page.locator("#invoiceProductsStatus")).toHaveClass(/is-success/);
-    await expect(page.locator("#invoiceProductsTableBody [data-preview-document]")).toHaveCount(2);
+    await expect(page.locator("#invoiceProductsTableBody [data-view-document]")).toHaveCount(2);
     const [upload] = api.requestsTo("POST", "/api/invoice-products");
     const fields = multipartFields(upload.raw);
     expect(fields.vendorId).toBe("10");
@@ -73,26 +73,81 @@ test("vendor and purchase date are required before uploading", async ({page, api
 });
 
 // Regression: a parameter named `document` shadowed window.document and the saved list never rendered.
-test("saved purchase invoices are listed and can be previewed", async ({page}) => {
-    const savedRows = page.locator("#invoiceProductsTableBody tr").filter({has: page.locator("[data-preview-document]")});
+test("saved purchase invoices are listed and can be viewed", async ({page}) => {
+    const savedRows = page.locator("#invoiceProductsTableBody tr").filter({has: page.locator("[data-view-document]")});
 
     await expect(savedRows).toHaveCount(1);
     await expect(savedRows.first()).toContainText("talao-mercadona.pdf");
     await expect(savedRows.first()).toContainText("Mercadona Paços de Ferreira");
     await expect(savedRows.first()).toContainText("2026-03-01");
 
-    await savedRows.first().locator("[data-preview-document]").click();
+    await savedRows.first().locator("[data-view-document]").click();
 
-    await expect(page.locator("#invoiceProductDetailPanel")).toBeVisible();
+    await expect(page.locator("#invoiceProductViewDialog")).toBeVisible();
     await expect(page.locator("#invoiceProductDetailRows")).toContainText("Banana");
     await expect(page.locator("#invoiceProductSavedPreview iframe")).toHaveCount(1);
+});
+
+// Issue #106: a thumbnail per saved invoice, and View opens the invoice in a popup over the page.
+test.describe("thumbnails and the View popup", () => {
+    test("each saved invoice shows its thumbnail, fetched with the login token", async ({page, api}) => {
+        const thumbnail = page.locator('[data-document-thumb="501"] img');
+        // Thumbnails load as their rows scroll into view.
+        await page.locator('[data-document-thumb="501"]').scrollIntoViewIfNeeded();
+
+        await expect(thumbnail).toHaveAttribute("src", /^blob:/);
+        expect(api.requestsTo("GET", "/api/invoice-products/501/thumbnail")).toHaveLength(1);
+    });
+
+    test("an invoice without a thumbnail shows a file icon instead", async ({page, api}) => {
+        api.state.invoiceDocuments[0].hasThumbnail = false;
+        await page.reload();
+        await page.locator('[data-document-thumb="501"]').scrollIntoViewIfNeeded();
+
+        await expect(page.locator('[data-document-thumb="501"]')).toHaveClass(/is-missing/);
+        await expect(page.locator('[data-document-thumb="501"] img')).toHaveCount(0);
+    });
+
+    test("the button is named View", async ({page}) => {
+        await expect(page.locator('[data-view-document="501"]')).toHaveText("View");
+    });
+
+    test("clicking the thumbnail opens View too", async ({page}) => {
+        await page.locator('[data-document-thumb="501"]').click();
+
+        await expect(page.locator("#invoiceProductViewDialog")).toBeVisible();
+    });
+
+    test("the popup names the invoice and links to its file in a new tab", async ({page}) => {
+        await page.locator('[data-view-document="501"]').click();
+
+        await expect(page.locator("#invoiceProductDetailTitle")).toHaveText("talao-mercadona.pdf");
+        await expect(page.locator("#invoiceProductDetailSummary")).toContainText("Mercadona Paços de Ferreira");
+        await expect(page.locator('#invoiceProductViewDialog a[target="_blank"]')).toHaveText("Open in new tab");
+    });
+
+    test("Close, Escape and a click outside close the popup", async ({page}) => {
+        const dialog = page.locator("#invoiceProductViewDialog");
+
+        await page.locator('[data-view-document="501"]').click();
+        await page.locator("#invoiceProductViewDialog [data-close-view]").click();
+        await expect(dialog).toBeHidden();
+
+        await page.locator('[data-view-document="501"]').click();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+
+        await page.locator('[data-view-document="501"]').click();
+        await page.mouse.click(5, 5);
+        await expect(dialog).toBeHidden();
+    });
 });
 
 test("lines that are not linked to the catalog are marked in the details", async ({page, api}) => {
     api.state.invoiceDocuments[0].products[0].productId = null;
     await page.reload();
 
-    await page.locator("[data-preview-document]").first().click();
+    await page.locator("[data-view-document]").first().click();
 
     await expect(page.locator("#invoiceProductDetailRows")).toContainText("not in catalog");
 });
@@ -102,7 +157,7 @@ test("deleting a saved purchase invoice asks for confirmation", async ({page, ap
     await page.locator("[data-delete-document]").first().click();
 
     await expect.poll(() => api.requestsTo("DELETE", "/api/invoice-products/501").length).toBe(1);
-    await expect(page.locator("#invoiceProductsTableBody [data-preview-document]")).toHaveCount(0);
+    await expect(page.locator("#invoiceProductsTableBody [data-view-document]")).toHaveCount(0);
 });
 
 // Issue #17: the same invoice can't be saved twice as a purchase invoice. The import draft fills in the ATCUD and
