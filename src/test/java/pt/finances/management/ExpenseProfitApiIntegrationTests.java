@@ -349,7 +349,7 @@ class ExpenseProfitApiIntegrationTests {
     }
 
     @Test
-    void categoryUpdateRenamesMatchingRecordsForCurrentUserOnly() throws Exception {
+    void renamingACategoryShowsTheNewNameOnItsRecordsOnly() throws Exception {
         FinanceCategory category = categoryRepository.save(category("Old name", CategoryType.EXPENSE, currentUser));
         expenseRepository.save(expense("Old name", "12.50", LocalDate.of(2026, 7, 10), currentUser));
         expenseRepository.save(expense("Old name", "22.50", LocalDate.of(2026, 7, 10), otherUser));
@@ -366,14 +366,82 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("New name"));
 
-        assertThat(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(currentUser.getId()))
-                .singleElement()
-                .extracting(Expense::getCategory)
-                .isEqualTo("New name");
-        assertThat(expenseRepository.findAllByUserIdOrderByDateDescIdDesc(otherUser.getId()))
-                .singleElement()
-                .extracting(Expense::getCategory)
-                .isEqualTo("Old name");
+        mockMvc.perform(get("/api/expenses").header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].category").value("New name"));
+        mockMvc.perform(get("/api/expenses").header("Authorization", bearer(jwtService.generateToken(otherUser.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].category").value("Old name"));
+    }
+
+    // ---- #52: transactions reference their category by id only (INV-LED-7, INV-LED-11)
+
+    @Test
+    void anExpenseWithoutACategoryIdIsRefusedAndCreatesNoCategory() throws Exception {
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 4.50, \"date\": \"2026-07-23\", \"category\": \"Brand new\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Choose a category"));
+
+        assertThat(categoryRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void anIncomeWithoutACategoryIdIsRefused() throws Exception {
+        mockMvc.perform(post("/api/profits")
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 100.00, \"date\": \"2026-07-23\", \"category\": \"Salary\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Choose a category"));
+    }
+
+    @Test
+    void anExpenseUpdateWithoutACategoryIdIsRefused() throws Exception {
+        Expense expense = expenseRepository.save(expense("Groceries", "45.90", LocalDate.of(2026, 7, 23), currentUser));
+
+        mockMvc.perform(put("/api/expenses/{expenseId}", expense.getId())
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 45.90, \"date\": \"2026-07-23\", \"category\": \"Groceries\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Choose a category"));
+    }
+
+    @Test
+    void renamingASubcategoryLeavesASubcategoryOfTheSameNameElsewhereAlone() throws Exception {
+        FinanceCategory food = categoryRepository.save(category("Alimentação", CategoryType.EXPENSE, currentUser));
+        FinanceCategory transport = categoryRepository.save(category("Transportes", CategoryType.EXPENSE, currentUser));
+        FinanceCategory foodOther = categoryRepository.save(category("Outros", CategoryType.EXPENSE, currentUser, food));
+        FinanceCategory transportOther = categoryRepository.save(category("Outros", CategoryType.EXPENSE, currentUser, transport));
+        expenseRepository.save(Expense.builder().amount(new BigDecimal("3.00")).date(LocalDate.of(2026, 7, 23))
+                .financeCategory(transportOther).user(currentUser).person(currentUser).createdBy(currentUser).build());
+
+        mockMvc.perform(put("/api/categories/{categoryId}", foodOther.getId())
+                        .header("Authorization", bearer(currentUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Diversos\", \"type\": \"EXPENSE\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/expenses").header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].categoryPath").value("Transportes / Outros"));
+    }
+
+    @Test
+    void aCategoryCanBeDeletedWhileAnotherCategoryWithItsNameIsUsed() throws Exception {
+        FinanceCategory food = categoryRepository.save(category("Alimentação", CategoryType.EXPENSE, currentUser));
+        FinanceCategory transport = categoryRepository.save(category("Transportes", CategoryType.EXPENSE, currentUser));
+        FinanceCategory foodOther = categoryRepository.save(category("Outros", CategoryType.EXPENSE, currentUser, food));
+        FinanceCategory transportOther = categoryRepository.save(category("Outros", CategoryType.EXPENSE, currentUser, transport));
+        expenseRepository.save(Expense.builder().amount(new BigDecimal("3.00")).date(LocalDate.of(2026, 7, 23))
+                .financeCategory(transportOther).user(currentUser).person(currentUser).createdBy(currentUser).build());
+
+        mockMvc.perform(delete("/api/categories/{categoryId}", foodOther.getId())
+                        .header("Authorization", bearer(currentUserToken)))
+                .andExpect(status().isNoContent());
     }
 
     @Test
@@ -571,10 +639,10 @@ class ExpenseProfitApiIntegrationTests {
                                 {
                                   "amount": 45.90,
                                   "date": "2026-07-23",
-                                  "category": "Groceries",
+                                  "categoryId": %d,
                                   "description": "TV"
                                 }
-                                """))
+                                """.formatted(categoryId("Groceries", CategoryType.EXPENSE))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").exists())
                 .andExpect(jsonPath("$.amount").value(45.90))
@@ -692,12 +760,15 @@ class ExpenseProfitApiIntegrationTests {
 
     private org.springframework.test.web.servlet.ResultActions postWithRequestId(String path, String token,
                                                                                   String clientRequestId) throws Exception {
-        String category = path.equals("/api/profits") ? "Salary" : "Groceries";
+        boolean income = path.equals("/api/profits");
+        User user = token.equals(currentUserToken) ? currentUser : otherUser;
+        long categoryId = rootCategory(income ? "Salary" : "Groceries",
+                income ? CategoryType.INCOME : CategoryType.EXPENSE, user).getId();
         return mockMvc.perform(post(path)
                 .header("Authorization", bearer(token))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"amount\": 45.90, \"date\": \"2026-07-23\", \"category\": \"" + category
-                        + "\", \"clientRequestId\": \"" + clientRequestId + "\"}"));
+                .content("{\"amount\": 45.90, \"date\": \"2026-07-23\", \"categoryId\": " + categoryId
+                        + ", \"clientRequestId\": \"" + clientRequestId + "\"}"));
     }
 
     private org.springframework.test.web.servlet.ResultActions postGroceries(String date, Boolean allowDuplicate)
@@ -706,7 +777,8 @@ class ExpenseProfitApiIntegrationTests {
         return mockMvc.perform(post("/api/expenses")
                 .header("Authorization", bearer(currentUserToken))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"amount\": 45.90, \"date\": \"" + date + "\", \"category\": \"Groceries\"" + allow + "}"));
+                .content("{\"amount\": 45.90, \"date\": \"" + date + "\", \"categoryId\": "
+                        + categoryId("Groceries", CategoryType.EXPENSE) + allow + "}"));
     }
 
     @Test
@@ -754,7 +826,7 @@ class ExpenseProfitApiIntegrationTests {
         String request = objectMapper.writeValueAsString(Map.of(
                 "amount", "86.42",
                 "date", "2026-09-06",
-                "category", "Groceries",
+                "categoryId", categoryId("Groceries", CategoryType.EXPENSE),
                 "description", "Continente",
                 "invoiceReviewMetadata", reviewMetadata
         ));
@@ -802,7 +874,7 @@ class ExpenseProfitApiIntegrationTests {
         String request = objectMapper.writeValueAsString(Map.of(
                 "amount", "3.78",
                 "date", "2026-09-06",
-                "category", "Groceries",
+                "categoryId", categoryId("Groceries", CategoryType.EXPENSE),
                 "description", "Continente",
                 "invoiceReviewMetadata", reviewMetadata
         ));
@@ -883,10 +955,10 @@ class ExpenseProfitApiIntegrationTests {
                                 {
                                   "amount": 12.30,
                                   "date": "2026-07-23",
-                                  "category": "Groceries",
+                                  "categoryId": %d,
                                   "invoiceReviewMetadata": "<script>not a review</script>"
                                 }
-                                """))
+                                """.formatted(categoryId("Groceries", CategoryType.EXPENSE))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Invoice review record must be a JSON object"));
 
@@ -912,7 +984,7 @@ class ExpenseProfitApiIntegrationTests {
         String request = objectMapper.writeValueAsString(Map.of(
                 "amount", "86.42",
                 "date", "2026-09-06",
-                "category", "Groceries",
+                "categoryId", categoryId("Groceries", CategoryType.EXPENSE),
                 "description", "Continente",
                 "invoiceReviewMetadata", reviewMetadata
         ));
@@ -981,7 +1053,6 @@ class ExpenseProfitApiIntegrationTests {
         Expense updatedExpense = expenseRepository.findByIdAndUserId(expense.getId(), currentUser.getId()).orElseThrow();
         assertThat(updatedExpense.getAmount()).isEqualByComparingTo("12.30");
         assertThat(updatedExpense.getDate()).isEqualTo(LocalDate.of(2026, 7, 24));
-        assertThat(updatedExpense.getCategory()).isEqualTo("Transport");
         assertThat(updatedExpense.getDescription()).isEqualTo("Train");
         assertThat(updatedExpense.getFinanceCategory().getId()).isEqualTo(category.getId());
     }
@@ -1006,7 +1077,8 @@ class ExpenseProfitApiIntegrationTests {
                 .hasValueSatisfying(savedExpense -> {
                     assertThat(savedExpense.getAmount()).isEqualByComparingTo("20.00");
                     assertThat(savedExpense.getDate()).isEqualTo(LocalDate.of(2026, 7, 24));
-                    assertThat(savedExpense.getCategory()).isEqualTo("Fuel");
+                    assertThat(savedExpense.getFinanceCategory().getId())
+                            .isEqualTo(rootCategory("Fuel", CategoryType.EXPENSE, otherUser).getId());
                 });
     }
 
@@ -1030,7 +1102,8 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(status().isBadRequest());
 
         assertThat(expenseRepository.findByIdAndUserId(expense.getId(), currentUser.getId()))
-                .hasValueSatisfying(savedExpense -> assertThat(savedExpense.getCategory()).isEqualTo("Groceries"));
+                .hasValueSatisfying(savedExpense -> assertThat(savedExpense.getFinanceCategory().getId())
+                        .isEqualTo(categoryId("Groceries", CategoryType.EXPENSE)));
     }
 
     @Test
@@ -1224,10 +1297,10 @@ class ExpenseProfitApiIntegrationTests {
                                 {
                                   "amount": 2500.00,
                                   "date": "2026-07-01",
-                                  "category": "Salary",
+                                  "categoryId": %d,
                                   "description": "July salary"
                                 }
-                                """))
+                                """.formatted(categoryId("Salary", CategoryType.INCOME))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").exists())
                 .andExpect(jsonPath("$.amount").value(2500.00))
@@ -1295,7 +1368,6 @@ class ExpenseProfitApiIntegrationTests {
         Profit updatedProfit = profitRepository.findByIdAndUserId(profit.getId(), currentUser.getId()).orElseThrow();
         assertThat(updatedProfit.getAmount()).isEqualByComparingTo("300.00");
         assertThat(updatedProfit.getDate()).isEqualTo(LocalDate.of(2026, 7, 2));
-        assertThat(updatedProfit.getCategory()).isEqualTo("Bonus");
         assertThat(updatedProfit.getDescription()).isEqualTo("Referral");
         assertThat(updatedProfit.getFinanceCategory().getId()).isEqualTo(category.getId());
     }
@@ -1320,7 +1392,8 @@ class ExpenseProfitApiIntegrationTests {
                 .hasValueSatisfying(savedProfit -> {
                     assertThat(savedProfit.getAmount()).isEqualByComparingTo("100.00");
                     assertThat(savedProfit.getDate()).isEqualTo(LocalDate.of(2026, 7, 2));
-                    assertThat(savedProfit.getCategory()).isEqualTo("Bonus");
+                    assertThat(savedProfit.getFinanceCategory().getId())
+                            .isEqualTo(rootCategory("Bonus", CategoryType.INCOME, otherUser).getId());
                 });
     }
 
@@ -1344,7 +1417,8 @@ class ExpenseProfitApiIntegrationTests {
                 .andExpect(status().isBadRequest());
 
         assertThat(profitRepository.findByIdAndUserId(profit.getId(), currentUser.getId()))
-                .hasValueSatisfying(savedProfit -> assertThat(savedProfit.getCategory()).isEqualTo("Salary"));
+                .hasValueSatisfying(savedProfit -> assertThat(savedProfit.getFinanceCategory().getId())
+                        .isEqualTo(categoryId("Salary", CategoryType.INCOME)));
     }
 
     @Test
@@ -1506,22 +1580,24 @@ class ExpenseProfitApiIntegrationTests {
         return "Bearer " + token;
     }
 
+    /** An expense of {@code user} in the root EXPENSE category named {@code category}, created if needed (#52). */
     private Expense expense(String category, String amount, LocalDate date, User user) {
         return Expense.builder()
                 .amount(new BigDecimal(amount))
                 .date(date)
-                .category(category)
+                .financeCategory(rootCategory(category, CategoryType.EXPENSE, user))
                 .user(user)
                 .person(user)
                 .createdBy(user)
                 .build();
     }
 
+    /** An income of {@code user} in the root INCOME category named {@code category}, created if needed (#52). */
     private Profit profit(String category, String amount, LocalDate date, User user) {
         return Profit.builder()
                 .amount(new BigDecimal(amount))
                 .date(date)
-                .category(category)
+                .financeCategory(rootCategory(category, CategoryType.INCOME, user))
                 .user(user)
                 .person(user)
                 .createdBy(user)
@@ -1530,6 +1606,17 @@ class ExpenseProfitApiIntegrationTests {
 
     private FinanceCategory category(String name, CategoryType type, User user) {
         return category(name, type, user, null);
+    }
+
+    /** The root category of {@code user} with that name and type, saved first if it doesn't exist yet. */
+    private FinanceCategory rootCategory(String name, CategoryType type, User user) {
+        return categoryRepository.findByUserIdAndTypeAndParentCategoryIsNullAndNameIgnoreCase(user.getId(), type, name)
+                .orElseGet(() -> categoryRepository.save(category(name, type, user)));
+    }
+
+    /** The id of the current user's root category with that name and type, saved first if needed. */
+    private long categoryId(String name, CategoryType type) {
+        return rootCategory(name, type, currentUser).getId();
     }
 
     private FinanceCategory category(String name, CategoryType type, User user, FinanceCategory parentCategory) {

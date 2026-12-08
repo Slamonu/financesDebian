@@ -289,11 +289,18 @@ class ExpenseFromInvoiceApiIntegrationTests {
                         .header("Authorization", bearer(currentUserToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"amount": 12.50, "date": "2025-08-30", "category": "Restauração"}
-                                """))
+                                {"amount": 12.50, "date": "2025-08-30", "categoryId": %d}
+                                """.formatted(supermarketId())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.amount").value(12.5))
                 .andExpect(jsonPath("$.invoice").doesNotExist());
+    }
+
+    /** A plain expense needs a category of its own, by id (#52). */
+    private long supermarketId() {
+        return categoryRepository.findAll().stream()
+                .filter(category -> category.getName().equals("Supermercado"))
+                .findFirst().orElseThrow().getId();
     }
 
     private long storeMercadonaInvoice() throws Exception {

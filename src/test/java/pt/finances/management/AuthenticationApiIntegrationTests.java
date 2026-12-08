@@ -8,7 +8,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.User;
+import pt.finances.management.enums.CategoryType;
 import pt.finances.management.repository.ExpenseRepository;
 import pt.finances.management.repository.FinanceCategoryRepository;
 import pt.finances.management.repository.FinanceUnitRepository;
@@ -204,6 +206,11 @@ class AuthenticationApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
 
+        FinanceCategory groceries = categoryRepository.save(FinanceCategory.builder()
+                .name("Groceries")
+                .type(CategoryType.EXPENSE)
+                .user(userRepository.findByEmailIgnoreCase("john@example.com").orElseThrow())
+                .build());
         mockMvc.perform(post("/api/expenses")
                         .header("Authorization", bearer(accessToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -211,9 +218,9 @@ class AuthenticationApiIntegrationTests {
                                 {
                                   "amount": 45.90,
                                   "date": "2026-07-24",
-                                  "category": "Groceries"
+                                  "categoryId": %d
                                 }
-                                """))
+                                """.formatted(groceries.getId())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.category").value("Groceries"));
 

@@ -196,7 +196,7 @@ class DemoAccountApiIntegrationTests {
         Vendor market = vendorRepository.save(Vendor.builder().name("Market").user(real).build());
         expenseRepository.save(expense(real, real, fruit, "Real expense"));
         profitRepository.save(Profit.builder()
-                .amount(new BigDecimal("1000.00")).date(LocalDate.now()).category("Salary").financeCategory(salary)
+                .amount(new BigDecimal("1000.00")).date(LocalDate.now()).financeCategory(salary)
                 .user(real).person(real).createdBy(real).createdAt(Instant.now()).build());
         documentRepository.save(invoice(real, market, apples));
 
@@ -221,7 +221,6 @@ class DemoAccountApiIntegrationTests {
         return Expense.builder()
                 .amount(new BigDecimal("12.50"))
                 .date(LocalDate.now())
-                .category(category.getName())
                 .financeCategory(category)
                 .description(description)
                 .user(accountOwner)

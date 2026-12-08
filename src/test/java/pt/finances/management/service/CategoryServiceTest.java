@@ -17,8 +17,12 @@ import java.util.Optional;
 import pt.finances.management.enums.ChangeEntityType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -104,6 +108,28 @@ class CategoryServiceTest {
 
         assertThatThrownBy(() -> service.deleteCategoryForCurrentUser(ADJUSTMENT_ID))
                 .hasMessage("Category is used by catalog products");
+    }
+
+    // ---- #52: transactions reference their category by id only
+
+    @Test
+    void aTransactionWithoutACategoryIdIsRefused() {
+        assertThatThrownBy(() -> service.resolveCategoryForTransaction(adjustment.getUser(), CategoryType.EXPENSE, null))
+                .hasMessage("Choose a category");
+    }
+
+    @Test
+    void aTransactionWithoutACategoryIdCreatesNoCategory() {
+        catchThrowable(() -> service.resolveCategoryForTransaction(adjustment.getUser(), CategoryType.EXPENSE, null));
+
+        verify(categoryRepository, never()).save(any(FinanceCategory.class));
+    }
+
+    @Test
+    void renamingACategoryRewritesNoTransaction() {
+        service.updateCategoryForCurrentUser(ADJUSTMENT_ID, request("Acerto de saldo", null));
+
+        verifyNoInteractions(expenseRepository, profitRepository);
     }
 
     @Test

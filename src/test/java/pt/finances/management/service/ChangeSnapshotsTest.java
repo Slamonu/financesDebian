@@ -53,7 +53,6 @@ class ChangeSnapshotsTest {
     void anExpenseFromAPurchaseInvoiceIsNamedByTheInvoice() {
         Expense expense = expense(null);
         expense.setFinanceCategory(null);
-        expense.setCategory(null);
         expense.setInvoiceProductDocument(purchaseInvoice());
 
         assertThat(ChangeSnapshots.expenseLabel(expense)).isEqualTo("2026-12-01 · Mercadona Paços de Ferreira · 2026-11-30");
@@ -62,7 +61,7 @@ class ChangeSnapshotsTest {
     @Test
     void anIncomeKeepsItsPerson() {
         Profit income = Profit.builder().amount(new BigDecimal("1200")).date(LocalDate.of(2026, 12, 1))
-                .category("Salário").person(ana).build();
+                .person(ana).build();
 
         assertThat(ChangeSnapshots.income(income)).containsEntry("person", "Ana");
     }
@@ -92,7 +91,6 @@ class ChangeSnapshotsTest {
         return Expense.builder()
                 .amount(new BigDecimal("12.5"))
                 .date(LocalDate.of(2026, 12, 1))
-                .category("Fruta")
                 .financeCategory(fruit)
                 .description(description)
                 .person(ana)

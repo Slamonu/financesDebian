@@ -71,6 +71,7 @@ class ExpenseServiceTest {
     );
 
     private static final long INVOICE_ID = 7L;
+    private static final long GROCERIES_ID = 2L;
     private final InvoiceProductDocument invoiceDocument = invoiceDocument();
 
     @Test
@@ -99,7 +100,7 @@ class ExpenseServiceTest {
     void createExpenseAssignsAuthenticatedUserBeforeSaving() {
         User user = user();
         givenSignedIn(user);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, GROCERIES_ID))
                 .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> {
             Expense expense = invocation.getArgument(0);
@@ -112,7 +113,6 @@ class ExpenseServiceTest {
         verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense ->
                 expense.getUser().getId().equals(user.getId())
                         && expense.getAmount().compareTo(new BigDecimal("45.90")) == 0
-                        && expense.getCategory().equals("Groceries")
                         && expense.getDescription().equals("Weekly shop")
                         && expense.getFinanceCategory().getName().equals("Groceries")
         ));
@@ -453,7 +453,7 @@ class ExpenseServiceTest {
         createExpenseFromInvoice(user(), "5.61");
 
         verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(expense ->
-                expense.getCategory() == null && expense.getFinanceCategory() == null
+                expense.getFinanceCategory() == null
         ));
     }
 
@@ -486,15 +486,13 @@ class ExpenseServiceTest {
     void updateExpenseCreatedFromAnInvoiceKeepsNoCategory() {
         User user = user();
         Expense expense = expense(user);
-        expense.setCategory(null);
+        expense.setFinanceCategory(null);
         expense.setInvoiceProductDocument(invoiceDocument);
         givenInvoice(user);
 
         updateExpenseToBusTicket(user, expense, transportCategory(user));
 
-        assertThat(expense)
-                .returns(null, from(Expense::getCategory))
-                .returns(null, from(Expense::getFinanceCategory));
+        assertThat(expense).returns(null, from(Expense::getFinanceCategory));
     }
 
     @Test
@@ -612,7 +610,7 @@ class ExpenseServiceTest {
         request.setInvoiceReviewMetadata("  " + metadata + "  ");
 
         givenSignedIn(user);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, GROCERIES_ID))
                 .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -625,7 +623,7 @@ class ExpenseServiceTest {
         request.setInvoiceReviewMetadata(metadata);
 
         givenSignedIn(user);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, GROCERIES_ID))
                 .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -657,7 +655,7 @@ class ExpenseServiceTest {
                 """);
 
         givenOwnedExpense(user, expense);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, GROCERIES_ID))
                 .thenReturn(category);
 
         return expenseService.updateExpenseForCurrentUser(10L, request);
@@ -675,7 +673,7 @@ class ExpenseServiceTest {
         CreateExpenseRequestDTO request = request("12.30", LocalDate.of(2026, 7, 24), "Transport", category.getId());
 
         givenOwnedExpense(user, expense);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, category.getId(), "Transport"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, category.getId()))
                 .thenReturn(category);
 
         return expenseService.updateExpenseForCurrentUser(10L, request);
@@ -703,7 +701,7 @@ class ExpenseServiceTest {
                 .id(1L)
                 .amount(new BigDecimal("45.90"))
                 .date(LocalDate.of(2026, 7, 23))
-                .category("Groceries")
+                .financeCategory(category(user, "Groceries", CategoryType.EXPENSE))
                 .description("Weekly shop")
                 .user(user)
                 .build();
@@ -724,14 +722,13 @@ class ExpenseServiceTest {
     }
 
     private CreateExpenseRequestDTO request() {
-        return request("45.90", LocalDate.of(2026, 7, 23), "Groceries", null);
+        return request("45.90", LocalDate.of(2026, 7, 23), "Groceries", GROCERIES_ID);
     }
 
     private CreateExpenseRequestDTO request(String amount, LocalDate date, String category, Long categoryId) {
         CreateExpenseRequestDTO request = new CreateExpenseRequestDTO();
         request.setAmount(new BigDecimal(amount));
         request.setDate(date);
-        request.setCategory(category);
         request.setDescription(category.equals("Transport") ? " Bus ticket " : "Weekly shop");
         request.setCategoryId(categoryId);
         return request;
@@ -808,7 +805,7 @@ class ExpenseServiceTest {
         givenOwnedExpense(user, expense);
         CreateExpenseRequestDTO request = request("45.90", LocalDate.of(2026, 7, 23), "Groceries", 5L);
         request.setPersonId(2L);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, 5L, "Groceries"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, 5L))
                 .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
 
         expenseService.updateExpenseForCurrentUser(10L, request);
@@ -835,7 +832,7 @@ class ExpenseServiceTest {
         Expense expense = expense(user);
         expense.setFinanceCategory(groceries);
         givenOwnedExpense(user, expense);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, null, "Groceries")).thenReturn(groceries);
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, GROCERIES_ID)).thenReturn(groceries);
 
         expenseService.updateExpenseForCurrentUser(10L, request());
 
@@ -1016,7 +1013,7 @@ class ExpenseServiceTest {
 
     private ExpenseResponseDTO createGroceries(User user, CreateExpenseRequestDTO request) {
         givenSignedIn(user);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, request.getCategoryId(), "Groceries"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.EXPENSE, request.getCategoryId()))
                 .thenReturn(category(user, "Groceries", CategoryType.EXPENSE));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> {
             Expense expense = invocation.getArgument(0);

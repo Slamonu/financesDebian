@@ -101,4 +101,35 @@ class ProdPostgresFlywayIntegrationTests {
         assertThat(constraintNames).contains("ck_expense_category_or_invoice");
         assertThat(categoryNullable).isEqualTo("YES");
     }
+
+    // ---- #52: transactions reference their category by id only (V19)
+
+    @Test
+    void aPlainExpenseNeedsACategoryIdNotACategoryName() {
+        String check = jdbcTemplate.queryForObject("""
+                select pg_get_constraintdef(oid)
+                from pg_constraint
+                where conname = 'ck_expense_category_or_invoice'
+                """, String.class);
+
+        assertThat(check).contains("category_id IS NOT NULL").doesNotContain("category IS NOT NULL");
+    }
+
+    @Test
+    void everyIncomeHasACategoryId() {
+        assertThat(nullable("profit", "category_id")).isEqualTo("NO");
+    }
+
+    @Test
+    void theIncomeCategoryNameIsNoLongerRequired() {
+        assertThat(nullable("profit", "category")).isEqualTo("YES");
+    }
+
+    private String nullable(String table, String column) {
+        return jdbcTemplate.queryForObject("""
+                select is_nullable
+                from information_schema.columns
+                where table_name = ? and column_name = ?
+                """, String.class, table, column);
+    }
 }

@@ -10,7 +10,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import pt.finances.management.entity.AccountInvite;
+import pt.finances.management.entity.FinanceCategory;
+import pt.finances.management.enums.CategoryType;
 import pt.finances.management.repository.AccountInviteRepository;
+import pt.finances.management.repository.FinanceCategoryRepository;
 import pt.finances.management.repository.UserRepository;
 import pt.finances.management.security.JwtService;
 import tools.jackson.databind.JsonNode;
@@ -52,6 +55,9 @@ class SharedAccountApiIntegrationTests {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private FinanceCategoryRepository categoryRepository;
 
     @Autowired
     private JwtService jwtService;
@@ -208,7 +214,7 @@ class SharedAccountApiIntegrationTests {
     @Test
     void bothMembersSeeAndEditTheSameRecords() throws Exception {
         String anaToken = joinAs("Ana", "ana@example.com");
-        long expenseId = createExpense(anaToken, Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado"))
+        long expenseId = createExpense(anaToken, Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado")))
                 .get("id").asLong();
 
         mockMvc.perform(get("/api/expenses").header("Authorization", bearer(ownerToken)))
@@ -217,7 +223,7 @@ class SharedAccountApiIntegrationTests {
         mockMvc.perform(put("/api/expenses/{id}", expenseId)
                         .header("Authorization", bearer(ownerToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("amount", 13.0, "date", "2026-12-01", "category", "Supermercado"))))
+                        .content(json(Map.of("amount", 13.0, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado")))))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/categories").header("Authorization", bearer(ownerToken)))
                 .andExpect(jsonPath("$[?(@.name == 'Supermercado')]", hasSize(1)));
@@ -230,7 +236,7 @@ class SharedAccountApiIntegrationTests {
         mockMvc.perform(post("/api/expenses")
                         .header("Authorization", bearer(anaToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado"))))
+                        .content(json(Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado")))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.personName").value("Ana"))
                 .andExpect(jsonPath("$.createdByName").value("Ana"))
@@ -247,7 +253,7 @@ class SharedAccountApiIntegrationTests {
         mockMvc.perform(post("/api/profits")
                         .header("Authorization", bearer(ownerToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("amount", 1200, "date", "2026-12-01", "category", "Salário", "personId", anaId))))
+                        .content(json(Map.of("amount", 1200, "date", "2026-12-01", "categoryId", incomeCategory("Salário"), "personId", anaId))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.personId").value(anaId))
                 .andExpect(jsonPath("$.personName").value("Ana"))
@@ -262,7 +268,7 @@ class SharedAccountApiIntegrationTests {
         mockMvc.perform(post("/api/expenses")
                         .header("Authorization", bearer(ownerToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("amount", 5, "date", "2026-12-01", "category", "Café", "personId", strangerId))))
+                        .content(json(Map.of("amount", 5, "date", "2026-12-01", "categoryId", expenseCategory("Café"), "personId", strangerId))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Choose a person from this account"));
     }
@@ -270,13 +276,13 @@ class SharedAccountApiIntegrationTests {
     @Test
     void anEditSaysWhoChangedItAndWhenAndCanChangeThePerson() throws Exception {
         String anaToken = joinAs("Ana", "ana@example.com");
-        long expenseId = createExpense(anaToken, Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado"))
+        long expenseId = createExpense(anaToken, Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado")))
                 .get("id").asLong();
 
         mockMvc.perform(put("/api/expenses/{id}", expenseId)
                         .header("Authorization", bearer(ownerToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado", "personId", ownerId))))
+                        .content(json(Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado"), "personId", ownerId))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.personName").value("José"))
                 .andExpect(jsonPath("$.createdByName").value("Ana"))
@@ -286,13 +292,13 @@ class SharedAccountApiIntegrationTests {
 
     @Test
     void anEditThatChangesNothingKeepsTheRecordUnedited() throws Exception {
-        long expenseId = createExpense(ownerToken, Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado"))
+        long expenseId = createExpense(ownerToken, Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado")))
                 .get("id").asLong();
 
         mockMvc.perform(put("/api/expenses/{id}", expenseId)
                         .header("Authorization", bearer(ownerToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado"))))
+                        .content(json(Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.updatedByName", nullValue()));
     }
@@ -300,7 +306,7 @@ class SharedAccountApiIntegrationTests {
     @Test
     void anotherAccountSeesNoneOfTheSharedRecords() throws Exception {
         joinAs("Ana", "ana@example.com");
-        createExpense(ownerToken, Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado"));
+        createExpense(ownerToken, Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado")));
         register("Stranger", "stranger@example.com", null);
         String strangerToken = jwtService.generateToken("stranger@example.com");
 
@@ -316,12 +322,12 @@ class SharedAccountApiIntegrationTests {
     @Test
     void theHistorySaysWhoDidWhatAndWhenNewestFirst() throws Exception {
         String anaToken = joinAs("Ana", "ana@example.com");
-        long expenseId = createExpense(anaToken, Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado",
+        long expenseId = createExpense(anaToken, Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado"),
                 "description", "Mercadona")).get("id").asLong();
         mockMvc.perform(put("/api/expenses/{id}", expenseId)
                         .header("Authorization", bearer(ownerToken))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("amount", 13.0, "date", "2026-12-01", "category", "Supermercado",
+                        .content(json(Map.of("amount", 13.0, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado"),
                                 "description", "Mercadona"))))
                 .andExpect(status().isOk());
 
@@ -345,8 +351,8 @@ class SharedAccountApiIntegrationTests {
     void theHistoryCanBeFilteredByPerson() throws Exception {
         String anaToken = joinAs("Ana", "ana@example.com");
         long anaId = userRepository.findByEmailIgnoreCase("ana@example.com").orElseThrow().getId();
-        createExpense(anaToken, Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado"));
-        createExpense(ownerToken, Map.of("amount", 40, "date", "2026-12-02", "category", "Combustível"));
+        createExpense(anaToken, Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado")));
+        createExpense(ownerToken, Map.of("amount", 40, "date", "2026-12-02", "categoryId", expenseCategory("Combustível")));
 
         mockMvc.perform(get("/api/history").param("personId", String.valueOf(anaId)).header("Authorization", bearer(ownerToken)))
                 .andExpect(status().isOk())
@@ -357,7 +363,7 @@ class SharedAccountApiIntegrationTests {
 
     @Test
     void theHistoryKeepsDeletedRecords() throws Exception {
-        long expenseId = createExpense(ownerToken, Map.of("amount", 12.5, "date", "2026-12-01", "category", "Supermercado"))
+        long expenseId = createExpense(ownerToken, Map.of("amount", 12.5, "date", "2026-12-01", "categoryId", expenseCategory("Supermercado")))
                 .get("id").asLong();
         mockMvc.perform(delete("/api/expenses/{id}", expenseId).header("Authorization", bearer(ownerToken)))
                 .andExpect(status().isNoContent());
@@ -424,6 +430,26 @@ class SharedAccountApiIntegrationTests {
         return mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json(request)));
+    }
+
+    /** The id of the account's root EXPENSE category with that name, saved first if needed (#52). */
+    private long expenseCategory(String name) {
+        return rootCategory(name, CategoryType.EXPENSE);
+    }
+
+    /** The id of the account's root INCOME category with that name, saved first if needed (#52). */
+    private long incomeCategory(String name) {
+        return rootCategory(name, CategoryType.INCOME);
+    }
+
+    private long rootCategory(String name, CategoryType type) {
+        return categoryRepository.findByUserIdAndTypeAndParentCategoryIsNullAndNameIgnoreCase(ownerId, type, name)
+                .orElseGet(() -> categoryRepository.save(FinanceCategory.builder()
+                        .name(name)
+                        .type(type)
+                        .user(userRepository.findById(ownerId).orElseThrow())
+                        .build()))
+                .getId();
     }
 
     private String json(Map<String, ?> value) {

@@ -27,6 +27,8 @@ import static org.mockito.Mockito.when;
 
 class ProfitServiceTest {
 
+    private static final long SALARY_ID = 2L;
+
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
     private final AccountService accountService = mock(AccountService.class);
     private final ChangeHistoryService changeHistoryService = mock(ChangeHistoryService.class);
@@ -85,7 +87,6 @@ class ProfitServiceTest {
                 profit.getUser() == user
                         && profit.getAmount().compareTo(new BigDecimal("2500.00")) == 0
                         && profit.getDate().equals(LocalDate.of(2026, 7, 1))
-                        && profit.getCategory().equals("Salary")
                         && profit.getDescription().equals("Monthly salary")
                         && profit.getFinanceCategory().getName().equals("Salary")
         ));
@@ -220,11 +221,11 @@ class ProfitServiceTest {
         CreateProfitRequestDTO request = new CreateProfitRequestDTO();
         request.setAmount(new BigDecimal("2500.00"));
         request.setDate(LocalDate.of(2026, 7, 1));
-        request.setCategory("Salary");
+        request.setCategoryId(SALARY_ID);
         request.setDescription("Monthly salary");
 
         givenSignedIn(user);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, null, "Salary"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, SALARY_ID))
                 .thenReturn(category(user, "Salary", CategoryType.INCOME));
         when(profitRepository.save(org.mockito.ArgumentMatchers.any(Profit.class)))
                 .thenAnswer(invocation -> {
@@ -240,7 +241,7 @@ class ProfitServiceTest {
         CreateProfitRequestDTO request = request("300.00", LocalDate.of(2026, 7, 2), "Bonus", category.getId());
 
         givenOwnedProfit(user, profit);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, category.getId(), "Bonus"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, category.getId()))
                 .thenReturn(category);
 
         return profitService.updateProfitForCurrentUser(10L, request);
@@ -273,21 +274,20 @@ class ProfitServiceTest {
                 .id(10L)
                 .amount(new BigDecimal("2500.00"))
                 .date(LocalDate.of(2026, 7, 1))
-                .category("Salary")
+                .financeCategory(category(user, "Salary", CategoryType.INCOME))
                 .description("Monthly salary")
                 .user(user)
                 .build();
     }
 
     private CreateProfitRequestDTO request() {
-        return request("2500.00", LocalDate.of(2026, 7, 1), "Salary", null);
+        return request("2500.00", LocalDate.of(2026, 7, 1), "Salary", SALARY_ID);
     }
 
     private CreateProfitRequestDTO request(String amount, LocalDate date, String category, Long categoryId) {
         CreateProfitRequestDTO request = new CreateProfitRequestDTO();
         request.setAmount(new BigDecimal(amount));
         request.setDate(date);
-        request.setCategory(category);
         request.setDescription(category.equals("Bonus") ? " Referral bonus " : "Monthly salary");
         request.setCategoryId(categoryId);
         return request;
@@ -324,7 +324,7 @@ class ProfitServiceTest {
         CreateProfitRequestDTO request = request("300.00", LocalDate.of(2026, 7, 2), "Bonus", category.getId());
         request.setPersonId(2L);
         givenOwnedProfit(user, profit);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, category.getId(), "Bonus"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, category.getId()))
                 .thenReturn(category);
 
         profitService.updateProfitForCurrentUser(10L, request);
@@ -393,7 +393,7 @@ class ProfitServiceTest {
     void aNewIncomeKeepsItsClientRequestIdInLowerCase() {
         User user = user();
         givenSignedIn(user);
-        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, null, "Salary"))
+        when(categoryService.resolveCategoryForTransaction(user, CategoryType.INCOME, SALARY_ID))
                 .thenReturn(category(user, "Salary", CategoryType.INCOME));
         when(profitRepository.save(org.mockito.ArgumentMatchers.any(Profit.class))).thenAnswer(invocation -> invocation.getArgument(0));
         CreateProfitRequestDTO request = request();

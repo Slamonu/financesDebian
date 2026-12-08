@@ -4,8 +4,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import pt.finances.management.entity.Expense;
+import pt.finances.management.entity.FinanceCategory;
 import pt.finances.management.entity.Profit;
 import pt.finances.management.entity.User;
+import pt.finances.management.enums.CategoryType;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -23,6 +25,9 @@ class ExpenseProfitRepositoryTests {
 
     @Autowired
     private ProfitRepository profitRepository;
+
+    @Autowired
+    private FinanceCategoryRepository categoryRepository;
 
     @Test
     void expenseQueryIsScopedToUserAndOrderedByDateThenIdDescending() {
@@ -67,7 +72,7 @@ class ExpenseProfitRepositoryTests {
         return Expense.builder()
                 .amount(new BigDecimal(amount))
                 .date(date)
-                .category(category)
+                .financeCategory(category(category, CategoryType.EXPENSE, user))
                 .user(user)
                 .person(user)
                 .createdBy(user)
@@ -78,10 +83,15 @@ class ExpenseProfitRepositoryTests {
         return Profit.builder()
                 .amount(new BigDecimal(amount))
                 .date(date)
-                .category(category)
+                .financeCategory(category(category, CategoryType.INCOME, user))
                 .user(user)
                 .person(user)
                 .createdBy(user)
                 .build();
+    }
+
+    /** Transactions reference their category by id (#52). */
+    private FinanceCategory category(String name, CategoryType type, User user) {
+        return categoryRepository.save(FinanceCategory.builder().name(name).type(type).user(user).build());
     }
 }
