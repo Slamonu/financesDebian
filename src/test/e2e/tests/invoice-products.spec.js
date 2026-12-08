@@ -332,3 +332,48 @@ test.describe("pagination of saved invoices", () => {
         await expect(savedRows(page)).toHaveCount(10);
     });
 });
+
+// Issue #108: one compact row per saved invoice; its items expand in a row under it.
+test.describe("compact rows", () => {
+    const toggle = page => page.locator('[data-items-toggle="501"]');
+    const items = page => page.locator('[data-items-detail-for="501"]');
+
+    test("the row shows a summary of the items instead of every line", async ({page}) => {
+        await expect(toggle(page)).toHaveText("1 item · €2.45");
+        await expect(page.locator('tr[data-document-id="501"] .invoice-product-mini-list')).toHaveCount(0);
+        await expect(items(page)).toBeHidden();
+    });
+
+    test("an invoice with several items counts them all", async ({page, api}) => {
+        api.state.invoiceDocuments[0].products.push(
+            {id: 9002, productId: 102, name: "Água 1,5L", quantity: 2, unit: "un.", unitPrice: 0.45, discountAmount: 0.10, totalPrice: 0.80, notes: null}
+        );
+        await page.reload();
+
+        await expect(toggle(page)).toHaveText("2 items · €3.25");
+    });
+
+    test("the summary expands every line and collapses them again", async ({page}) => {
+        await toggle(page).click();
+
+        await expect(items(page)).toBeVisible();
+        await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+        await expect(items(page).locator("tbody tr")).toHaveCount(1);
+        await expect(items(page).locator("tbody tr").first()).toContainText("Banana");
+        await expect(items(page).locator("tbody tr").first()).toContainText("1.9 kg");
+        await expect(items(page).locator("tbody tr").first()).toContainText("€2.45");
+
+        await toggle(page).click();
+        await expect(items(page)).toBeHidden();
+        await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+    });
+
+    test("an expanded item not linked to the catalog is marked", async ({page, api}) => {
+        api.state.invoiceDocuments[0].products[0].productId = null;
+        await page.reload();
+
+        await toggle(page).click();
+
+        await expect(items(page)).toContainText("not in catalog");
+    });
+});
