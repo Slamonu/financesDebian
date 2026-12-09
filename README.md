@@ -37,6 +37,8 @@ My Wallet is a personal finance web application for tracking expenses, income, c
 - Saved purchase invoices show a thumbnail of the receipt (the first page of a PDF) next to the file name (#106). **View** (or a click on the thumbnail) opens it in a popup over the page with its item lines and an **Open in new tab** link; Escape, **Close** or a click outside closes it.
 - The same invoice can't be saved twice as a purchase invoice (#17): not the same file (compared by its SHA-256), and not the same ATCUD, so a photo and a PDF of one invoice are caught too. The ATCUD is an optional field on the form, filled in from the import draft. The import draft already says when the file or its ATCUD matches a saved purchase invoice, before you fill in the lines.
 - Invoice import drafts: upload a receipt (PDF or photo) and get a draft (merchant and NIF, invoice number and dates, totals and lines) to review before it is saved as a purchase invoice. Files are read on the server with local tools (PDF text extraction, Tesseract OCR); nothing is sent to an external service.
+- The import draft reads the invoice's fiscal QR code (#109). Its values are exact, so the issuer NIF, customer NIF, invoice number, date, ATCUD, VAT total and total come from the QR code instead of OCR whenever it can be read; a warning names every value where OCR read something else. The QR code is looked for at several resolutions (`INVOICE_PROCESSING_QR_PDF_DPIS`, 220, 300 and 150 DPI by default), each as scanned and then lightly smoothed, because the speckle of a black-and-white scan often hides it; only the AT fiscal QR code counts (other QR codes and barcodes on the receipt are ignored). When no QR code can be read, the draft says so: every header value then comes from OCR and needs checking.
+- The import draft checks its lines (#109): when they don't add up to the invoice total, it needs review and says by how much they differ, and a line that looks like a row of the VAT summary (such as `B 6% 11,41 0,68 12,09`) is flagged instead of passing as a product.
 - Optional local AI stage for invoice processing (`invoice.ai.*`, off by default): the OCR text is sent to an OpenAI-compatible server you run yourself, such as llama.cpp or Ollama. It is experimental: its answer is not used yet (#18).
 - Login and register are rate limited per account and per client address (#13).
 - Optional demo account (#96): a **Try the demo** button on the login page opens an account full of realistic sample data that anyone can change; every night it is emptied and filled again. See [Demo account](#demo-account).
@@ -249,6 +251,7 @@ INVOICE_OCR_PDF_DPI=300
 INVOICE_OCR_RAW_PDF_MAX_PAGES=10
 INVOICE_OCR_RAW_MAX_FILE_SIZE_BYTES=10485760
 INVOICE_OCR_TIMEOUT_SECONDS=60
+INVOICE_PROCESSING_QR_PDF_DPIS=220,300,150     resolutions tried, in order, to find the fiscal QR code on a PDF page
 DEMO_ENABLED=false                            the demo account and its login-page button (#96)
 DEMO_RESET_CRON=0 30 4 * * *                  when the demo account is reset (Spring cron, Europe/Lisbon time)
 INVOICE_AI_ENABLED=false                      optional local AI stage (experimental, #18)
