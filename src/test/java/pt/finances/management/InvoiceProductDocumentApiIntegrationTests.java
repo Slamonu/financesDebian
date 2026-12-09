@@ -514,6 +514,78 @@ class InvoiceProductDocumentApiIntegrationTests {
         saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 2", "").andExpect(status().isCreated());
     }
 
+    // ---- #110: the lines add up to the invoice total, unless the difference is confirmed with a note
+
+    @Test
+    void linesThatAddUpToTheInvoiceTotalAreSavedWithIt() throws Exception {
+        saveBreadWithTotal("1.20", null, null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.invoiceTotal").value(1.20));
+    }
+
+    @Test
+    void linesThatDoNotAddUpToTheInvoiceTotalAreRefused() throws Exception {
+        saveBreadWithTotal("2.40", null, null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        "The lines add up to 1.20, but the invoice total is 2.40. Fix the lines, or confirm the difference and say why."));
+    }
+
+    @Test
+    void aRefusedInvoiceIsNotSaved() throws Exception {
+        saveBreadWithTotal("2.40", null, null);
+
+        assertThat(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(currentUser.getId())).isEmpty();
+    }
+
+    @Test
+    void aConfirmedDifferenceIsSavedWithItsNote() throws Exception {
+        saveBreadWithTotal("2.40", "true", "Second bread was free")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalMismatchNote").value("Second bread was free"));
+    }
+
+    @Test
+    void aConfirmedDifferenceWithoutANoteIsRefused() throws Exception {
+        saveBreadWithTotal("2.40", "true", "")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Say why the lines don't add up to the invoice total"));
+    }
+
+    @Test
+    void anInvoiceWithoutATotalIsSavedAsBefore() throws Exception {
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 1", null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.invoiceTotal").doesNotExist());
+    }
+
+    @Test
+    void theInvoiceTotalAndNoteAreListedWithTheSavedInvoice() throws Exception {
+        saveBreadWithTotal("2.40", "true", "Second bread was free").andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/invoice-products").header("Authorization", bearer(currentUserToken)))
+                .andExpect(jsonPath("$[0].invoiceTotal").value(2.40))
+                .andExpect(jsonPath("$[0].totalMismatchNote").value("Second bread was free"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions saveBreadWithTotal(String invoiceTotal, String accept,
+                                                                                  String note) throws Exception {
+        var request = multipart("/api/invoice-products")
+                .file(file("talao.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4 talao 1".getBytes(StandardCharsets.UTF_8)))
+                .file(products("[{\"name\":\"Bread\",\"quantity\":1,\"unit\":\"un.\",\"unitPrice\":1.20}]"))
+                .param("vendorId", String.valueOf(currentVendor.getId()))
+                .param("purchaseDate", PURCHASE_DATE)
+                .param("invoiceTotal", invoiceTotal)
+                .header("Authorization", bearer(currentUserToken));
+        if (accept != null) {
+            request.param("acceptTotalMismatch", accept);
+        }
+        if (note != null) {
+            request.param("totalMismatchNote", note);
+        }
+        return mockMvc.perform(request);
+    }
+
     private org.springframework.test.web.servlet.ResultActions saveBread(String token, Vendor vendor, String pdfContent,
                                                                          String atcud) throws Exception {
         var request = multipart("/api/invoice-products")

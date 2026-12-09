@@ -131,6 +131,23 @@ class InvoiceReviewUiContractTest {
         assertThat(styles).contains(".invoice-view-dialog", ".invoice-document-thumb");
     }
 
+    /** Issue #110: the invoice total, the check of the lines against it, and the confirmation of a difference. */
+    @Test
+    void invoiceTotalIsEnteredAndCheckedAgainstTheLines() throws IOException {
+        String template = read(TEMPLATE);
+
+        assertThat(template).contains(
+                "th:text=\"#{invoiceProducts.invoiceTotal}\"",
+                "id=\"invoiceProductInvoiceTotal\"",
+                "id=\"invoiceTotalCheck\"",
+                "id=\"invoiceTotalCheckSummary\"",
+                "id=\"invoiceTotalAcceptMismatch\"",
+                "id=\"invoiceTotalMismatchNote\"",
+                "th:text=\"#{invoiceProducts.acceptTotalMismatch}\"",
+                "th:text=\"#{invoiceProducts.totalMismatchNote}\""
+        );
+    }
+
     /** Issue #107: the saved documents use the same page size select and Previous/Next bar as Expenses. */
     @Test
     void savedInvoicesArePaginated() throws IOException {

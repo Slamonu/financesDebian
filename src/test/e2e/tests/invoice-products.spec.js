@@ -377,3 +377,127 @@ test.describe("compact rows", () => {
         await expect(items(page)).toContainText("not in catalog");
     });
 });
+
+// Issue #110: the lines are checked against the invoice total before saving.
+test.describe("invoice total", () => {
+    const summary = page => page.locator("#invoiceTotalCheckSummary");
+    const accept = page => page.locator("#invoiceTotalAcceptMismatch");
+    const note = page => page.locator("#invoiceTotalMismatchNote");
+
+    async function fillInvoice(page, invoiceTotal) {
+        await page.locator("#invoiceProductFile").setInputFiles({name: "talao.pdf", mimeType: "application/pdf", buffer: MINIMAL_PDF});
+        await page.locator("#invoiceProductVendor").selectOption("10");
+        await page.locator("#invoiceProductPurchaseDate").fill("2026-03-01");
+        if (invoiceTotal !== undefined) {
+            await page.locator("#invoiceProductInvoiceTotal").fill(invoiceTotal);
+        }
+        await fillLine(productRows(page).first(), {name: "Banana", unit: "kg", quantity: "1.9", unitPrice: "1.29"}); // 2.45
+    }
+
+    const save = page => page.locator('#invoiceProductRowsForm [type="submit"]').click();
+
+    test("the import draft fills in the invoice total", async ({page}) => {
+        await page.route("**/api/invoices/import-draft", route => route.fulfill({
+            status: 200, contentType: "application/json", body: JSON.stringify({
+                originalFilename: "talao.pdf", contentType: "application/pdf", sourceType: "OCR", merchant: "Mercadona",
+                invoiceDate: "2025-08-31", currency: "EUR", total: 19.54, taxes: [], lineItems: [], reviewRequired: true,
+                reviewReasons: [], validationMessages: [], warnings: [], overallConfidence: 0.5, rawOcrText: "",
+                atcud: null, duplicateOf: null
+            })
+        }));
+        await page.locator("#invoiceProductFile").setInputFiles({name: "talao.pdf", mimeType: "application/pdf", buffer: MINIMAL_PDF});
+        await page.locator("#extractInvoiceImportDraft").click();
+
+        await expect(page.locator("#invoiceProductInvoiceTotal")).toHaveValue("19.54");
+    });
+
+    test("the check is hidden without an invoice total", async ({page}) => {
+        await fillInvoice(page);
+
+        await expect(page.locator("#invoiceTotalCheck")).toBeHidden();
+    });
+
+    test("the check shows the lines, the invoice total and the difference", async ({page}) => {
+        await fillInvoice(page, "3.00");
+
+        await expect(summary(page)).toHaveText("Lines: €2.45 · Invoice total: €3.00 · Difference: €0.55");
+    });
+
+    test("lines that add up don't ask for a confirmation", async ({page}) => {
+        await fillInvoice(page, "2.45");
+
+        await expect(accept(page)).toBeHidden();
+    });
+
+    test("lines that don't add up ask to confirm the difference", async ({page}) => {
+        await fillInvoice(page, "3.00");
+
+        await expect(accept(page)).toBeVisible();
+    });
+
+    test("the check follows the lines as they change", async ({page}) => {
+        await fillInvoice(page, "3.00");
+        await field(productRows(page).first(), "unitPrice").fill("1.58"); // 1.9 x 1.58 = 3.00
+
+        await expect(accept(page)).toBeHidden();
+    });
+
+    test("a difference that isn't confirmed blocks saving", async ({page, api}) => {
+        await fillInvoice(page, "3.00");
+        await save(page);
+
+        await expect(page.locator("#invoiceProductsStatus"))
+            .toHaveText("The lines add up to €2.45, but the invoice total is €3.00. Fix the lines, or confirm the difference and say why.");
+        expect(api.requestsTo("POST", "/api/invoice-products")).toHaveLength(0);
+    });
+
+    test("a confirmed difference needs a note before saving", async ({page, api}) => {
+        await fillInvoice(page, "3.00");
+        await accept(page).check();
+        await save(page);
+
+        await expect(page.locator("#invoiceProductsStatus")).toHaveText("Say why the lines don't add up to the invoice total.");
+        expect(api.requestsTo("POST", "/api/invoice-products")).toHaveLength(0);
+    });
+
+    test("saving sends the invoice total", async ({page, api}) => {
+        await fillInvoice(page, "2.45");
+        await save(page);
+
+        await expect(page.locator("#invoiceProductsStatus")).toHaveClass(/is-success/);
+        const [upload] = api.requestsTo("POST", "/api/invoice-products");
+        expect(multipartFields(upload.raw).invoiceTotal).toBe("2.45");
+    });
+
+    test("saving a confirmed difference sends the confirmation and its note", async ({page, api}) => {
+        await fillInvoice(page, "3.00");
+        await accept(page).check();
+        await note(page).fill("Bag charge not listed");
+        await save(page);
+
+        await expect(page.locator("#invoiceProductsStatus")).toHaveClass(/is-success/);
+        const [upload] = api.requestsTo("POST", "/api/invoice-products");
+        const fields = multipartFields(upload.raw);
+        expect([fields.acceptTotalMismatch, fields.totalMismatchNote]).toEqual(["true", "Bag charge not listed"]);
+    });
+
+    test("saving without an invoice total sends none", async ({page, api}) => {
+        await fillInvoice(page);
+        await save(page);
+
+        await expect(page.locator("#invoiceProductsStatus")).toHaveClass(/is-success/);
+        const [upload] = api.requestsTo("POST", "/api/invoice-products");
+        expect(multipartFields(upload.raw).invoiceTotal).toBeUndefined();
+    });
+
+    test("the invoice total, confirmation and note are cleared after saving", async ({page}) => {
+        await fillInvoice(page, "3.00");
+        await accept(page).check();
+        await note(page).fill("Bag charge not listed");
+        await save(page);
+        await expect(page.locator("#invoiceProductsStatus")).toHaveClass(/is-success/);
+
+        await expect(page.locator("#invoiceProductInvoiceTotal")).toHaveValue("");
+        await expect(page.locator("#invoiceTotalCheck")).toBeHidden();
+    });
+});
