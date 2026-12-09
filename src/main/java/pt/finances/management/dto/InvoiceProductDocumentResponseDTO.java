@@ -17,6 +17,10 @@ public record InvoiceProductDocumentResponseDTO(
         int productCount,
         List<InvoiceProductLineResponseDTO> products,
         BigDecimal total,
-        Long expenseId
+        Long expenseId,
+        /* The total printed on the invoice, or null when none was given (#110). */
+        BigDecimal invoiceTotal,
+        /* Why the lines don't add up to the invoice total, when that was confirmed (#110). */
+        String totalMismatchNote
 ) {
 }

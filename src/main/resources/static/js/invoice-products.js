@@ -18,6 +18,13 @@
     const vendorSelect = document.getElementById("invoiceProductVendor");
     const purchaseDateInput = document.getElementById("invoiceProductPurchaseDate");
     const atcudInput = document.getElementById("invoiceProductAtcud");
+    // #110: the invoice total and the check of the lines against it.
+    const invoiceTotalInput = document.getElementById("invoiceProductInvoiceTotal");
+    const totalCheck = document.getElementById("invoiceTotalCheck");
+    const totalCheckSummary = document.getElementById("invoiceTotalCheckSummary");
+    const totalMismatch = document.getElementById("invoiceTotalMismatch");
+    const acceptTotalMismatch = document.getElementById("invoiceTotalAcceptMismatch");
+    const totalMismatchNote = document.getElementById("invoiceTotalMismatchNote");
     const quickVendorToggle = document.getElementById("toggleQuickVendor");
     const quickVendorForm = document.getElementById("quickVendorForm");
     const quickVendorButton = document.getElementById("createQuickVendor");
@@ -65,6 +72,12 @@
         applyDraftButton.addEventListener("click", applyImportDraftProducts);
     }
     rowsForm.addEventListener("submit", saveInvoiceProducts);
+    rowsForm.addEventListener("input", updateTotalCheck);
+    if (invoiceTotalInput) {
+        invoiceTotalInput.addEventListener("input", updateTotalCheck);
+    }
+    // Rows are also added, removed and filled from the draft without an input event.
+    new MutationObserver(updateTotalCheck).observe(rows, {childList: true});
     if (pageSizeSelect) {
         pageSizeSelect.addEventListener("change", () => {
             currentPage = 1;
@@ -404,6 +417,20 @@
             return;
         }
 
+        const check = totalCheckState();
+        if (check && check.mismatch && !(acceptTotalMismatch && acceptTotalMismatch.checked)) {
+            setStatus(t("invoiceTotalMismatchConfirm",
+                    "The lines add up to {lines}, but the invoice total is {total}. Fix the lines, or confirm the difference and say why.")
+                    .replace("{lines}", formatEuro(check.lines))
+                    .replace("{total}", formatEuro(check.total)), "error");
+            return;
+        }
+        const mismatchNote = totalMismatchNote ? totalMismatchNote.value.trim() : "";
+        if (check && check.mismatch && !mismatchNote) {
+            setStatus(t("invoiceTotalMismatchNoteRequired", "Say why the lines don't add up to the invoice total."), "error");
+            return;
+        }
+
         const formData = new FormData();
         formData.append("file", file);
         formData.append("products", JSON.stringify(products));
@@ -412,6 +439,13 @@
         const atcud = atcudInput ? atcudInput.value.trim() : "";
         if (atcud) {
             formData.append("atcud", atcud);
+        }
+        if (check) {
+            formData.append("invoiceTotal", check.total.toFixed(2));
+            if (check.mismatch) {
+                formData.append("acceptTotalMismatch", "true");
+                formData.append("totalMismatchNote", mismatchNote);
+            }
         }
         setStatus(t("invoiceProductsSaving", "Saving..."), "success");
         setSaving(true);
@@ -433,6 +467,13 @@
             rows.replaceChildren();
             addProductRow();
             form.reset();
+            if (acceptTotalMismatch) {
+                acceptTotalMismatch.checked = false;
+            }
+            if (totalMismatchNote) {
+                totalMismatchNote.value = "";
+            }
+            updateTotalCheck();
             renderPreview(null);
             setStatus(t("invoiceProductsSaved", "Invoice products saved."), "success");
             await loadDocuments();
@@ -562,6 +603,13 @@
     function prefillDocumentFromDraft(draft) {
         if (atcudInput && draft && draft.atcud && !atcudInput.value) {
             atcudInput.value = draft.atcud;
+        }
+        // The draft's total is the fiscal QR code's when it could be read (#109); the lines are checked against it (#110).
+        const draftTotal = Number(draft && draft.total);
+        if (invoiceTotalInput && draft && draft.total != null && Number.isFinite(draftTotal) && draftTotal > 0
+                && !invoiceTotalInput.value) {
+            invoiceTotalInput.value = draftTotal.toFixed(2);
+            updateTotalCheck();
         }
         const draftDate = draft && (draft.invoiceDate || draft.transactionDate);
         if (draftDate && !purchaseDateInput.value && /^\d{4}-\d{2}-\d{2}/.test(String(draftDate))) {
@@ -1082,6 +1130,48 @@
         }
         const value = Number(raw.replace(",", "."));
         return Number.isFinite(value) ? value : null;
+    }
+
+    /**
+     * The invoice total against the sum of the lines, in cents to avoid rounding noise (#110): null without a total,
+     * otherwise {total, lines, difference, mismatch}. More than 1 cent apart is a mismatch, as on the server.
+     */
+    function totalCheckState() {
+        const total = invoiceTotalInput ? Number.parseFloat(invoiceTotalInput.value) : Number.NaN;
+        if (!Number.isFinite(total) || total <= 0) {
+            return null;
+        }
+        const linesCents = Array.from(rows.querySelectorAll(".invoice-product-row"))
+                .map(row => calculatedRowTotal(row))
+                .filter(value => value != null)
+                .reduce((sum, value) => sum + Math.round(value * 100), 0);
+        const totalCents = Math.round(total * 100);
+        const differenceCents = Math.abs(totalCents - linesCents);
+        return {
+            total: totalCents / 100,
+            lines: linesCents / 100,
+            difference: differenceCents / 100,
+            mismatch: differenceCents > 1
+        };
+    }
+
+    function updateTotalCheck() {
+        if (!totalCheck || !totalCheckSummary || !totalMismatch) {
+            return;
+        }
+        const check = totalCheckState();
+        totalCheck.hidden = check == null;
+        totalMismatch.hidden = !(check && check.mismatch);
+        if (!check) {
+            totalCheckSummary.textContent = "";
+            return;
+        }
+        totalCheckSummary.textContent = t("invoiceTotalCheckSummary", "Lines: {lines} · Invoice total: {total} · Difference: {difference}")
+                .replace("{lines}", formatEuro(check.lines))
+                .replace("{total}", formatEuro(check.total))
+                .replace("{difference}", formatEuro(check.difference));
+        totalCheckSummary.classList.toggle("is-error", check.mismatch);
+        totalCheckSummary.classList.toggle("is-success", !check.mismatch);
     }
 
     function updateRowTotal(row) {

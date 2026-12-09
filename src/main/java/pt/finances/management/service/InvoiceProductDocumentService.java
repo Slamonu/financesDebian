@@ -99,6 +99,22 @@ public class InvoiceProductDocumentService {
                                                                           Long vendorId,
                                                                           String purchaseDate,
                                                                           String atcud) {
+        return createDocumentForCurrentUser(file, products, vendorId, purchaseDate, atcud, null, false, null);
+    }
+
+    /**
+     * Saves a purchase invoice, as above. When an invoice total is given, the lines must add up to it unless the
+     * difference is confirmed with a note (#110, INV-PUR-10); that is a 400 naming both amounts.
+     */
+    @Transactional
+    public InvoiceProductDocumentResponseDTO createDocumentForCurrentUser(MultipartFile file,
+                                                                          List<InvoiceProductLineRequestDTO> products,
+                                                                          Long vendorId,
+                                                                          String purchaseDate,
+                                                                          String atcud,
+                                                                          String invoiceTotal,
+                                                                          boolean acceptTotalMismatch,
+                                                                          String totalMismatchNote) {
         String detectedContentType = validateFile(file);
         String normalizedAtcud = PurchaseInvoiceFingerprints.normalizeAtcud(atcud);
         User user = currentUserService.getAccountOwner();
@@ -109,6 +125,10 @@ public class InvoiceProductDocumentService {
         LocalDate normalizedPurchaseDate = parsePurchaseDate(purchaseDate);
         Map<String, String> unitsByNormalizedName = currentUserUnitsByNormalizedName();
         List<InvoiceProductLineRequestDTO> normalizedProducts = validateAndNormalizeProducts(products, unitsByNormalizedName);
+        PurchaseInvoiceTotalCheck.Result totalCheck = PurchaseInvoiceTotalCheck.check(invoiceTotal, acceptTotalMismatch,
+                totalMismatchNote, normalizedProducts.stream()
+                        .map(InvoiceProductLineRequestDTO::getTotalPrice)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add));
 
         InvoiceProductDocument document = new InvoiceProductDocument();
         document.setUser(user);
@@ -121,6 +141,8 @@ public class InvoiceProductDocumentService {
         document.setData(content);
         document.setFileSha256(fileSha256);
         document.setAtcud(normalizedAtcud);
+        document.setInvoiceTotal(totalCheck.invoiceTotal());
+        document.setTotalMismatchNote(totalCheck.mismatchNote());
 
         List<InvoiceProduct> productEntities = new ArrayList<>();
         for (int index = 0; index < normalizedProducts.size(); index++) {
@@ -378,7 +400,9 @@ public class InvoiceProductDocumentService {
                 products.size(),
                 products,
                 total,
-                expenseId
+                expenseId,
+                document.getInvoiceTotal(),
+                document.getTotalMismatchNote()
         );
     }
 

@@ -53,6 +53,10 @@
                 <input id="invoiceProductAtcud" name="atcud" type="text" maxlength="100" autocomplete="off"
                        spellcheck="false" placeholder="ABCD1234-123">
 
+                <label for="invoiceProductInvoiceTotal" th:text="#{invoiceProducts.invoiceTotal}">Invoice total (optional)</label>
+                <input id="invoiceProductInvoiceTotal" name="invoiceTotal" type="number" min="0.01" step="0.01"
+                       inputmode="decimal" autocomplete="off" placeholder="0.00">
+
                 <div class="button-row">
                     <button class="secondary-action" id="extractInvoiceImportDraft" type="button">Extract draft</button>
                 </div>
@@ -72,6 +76,18 @@
                 </div>
 
                 <div class="invoice-product-row-list" id="invoiceProductRows"></div>
+
+                <div class="invoice-total-check" id="invoiceTotalCheck" hidden>
+                    <p class="status-text" id="invoiceTotalCheckSummary"></p>
+                    <div class="invoice-total-mismatch" id="invoiceTotalMismatch" hidden>
+                        <label class="check-control" for="invoiceTotalAcceptMismatch">
+                            <input id="invoiceTotalAcceptMismatch" type="checkbox">
+                            <span th:text="#{invoiceProducts.acceptTotalMismatch}">The lines don't add up to the invoice total: save anyway</span>
+                        </label>
+                        <label for="invoiceTotalMismatchNote" th:text="#{invoiceProducts.totalMismatchNote}">Why don't they add up?</label>
+                        <textarea id="invoiceTotalMismatchNote" maxlength="500" rows="2"></textarea>
+                    </div>
+                </div>
 
                 <div class="button-row">
                     <button type="submit" th:text="#{invoiceProducts.save}">Save invoice products</button>

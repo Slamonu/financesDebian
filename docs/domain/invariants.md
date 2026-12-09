@@ -98,7 +98,7 @@ An **invariant** is a business rule that must hold **every time an aggregate is 
 | **INV-PUR-7** | A Purchase invoice used by an Expense can't be deleted; the Expense must be deleted first. | `Svc` (409 with a clear message) + `DB` FK | ✅ (#87) |
 | **INV-PUR-8** | The same file is saved at most once as a Purchase invoice per owner (compared by the SHA-256 of its content). | `Svc` (409 naming the saved invoice) + `DB` unique `(user_id, file_sha256)` | ⚠️ Invoices saved before #17 that repeat an earlier file keep no hash (the migration keeps it on the first one only) |
 | **INV-PUR-9** | An ATCUD, when given, is unique per owner among Purchase invoices. It is stored trimmed, in upper case and without spaces, and must look like `<validation code of 8+ letters or digits>-<number>`; `0` means none. | `Svc` (400 for a malformed one, 409 naming the saved invoice) + `DB` unique `(user_id, atcud)` | ✅ (#17) |
-| **INV-PUR-10** | When a Purchase invoice has an invoice total (> 0, at most 2 decimals), its lines add up to it within €0.01, unless the owner confirmed the difference with a note (1–500 characters), which is kept. Without an invoice total nothing is checked. | `Svc` (400 with the two amounts) | ⏳ #110 |
+| **INV-PUR-10** | When a Purchase invoice has an invoice total (> 0, at most 2 decimals), its lines add up to it within €0.01, unless the owner confirmed the difference with a note (1–500 characters), which is kept. Without an invoice total nothing is checked. | `Svc` (400 with the two amounts) + `DB` check (> 0) | ✅ #110 |
 
 ## Invoice Capture (process rules)
 

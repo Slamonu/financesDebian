@@ -20,6 +20,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -74,6 +75,14 @@ public class InvoiceProductDocument {
     /** The invoice's ATCUD, normalised, when known; unique per account (#17). */
     @Column(name = "ATCUD", length = 100)
     private String atcud;
+
+    /** The total printed on the invoice, when known; its lines add up to it unless a difference was confirmed (#110). */
+    @Column(name = "INVOICE_TOTAL", precision = 12, scale = 2)
+    private BigDecimal invoiceTotal;
+
+    /** Why the lines don't add up to {@link #invoiceTotal}, when the owner confirmed that they don't (#110). */
+    @Column(name = "TOTAL_MISMATCH_NOTE", length = 500)
+    private String totalMismatchNote;
 
     /** Up to the 20 MB upload limit; only shapes the table Hibernate creates in tests (prod: Flyway BYTEA). */
     @Basic(fetch = FetchType.LAZY)

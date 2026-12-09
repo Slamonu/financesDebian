@@ -1970,6 +1970,24 @@ tfoot td {
     gap: 12px;
 }
 
+/* #110: the lines checked against the invoice total, and the confirmation of a difference. */
+.invoice-total-check,
+.invoice-total-mismatch {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.invoice-total-check[hidden],
+.invoice-total-mismatch[hidden] {
+    display: none;
+}
+
+.invoice-total-mismatch textarea {
+    width: 100%;
+    resize: vertical;
+}
+
 .invoice-product-row {
     min-width: 0;
     display: grid;
