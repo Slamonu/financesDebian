@@ -501,3 +501,122 @@ test.describe("invoice total", () => {
         await expect(page.locator("#invoiceTotalCheck")).toBeHidden();
     });
 });
+
+// Issue #111: a line read before at the same vendor is filled in with the product it was linked to.
+test.describe("product links per vendor", () => {
+    const draftLine = (productName, finalAmount) => ({
+        sourceId: productName, productName, quantity: 1, unit: "un.", unitPrice: finalAmount, finalAmount,
+        confidence: 0.9, needsReview: false, reviewReasons: []
+    });
+
+    async function extractDraft(page, lineItems) {
+        await page.route("**/api/invoices/import-draft", route => route.fulfill({
+            status: 200, contentType: "application/json", body: JSON.stringify({
+                originalFilename: "talao.pdf", contentType: "application/pdf", sourceType: "OCR",
+                merchant: "Mercadona", merchantNif: null, invoiceDate: "2025-08-31", currency: "EUR", total: null,
+                taxes: [], lineItems, reviewRequired: false, reviewReasons: [], validationMessages: [], warnings: [],
+                overallConfidence: 0.9, rawOcrText: "", atcud: null, duplicateOf: null
+            })
+        }));
+        await page.locator("#invoiceProductFile").setInputFiles({name: "talao.pdf", mimeType: "application/pdf", buffer: MINIMAL_PDF});
+        await page.locator("#extractInvoiceImportDraft").click();
+        await expect(page.locator("#invoiceImportDraftPanel")).toBeVisible();
+    }
+
+    /** Answers the link lookup for a vendor with the given links, and records the texts asked about. */
+    async function links(page, vendorId, found) {
+        const asked = [];
+        await page.route(`**/api/vendors/${vendorId}/product-links**`, route => {
+            const names = new URL(route.request().url()).searchParams.getAll("names");
+            asked.push(...names);
+            return route.fulfill({
+                status: 200, contentType: "application/json",
+                body: JSON.stringify(names.filter(name => found[name]).map(name => ({sourceName: name, ...found[name]})))
+            });
+        });
+        return asked;
+    }
+
+    const useDraft = page => page.locator("#applyInvoiceImportDraft").click();
+
+    test("applying the draft fills in the product linked before at the chosen vendor", async ({page}) => {
+        await links(page, 10, {"1 BATATA FRITA LIGHT": {productId: 101, productName: "Banana"}});
+        await page.locator("#invoiceProductVendor").selectOption("10");
+        await extractDraft(page, [draftLine("1 BATATA FRITA LIGHT", 1.15)]);
+        await useDraft(page);
+
+        await expect(field(productRows(page).first(), "name")).toHaveValue("Banana");
+    });
+
+    test("a line filled in from a link says so", async ({page}) => {
+        await links(page, 10, {"1 BATATA FRITA LIGHT": {productId: 101, productName: "Banana"}});
+        await page.locator("#invoiceProductVendor").selectOption("10");
+        await extractDraft(page, [draftLine("1 BATATA FRITA LIGHT", 1.15)]);
+        await useDraft(page);
+
+        await expect(productRows(page).first().locator("[data-linked-hint]")).toHaveText("Linked before: 1 BATATA FRITA LIGHT");
+    });
+
+    test("the lookup asks about every line read from the invoice", async ({page}) => {
+        const asked = await links(page, 10, {});
+        await page.locator("#invoiceProductVendor").selectOption("10");
+        await extractDraft(page, [draftLine("1 BATATA FRITA LIGHT", 1.15), draftLine("1 PANADOS FRANGO", 4.07)]);
+        await useDraft(page);
+
+        await expect.poll(() => asked).toEqual(["1 BATATA FRITA LIGHT", "1 PANADOS FRANGO"]);
+    });
+
+    test("a line without a link keeps the text read", async ({page}) => {
+        await links(page, 10, {});
+        await page.locator("#invoiceProductVendor").selectOption("10");
+        await extractDraft(page, [draftLine("1 PANADOS FRANGO", 4.07)]);
+        await useDraft(page);
+
+        await expect(productRows(page).first().locator("[data-linked-hint]")).toHaveCount(0);
+        await expect(field(productRows(page).first(), "name")).toHaveValue("1 PANADOS FRANGO");
+    });
+
+    test("choosing the vendor after applying the draft fills in its links", async ({page}) => {
+        await links(page, 20, {"1 BATATA FRITA LIGHT": {productId: 101, productName: "Banana"}});
+        await extractDraft(page, [draftLine("1 BATATA FRITA LIGHT", 1.15)]);
+        await useDraft(page);
+        await page.locator("#invoiceProductVendor").selectOption("20");
+
+        await expect(field(productRows(page).first(), "name")).toHaveValue("Banana");
+    });
+
+    test("a line you already renamed is not overwritten", async ({page}) => {
+        await links(page, 20, {"1 BATATA FRITA LIGHT": {productId: 101, productName: "Banana"}});
+        await extractDraft(page, [draftLine("1 BATATA FRITA LIGHT", 1.15)]);
+        await useDraft(page);
+        await field(productRows(page).first(), "name").fill("Batatas fritas");
+        await page.locator("#invoiceProductVendor").selectOption("20");
+
+        await expect(field(productRows(page).first(), "name")).toHaveValue("Batatas fritas");
+    });
+
+    test("saving sends the text read for each draft line", async ({page, api}) => {
+        await links(page, 10, {"1 BATATA FRITA LIGHT": {productId: 101, productName: "Banana"}});
+        await page.locator("#invoiceProductVendor").selectOption("10");
+        await extractDraft(page, [draftLine("1 BATATA FRITA LIGHT", 1.15)]);
+        await useDraft(page);
+        await expect(field(productRows(page).first(), "name")).toHaveValue("Banana");
+        await page.locator('#invoiceProductRowsForm [type="submit"]').click();
+
+        await expect(page.locator("#invoiceProductsStatus")).toHaveClass(/is-success/);
+        const [upload] = api.requestsTo("POST", "/api/invoice-products");
+        expect(JSON.parse(multipartFields(upload.raw).products)[0].sourceName).toBe("1 BATATA FRITA LIGHT");
+    });
+
+    test("a line added by hand sends no text read", async ({page, api}) => {
+        await page.locator("#invoiceProductFile").setInputFiles({name: "talao.pdf", mimeType: "application/pdf", buffer: MINIMAL_PDF});
+        await page.locator("#invoiceProductVendor").selectOption("10");
+        await page.locator("#invoiceProductPurchaseDate").fill("2026-03-01");
+        await fillLine(productRows(page).first(), {name: "Banana", unit: "kg", quantity: "1.9", unitPrice: "1.29"});
+        await page.locator('#invoiceProductRowsForm [type="submit"]').click();
+
+        await expect(page.locator("#invoiceProductsStatus")).toHaveClass(/is-success/);
+        const [upload] = api.requestsTo("POST", "/api/invoice-products");
+        expect(JSON.parse(multipartFields(upload.raw).products)[0].sourceName).toBeUndefined();
+    });
+});

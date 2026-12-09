@@ -71,7 +71,7 @@ class InvoiceProductDocumentServiceTest {
     private final ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
     private final InvoiceProductDocumentService service = new InvoiceProductDocumentService(
             currentUserService, documentRepository, unitService, vendorService, productRepository, expenseRepository,
-            changeHistoryService, new PurchaseInvoiceDuplicates(documentRepository));
+            changeHistoryService, new PurchaseInvoiceDuplicates(documentRepository), mock(ProductLinkService.class));
     private static final long DOCUMENT_ID = 501L;
     private final List<InvoiceProductDocument> savedDocuments = new ArrayList<>();
 
