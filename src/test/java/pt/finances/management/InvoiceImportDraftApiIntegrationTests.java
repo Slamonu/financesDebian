@@ -86,7 +86,7 @@ class InvoiceImportDraftApiIntegrationTests {
         @Bean
         @Primary
         InvoiceImportDraftService invoiceImportDraftService() {
-            return new InvoiceImportDraftService(null, null, null) {
+            return new InvoiceImportDraftService(null, null, null, null) {
                 @Override
                 public InvoiceImportDraftDTO createDraft(MultipartFile file) {
                     return new InvoiceImportDraftDTO(

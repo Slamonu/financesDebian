@@ -25,6 +25,8 @@ import pt.finances.management.invoice.model.TaxBreakdown;
 import pt.finances.management.invoice.model.ValidationResult;
 import pt.finances.management.invoice.model.WarningCode;
 import pt.finances.management.invoice.model.WarningSeverity;
+import pt.finances.management.invoice.processing.FiscalDataExtractionService;
+import pt.finances.management.invoice.processing.FiscalExtractionResult;
 import pt.finances.management.entity.User;
 import pt.finances.management.repository.InvoiceProductDocumentRepository;
 import pt.finances.management.repository.PurchaseInvoiceMatch;
@@ -37,6 +39,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -47,8 +50,16 @@ class InvoiceImportDraftServiceTest {
     private final InvoiceProductListingService listingService = mock(InvoiceProductListingService.class);
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
     private final InvoiceProductDocumentRepository documentRepository = mock(InvoiceProductDocumentRepository.class);
+    private final FiscalDataExtractionService fiscalDataExtractionService = mock(FiscalDataExtractionService.class);
     private final InvoiceImportDraftService service = new InvoiceImportDraftService(
-            listingService, currentUserService, new PurchaseInvoiceDuplicates(documentRepository));
+            listingService, fiscalDataExtractionService, currentUserService, new PurchaseInvoiceDuplicates(documentRepository));
+
+    /* Reads QR text the way the app does, to build the fiscal data a draft gets (#109). */
+    private final FiscalDataExtractionService qrReader = new FiscalDataExtractionService(1, "220");
+
+    /* The fiscal QR code of a real Mercadona receipt: total 19.54, VAT 2.07 (#109). */
+    private static final String FISCAL_QR = "A:514038942*B:123456789*C:PT*D:FS*E:N*F:20250831*G:FS 70280142025001/037113"
+            + "*H:JJ956W3K-037113*I1:PT*I3:11.41*I4:0.68*I7:6.06*I8:1.39*N:2.07*O:19.54*Q:uWHJ*R:2794";
 
     @Test
     void mapsDocumentFieldsToDraft() {
@@ -172,6 +183,162 @@ class InvoiceImportDraftServiceTest {
                 9L, "Mercadona Paços de Ferreira", LocalDate.of(2026, 11, 30), "SAME_ATCUD"));
     }
 
+    // ---- #109: the fiscal QR code is the source of the header values; OCR never overrides it
+
+    @Test
+    void draftTakesTheTotalFromTheFiscalQr() {
+        assertThat(qrDraft().total()).isEqualByComparingTo("19.54");
+    }
+
+    @Test
+    void draftTakesTheVatTotalFromTheFiscalQr() {
+        assertThat(qrDraft().taxTotal()).isEqualByComparingTo("2.07");
+    }
+
+    @Test
+    void draftTakesTheMerchantNifFromTheFiscalQr() {
+        assertThat(qrDraft().merchantNif()).isEqualTo("514038942");
+    }
+
+    @Test
+    void draftTakesTheCustomerNifFromTheFiscalQr() {
+        assertThat(qrDraft().customerNif()).isEqualTo("123456789");
+    }
+
+    @Test
+    void draftKeepsTheOcrCustomerNifWhenTheQrNamesTheFinalConsumer() {
+        assertThat(qrDraft(FISCAL_QR.replace("B:123456789", "B:999999990")).customerNif()).isEqualTo("999888777");
+    }
+
+    @Test
+    void draftTakesTheInvoiceNumberFromTheFiscalQr() {
+        assertThat(qrDraft().invoiceNumber()).isEqualTo("FS 70280142025001/037113");
+    }
+
+    @Test
+    void draftTakesTheInvoiceDateFromTheFiscalQr() {
+        assertThat(qrDraft().invoiceDate()).isEqualTo("2025-08-31");
+    }
+
+    @Test
+    void draftTakesTheAtcudFromTheFiscalQr() {
+        assertThat(qrDraft().atcud()).isEqualTo("JJ956W3K-037113");
+    }
+
+    @Test
+    void draftSaysTheHeaderValuesCameFromTheFiscalQr() {
+        assertThat(qrDraft().warnings()).contains("Header values were taken from the invoice's fiscal QR code.");
+    }
+
+    @Test
+    void draftWarnsWhenOcrReadADifferentTotalThanTheQr() {
+        assertThat(qrDraft().warnings()).contains("Total: OCR read 12.30, the fiscal QR code says 19.54. The QR code value is used.");
+    }
+
+    @Test
+    void draftWarnsWhenOcrReadADifferentMerchantNifThanTheQr() {
+        assertThat(qrDraft().warnings())
+                .contains("Merchant NIF: OCR read 501234567, the fiscal QR code says 514038942. The QR code value is used.");
+    }
+
+    @Test
+    void draftDoesNotWarnAboutAValueOcrReadTheSameAsTheQr() {
+        assertThat(qrDraft(FISCAL_QR.replace("A:514038942", "A:501234567")).warnings())
+                .noneMatch(warning -> warning.startsWith("Merchant NIF:"));
+    }
+
+    @Test
+    void draftSaysWhenNoFiscalQrCouldBeRead() {
+        assertThat(service.toDraft(receipt(), extraction(), qrReader.fromQrText(null, "")).warnings())
+                .contains("No fiscal QR code could be read: every header value comes from OCR, so check them against the invoice.");
+    }
+
+    @Test
+    void draftKeepsTheOcrTotalWhenNoFiscalQrCouldBeRead() {
+        assertThat(service.toDraft(receipt(), extraction(), qrReader.fromQrText(null, "")).total()).isEqualByComparingTo("12.30");
+    }
+
+    @Test
+    void creatingADraftReadsTheFiscalQrOfTheUploadedFile() {
+        assertThat(createDraftWithFiscalQr().total()).isEqualByComparingTo("19.54");
+    }
+
+    @Test
+    void aDraftWithTheQrAtcudAlreadySavedPointsToTheSavedInvoice() {
+        when(documentRepository.findSavedWithAtcud(1L, "JJ956W3K-037113"))
+                .thenReturn(List.of(new PurchaseInvoiceMatch(9L, "Mercadona Paços de Ferreira", LocalDate.of(2025, 8, 31))));
+
+        assertThat(createDraftWithFiscalQr().duplicateOf()).isEqualTo(new DuplicatePurchaseInvoiceDTO(
+                9L, "Mercadona Paços de Ferreira", LocalDate.of(2025, 8, 31), "SAME_ATCUD"));
+    }
+
+    // ---- #109: the lines are checked against the total, and VAT summary rows don't pass as products
+
+    @Test
+    void draftNeedsReviewWhenItsLinesDoNotAddUpToTheTotal() {
+        assertThat(qrDraft().reviewReasons()).contains("The lines add up to 10.00, but the invoice total is 19.54.");
+    }
+
+    @Test
+    void draftWhoseLinesAddUpToTheTotalHasNoLineTotalReason() {
+        assertThat(qrDraft(FISCAL_QR.replace("O:19.54", "O:10.00")).reviewReasons())
+                .noneMatch(reason -> reason.startsWith("The lines add up to"));
+    }
+
+    @Test
+    void aLineThatLooksLikeAVatSummaryRowIsFlagged() {
+        assertThat(lineReasons("B 6% 11,41 0,68 12,09")).contains("Looks like a row of the VAT summary, not a product");
+    }
+
+    @Test
+    void aVatSummaryRowGarbledByOcrIsFlagged() {
+        assertThat(lineReasons("B Of 44")).contains("Looks like a row of the VAT summary, not a product");
+    }
+
+    @Test
+    void aVatSummaryRowAfterAStrayBarIsFlagged() {
+        assertThat(lineReasons("| D 23% 6,06 1,39 7,45")).contains("Looks like a row of the VAT summary, not a product");
+    }
+
+    @Test
+    void aProductLineIsNotFlaggedAsAVatSummaryRow() {
+        assertThat(lineReasons("1 PANADOS FRANGO")).doesNotContain("Looks like a row of the VAT summary, not a product");
+    }
+
+    @Test
+    void aProductWithAPercentageInItsNameIsNotFlaggedAsAVatSummaryRow() {
+        assertThat(lineReasons("IOGURTE GREGO 0% GORDURA")).doesNotContain("Looks like a row of the VAT summary, not a product");
+    }
+
+    @Test
+    void aLineFlaggedAsAVatSummaryRowNeedsReview() {
+        assertThat(service.toDraft(receipt(), extraction(null, "B Of 44")).lineItems())
+                .singleElement()
+                .returns(true, from(InvoiceImportLineItemDraftDTO::needsReview));
+    }
+
+    private List<String> lineReasons(String lineName) {
+        return service.toDraft(receipt(), extraction(null, lineName)).lineItems().get(0).reviewReasons();
+    }
+
+    private InvoiceImportDraftDTO qrDraft() {
+        return qrDraft(FISCAL_QR);
+    }
+
+    private InvoiceImportDraftDTO qrDraft(String qrText) {
+        return service.toDraft(receipt(), extraction(), qrReader.fromQrText(qrText, ""));
+    }
+
+    private InvoiceImportDraftDTO createDraftWithFiscalQr() {
+        User owner = new User();
+        owner.setId(1L);
+        when(currentUserService.getAccountOwner()).thenReturn(owner);
+        MockMultipartFile file = receipt();
+        when(listingService.extractProductListing(file)).thenReturn(extraction());
+        when(fiscalDataExtractionService.extract(any(), any())).thenReturn(qrReader.fromQrText(FISCAL_QR, ""));
+        return service.createDraft(file);
+    }
+
     private InvoiceImportDraftDTO createDraft(String atcud) {
         User owner = new User();
         owner.setId(1L);
@@ -201,6 +368,10 @@ class InvoiceImportDraftServiceTest {
     }
 
     private InvoiceExtractionResult extraction(String atcud) {
+        return extraction(atcud, "Coffee beans");
+    }
+
+    private InvoiceExtractionResult extraction(String atcud, String lineName) {
         return new InvoiceExtractionResult(
                 "invoice-extraction-v1",
                 new DocumentData("INVOICE", "FT 2026/42", null, "2026-09-27", null, null, "EUR", "pt-PT"),
@@ -221,7 +392,7 @@ class InvoiceImportDraftServiceTest {
                 List.of(new LineItem(
                         "line-1",
                         "product",
-                        "Coffee beans",
+                        lineName,
                         new BigDecimal("2"),
                         "kg",
                         null,
@@ -235,8 +406,8 @@ class InvoiceImportDraftServiceTest {
                         List.of(),
                         null,
                         null,
-                        "Coffee beans",
-                        "Coffee beans",
+                        lineName,
+                        lineName,
                         null,
                         null,
                         null,
