@@ -49,6 +49,7 @@ public class InvoiceProductDocumentService {
     private final ExpenseRepository expenseRepository;
     private final ChangeHistoryService changeHistoryService;
     private final PurchaseInvoiceDuplicates purchaseInvoiceDuplicates;
+    private final ProductLinkService productLinkService;
 
     public InvoiceProductDocumentService(CurrentUserService currentUserService,
                                          InvoiceProductDocumentRepository documentRepository,
@@ -57,7 +58,8 @@ public class InvoiceProductDocumentService {
                                          ProductRepository productRepository,
                                          ExpenseRepository expenseRepository,
                                          ChangeHistoryService changeHistoryService,
-                                         PurchaseInvoiceDuplicates purchaseInvoiceDuplicates) {
+                                         PurchaseInvoiceDuplicates purchaseInvoiceDuplicates,
+                                         ProductLinkService productLinkService) {
         this.currentUserService = currentUserService;
         this.documentRepository = documentRepository;
         this.unitService = unitService;
@@ -66,6 +68,7 @@ public class InvoiceProductDocumentService {
         this.expenseRepository = expenseRepository;
         this.changeHistoryService = changeHistoryService;
         this.purchaseInvoiceDuplicates = purchaseInvoiceDuplicates;
+        this.productLinkService = productLinkService;
     }
 
     @Transactional(readOnly = true)
@@ -149,7 +152,10 @@ public class InvoiceProductDocumentService {
             InvoiceProductLineRequestDTO request = normalizedProducts.get(index);
             InvoiceProduct product = new InvoiceProduct();
             product.setDocument(document);
-            product.setProduct(resolveCatalogProduct(user, request));
+            Product catalogProduct = resolveCatalogProduct(user, request);
+            product.setProduct(catalogProduct);
+            // A draft line linked to the catalog teaches which product its text is at this vendor (#111).
+            productLinkService.remember(user, vendor, request.getSourceName(), catalogProduct);
             product.setLineNumber(index + 1);
             product.setName(request.getName());
             product.setQuantity(request.getQuantity());
@@ -258,6 +264,8 @@ public class InvoiceProductDocumentService {
             product.setName(normalizeRequiredText(product.getName(), 255, "Product name is required"));
             product.setUnit(normalizeRequiredUnit(product.getUnit(), unitsByNormalizedName));
             product.setNotes(normalizeOptionalText(product.getNotes(), 255, "Product notes must be 255 characters or fewer"));
+            product.setSourceName(normalizeOptionalText(product.getSourceName(), 255,
+                    "The text read for a product must be 255 characters or fewer"));
             product.setQuantity(requirePositive(product.getQuantity(), "Product quantity is required", "Product quantity must be greater than zero"));
             product.setUnitPrice(requirePositive(product.getUnitPrice(), "Product unit price is required", "Product unit price must be greater than zero"));
             product.setDiscountAmount(normalizeDiscountAmount(product));

@@ -72,6 +72,7 @@
         applyDraftButton.addEventListener("click", applyImportDraftProducts);
     }
     rowsForm.addEventListener("submit", saveInvoiceProducts);
+    vendorSelect.addEventListener("change", applyProductLinks);
     rowsForm.addEventListener("input", updateTotalCheck);
     if (invoiceTotalInput) {
         invoiceTotalInput.addEventListener("input", updateTotalCheck);
@@ -163,6 +164,9 @@
         }
         const row = document.createElement("article");
         row.className = "invoice-product-row";
+        if (product && product.sourceName) {
+            row.dataset.sourceName = product.sourceName;
+        }
         row.innerHTML = `
             <div class="invoice-product-row-header">
                 <h3>${escapeHtml(t("invoiceProductsProduct", "Product"))}</h3>
@@ -331,6 +335,7 @@
         }
         rows.replaceChildren();
         lineItems.forEach(item => addProductRow(productFromDraftItem(item)));
+        applyProductLinks();
         setStatus(t("invoiceImportDraftApplied", "Extracted products copied into editable rows. Review before saving."), "success");
     }
 
@@ -347,6 +352,8 @@
         ].filter(Boolean).join(" | ");
         return {
             name: item.productName || "",
+            // The text read stays with the line, so saving teaches which product it is at this vendor (#111).
+            sourceName: item.productName || null,
             quantity: quantity,
             unit: matchingUnit(item.unit),
             unitPrice: unitPrice != null ? unitPrice : (quantity && grossAmount != null ? Math.round((grossAmount / quantity + Number.EPSILON) * 10000) / 10000 : null),
@@ -651,15 +658,19 @@
     function collectProducts() {
         return Array.from(rows.querySelectorAll(".invoice-product-row"))
                 .map(row => ({
-                    name: stringValue(row, "name"),
-                    quantity: numberValue(row, "quantity"),
-                    unit: stringValue(row, "unit"),
-                    unitPrice: numberValue(row, "unitPrice"),
-                    discountAmount: numberValue(row, "discountAmount"),
-                    totalPrice: calculatedRowTotal(row),
-                    notes: stringValue(row, "notes")
+                    row,
+                    product: {
+                        name: stringValue(row, "name"),
+                        quantity: numberValue(row, "quantity"),
+                        unit: stringValue(row, "unit"),
+                        unitPrice: numberValue(row, "unitPrice"),
+                        discountAmount: numberValue(row, "discountAmount"),
+                        totalPrice: calculatedRowTotal(row),
+                        notes: stringValue(row, "notes")
+                    }
                 }))
-                .filter(product => Object.values(product).some(value => value !== null && value !== ""));
+                .filter(({product}) => Object.values(product).some(value => value !== null && value !== ""))
+                .map(({row, product}) => row.dataset.sourceName ? {...product, sourceName: row.dataset.sourceName} : product);
     }
 
     async function loadDocuments() {
@@ -1130,6 +1141,49 @@
         }
         const value = Number(raw.replace(",", "."));
         return Number.isFinite(value) ? value : null;
+    }
+
+    /**
+     * Fills in the lines read from the invoice with the products they were linked to before at the chosen vendor
+     * (#111), and marks them. A line whose name you already changed is left alone; a failed lookup changes nothing.
+     */
+    async function applyProductLinks() {
+        const vendorId = vendorSelect.value;
+        const candidates = Array.from(rows.querySelectorAll(".invoice-product-row"))
+                .filter(row => row.dataset.sourceName && !row.dataset.linkApplied
+                        && stringValue(row, "name") === row.dataset.sourceName.trim());
+        const token = window.financeAuth && window.financeAuth.getToken();
+        if (!vendorId || !candidates.length || !token) {
+            return;
+        }
+        const query = new URLSearchParams();
+        candidates.forEach(row => query.append("names", row.dataset.sourceName));
+        try {
+            const response = await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/product-links?${query}`, {
+                headers: {"Authorization": `Bearer ${token}`}
+            });
+            const body = response.ok ? await readResponseBody(response) : null;
+            if (!Array.isArray(body) || vendorSelect.value !== vendorId) {
+                return;
+            }
+            const productsBySource = new Map(body.map(link => [link.sourceName, link.productName]));
+            candidates.forEach(row => {
+                const productName = productsBySource.get(row.dataset.sourceName);
+                const nameInput = row.querySelector('[data-product-field="name"]');
+                if (!productName || !nameInput || nameInput.value.trim() !== row.dataset.sourceName.trim()) {
+                    return;
+                }
+                nameInput.value = productName;
+                row.dataset.linkApplied = "true";
+                const hint = document.createElement("p");
+                hint.className = "invoice-product-linked-hint";
+                hint.dataset.linkedHint = "";
+                hint.textContent = t("invoiceProductsLinkedBefore", "Linked before: {source}").replace("{source}", row.dataset.sourceName);
+                row.querySelector(".invoice-product-row-header").after(hint);
+            });
+        } catch (error) {
+            // Only a suggestion: without it the lines keep the text read.
+        }
     }
 
     /**

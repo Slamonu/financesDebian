@@ -28,6 +28,7 @@ public class DemoDataEraser {
             "delete from InvoiceProduct l where l.document.id in "
                     + "(select d.id from InvoiceProductDocument d where d.user = :owner)",
             "delete from InvoiceProductDocument d where d.user = :owner",
+            "delete from ProductLink l where l.user = :owner",
             "delete from Product p where p.user = :owner",
             "delete from Vendor v where v.user = :owner",
             "delete from FinanceCategory c where c.user = :owner and c.parentCategory is not null",

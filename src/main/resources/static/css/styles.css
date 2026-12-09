@@ -1983,6 +1983,12 @@ tfoot td {
     display: none;
 }
 
+.invoice-product-linked-hint {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+}
+
 .invoice-total-mismatch textarea {
     width: 100%;
     resize: vertical;

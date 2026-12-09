@@ -40,4 +40,8 @@ public class InvoiceProductLineRequestDTO {
 
     @Size(max = 255)
     private String notes;
+
+    /** The line text as read from the invoice, when the line came from an import draft (#111). */
+    @Size(max = 255)
+    private String sourceName;
 }
