@@ -41,6 +41,25 @@ public record InvoiceImportDraftDTO(
         warnings = warnings == null ? List.of() : List.copyOf(warnings);
     }
 
+    /** This draft with the header values the invoice's fiscal QR code gives (#109). */
+    public InvoiceImportDraftDTO withFiscalValues(String merchantNif, String customerNif, String invoiceNumber,
+                                                  String invoiceDate, BigDecimal subtotal, BigDecimal taxTotal,
+                                                  BigDecimal total, String atcud, List<String> warnings) {
+        return new InvoiceImportDraftDTO(originalFilename, contentType, sourceType, merchant, merchantNif, customerName,
+                customerNif, invoiceNumber, invoiceDate, transactionDate, currency, subtotal, discountTotal, taxTotal, total,
+                amountPaid, taxes, lineItems, reviewRequired, reviewReasons, validationMessages, warnings,
+                overallConfidence, rawOcrText, atcud, duplicateOf);
+    }
+
+    /** This draft with its lines and review state after the line checks (#109). */
+    public InvoiceImportDraftDTO withLineChecks(List<InvoiceImportLineItemDraftDTO> lineItems, boolean reviewRequired,
+                                                List<String> reviewReasons) {
+        return new InvoiceImportDraftDTO(originalFilename, contentType, sourceType, merchant, merchantNif, customerName,
+                customerNif, invoiceNumber, invoiceDate, transactionDate, currency, subtotal, discountTotal, taxTotal, total,
+                amountPaid, taxes, lineItems, reviewRequired, reviewReasons, validationMessages, warnings,
+                overallConfidence, rawOcrText, atcud, duplicateOf);
+    }
+
     /** This draft, saying which saved purchase invoice it duplicates (or none). */
     public InvoiceImportDraftDTO withDuplicateOf(DuplicatePurchaseInvoiceDTO duplicate) {
         return new InvoiceImportDraftDTO(originalFilename, contentType, sourceType, merchant, merchantNif, customerName,

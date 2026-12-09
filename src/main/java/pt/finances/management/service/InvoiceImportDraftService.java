@@ -19,6 +19,8 @@ import pt.finances.management.invoice.model.ReviewInfo;
 import pt.finances.management.invoice.model.ReviewState;
 import pt.finances.management.invoice.model.TaxBreakdown;
 import pt.finances.management.invoice.model.ValidationResult;
+import pt.finances.management.invoice.processing.FiscalDataExtractionService;
+import pt.finances.management.invoice.processing.FiscalExtractionResult;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -32,13 +34,16 @@ public class InvoiceImportDraftService {
     private static final double LINE_ITEM_REVIEW_CONFIDENCE_THRESHOLD = 0.75;
 
     private final InvoiceProductListingService invoiceProductListingService;
+    private final FiscalDataExtractionService fiscalDataExtractionService;
     private final CurrentUserService currentUserService;
     private final PurchaseInvoiceDuplicates purchaseInvoiceDuplicates;
 
     public InvoiceImportDraftService(InvoiceProductListingService invoiceProductListingService,
+                                     FiscalDataExtractionService fiscalDataExtractionService,
                                      CurrentUserService currentUserService,
                                      PurchaseInvoiceDuplicates purchaseInvoiceDuplicates) {
         this.invoiceProductListingService = invoiceProductListingService;
+        this.fiscalDataExtractionService = fiscalDataExtractionService;
         this.currentUserService = currentUserService;
         this.purchaseInvoiceDuplicates = purchaseInvoiceDuplicates;
     }
@@ -51,12 +56,26 @@ public class InvoiceImportDraftService {
         // Hashed before extraction, which copies the upload to a temporary folder.
         String fileSha256 = PurchaseInvoiceFingerprints.sha256Hex(file);
         InvoiceExtractionResult extraction = invoiceProductListingService.extractProductListing(file);
-        InvoiceImportDraftDTO draft = toDraft(file, extraction);
+        // The fiscal QR code's values are exact; they replace what OCR read (#109).
+        FiscalExtractionResult fiscal = fiscalDataExtractionService.extract(file, extraction.rawText());
+        InvoiceImportDraftDTO draft = toDraft(file, extraction, fiscal);
         Long userId = currentUserService.getAccountOwner().getId();
         return draft.withDuplicateOf(purchaseInvoiceDuplicates.find(userId, fileSha256, draft.atcud()).orElse(null));
     }
 
     InvoiceImportDraftDTO toDraft(MultipartFile file, InvoiceExtractionResult extraction) {
+        return toDraft(file, extraction, null);
+    }
+
+    /**
+     * The draft OCR gives, with the fiscal QR code's values over it (none when {@code fiscal} is null) and its lines
+     * checked against the total (#109).
+     */
+    InvoiceImportDraftDTO toDraft(MultipartFile file, InvoiceExtractionResult extraction, FiscalExtractionResult fiscal) {
+        return DraftLineChecks.apply(FiscalQrDraftValues.apply(ocrDraft(file, extraction), fiscal));
+    }
+
+    private InvoiceImportDraftDTO ocrDraft(MultipartFile file, InvoiceExtractionResult extraction) {
         DocumentData document = extraction.document();
         PartyData merchant = extraction.merchant();
         PartyData customer = extraction.customer();
