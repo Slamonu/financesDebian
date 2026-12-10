@@ -257,6 +257,19 @@ It writes `benchmark-results/draft-<date-time>/`:
 A draft line matches a saved line when their totals are equal to the cent (each saved line is matched once). The
 correct total is the sum of the saved lines.
 
+**Photos (#113).** A receipt is found by its SHA-256 first, then by its name without the extension, so a photo named like
+the scan of the same receipt (`Image_20260805_0101.jpg` for `Image_20260805_0101.pdf`) is compared with the purchase
+invoice saved for the scan. `docs/benchmark/make_photo_set.py` makes such photos from the scans, always the same for the
+same seed: the receipt on a table, turned a little and seen at an angle, with uneven light, a soft shadow, a little blur
+and JPEG compression, a quarter stored sideways with an EXIF orientation as phones do. They stand in for real photos
+until there are enough of those (a receipt imported as a photo is saved with the photo's SHA-256, so it joins the
+benchmark by itself). Creases, glare and colour aren't imitated.
+
+```powershell
+python docs\benchmark\make_photo_set.py invoices\treated invoices\photos-synthetic   # needs Pillow and NumPy
+.\mvnw.cmd test -Dtest=DraftBenchmarkRunnerTest -Ddraft.benchmark.enabled=true -Ddraft.benchmark.input-dir=invoices/photos-synthetic
+```
+
 ## Production Profile
 
 The production profile is configured in `src/main/resources/application-prod.properties`.
