@@ -990,6 +990,18 @@ tfoot td {
     padding: 0 12px;
 }
 
+.take-photo-action {
+    justify-self: start;
+    margin-top: 6px;
+}
+
+/* Take photo opens the phone's camera (#113); with a mouse, the file field above does the same job. */
+@media (hover: hover) and (pointer: fine) {
+    .take-photo-action {
+        display: none;
+    }
+}
+
 .clipboard-fallback {
     position: fixed;
     left: -9999px;

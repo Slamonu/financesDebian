@@ -4,6 +4,8 @@
     const form = document.getElementById("invoiceProductsForm");
     const rowsForm = document.getElementById("invoiceProductRowsForm");
     const fileInput = document.getElementById("invoiceProductFile");
+    const photoInput = document.getElementById("invoiceProductPhoto");
+    const takePhotoButton = document.getElementById("takeInvoicePhoto");
     const preview = document.getElementById("invoiceProductPreview");
     const rows = document.getElementById("invoiceProductRows");
     const addRowButton = document.getElementById("addInvoiceProductRow");
@@ -64,6 +66,10 @@
         hideDraftPanel();
         renderPreview(fileInput.files && fileInput.files[0]);
     });
+    if (takePhotoButton && photoInput) {
+        takePhotoButton.addEventListener("click", () => photoInput.click());
+        photoInput.addEventListener("change", useTakenPhoto);
+    }
     addRowButton.addEventListener("click", () => addProductRow());
     if (extractDraftButton) {
         extractDraftButton.addEventListener("click", extractImportDraft);
@@ -1268,11 +1274,27 @@
         return token;
     }
 
+    /* A photo from the phone's camera (#113) becomes the invoice's file, as if it had been chosen there. */
+    function useTakenPhoto() {
+        const photo = photoInput.files && photoInput.files[0];
+        if (!photo) {
+            return;
+        }
+        const files = new DataTransfer();
+        files.items.add(photo);
+        fileInput.files = files.files;
+        photoInput.value = "";
+        fileInput.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+
     function setSaving(saving) {
         rowsForm.querySelectorAll("button, input, select").forEach(element => {
             element.disabled = saving;
         });
         fileInput.disabled = saving;
+        if (takePhotoButton) {
+            takePhotoButton.disabled = saving;
+        }
         if (extractDraftButton) {
             extractDraftButton.disabled = saving;
         }

@@ -14,6 +14,8 @@ import pt.finances.management.invoice.model.TextToken;
 import pt.finances.management.invoice.model.VisualLine;
 import pt.finances.management.invoice.model.WarningCode;
 import pt.finances.management.invoice.model.WarningSeverity;
+import pt.finances.management.invoice.ocr.ExifOrientation;
+import pt.finances.management.invoice.ocr.NormalizedPhoto;
 import pt.finances.management.invoice.ocr.OcrAttempt;
 import pt.finances.management.invoice.ocr.OcrAttemptEvidence;
 import pt.finances.management.invoice.ocr.OcrAttemptScorer;
@@ -25,6 +27,7 @@ import pt.finances.management.invoice.ocr.OcrRegion;
 import pt.finances.management.invoice.ocr.PageImage;
 import pt.finances.management.invoice.ocr.PreprocessedImage;
 import pt.finances.management.invoice.ocr.RegionOcrOptions;
+import pt.finances.management.invoice.ocr.ReceiptPhotoNormalizer;
 import pt.finances.management.invoice.ocr.RegionPurpose;
 import pt.finances.management.invoice.ocr.SemanticOcrRegionPlanner;
 import pt.finances.management.invoice.ocr.TesseractTsvParser;
@@ -34,6 +37,9 @@ import pt.finances.management.invoice.parser.InvoiceExtractionParser;
 import pt.finances.management.invoice.process.ExternalProcessResult;
 import pt.finances.management.invoice.process.ExternalProcessRunner;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -91,6 +97,7 @@ public class InvoiceProductListingService {
     private final InvoiceExtractionParser parser;
     private final TesseractTsvParser tsvParser;
     private final OcrImagePreprocessor imagePreprocessor;
+    private final ReceiptPhotoNormalizer photoNormalizer;
     private final OcrAttemptScorer attemptScorer;
     private final SemanticOcrRegionPlanner semanticRegionPlanner;
 
@@ -142,6 +149,7 @@ public class InvoiceProductListingService {
         this.parser = new InvoiceExtractionParser();
         this.tsvParser = new TesseractTsvParser();
         this.imagePreprocessor = new OcrImagePreprocessor();
+        this.photoNormalizer = new ReceiptPhotoNormalizer();
         this.attemptScorer = new OcrAttemptScorer();
         this.semanticRegionPlanner = new SemanticOcrRegionPlanner();
     }
@@ -416,11 +424,12 @@ public class InvoiceProductListingService {
                                                 String contentType) throws IOException {
         List<ExtractionWarning> warnings = new ArrayList<>();
         List<String> diagnostics = new ArrayList<>();
-        PageImage pageImage = safePageImage(imageFile, 1, null, diagnostics);
+        Path ocrImageFile = preparedPhoto(imageFile, jobDirectory, diagnostics);
+        PageImage pageImage = safePageImage(ocrImageFile, 1, null, diagnostics);
         TesseractLanguageSelection languageSelection = resolveTesseractLanguages(jobDirectory, warnings, diagnostics);
         List<OcrAttemptSummary> attemptSummaries = new ArrayList<>();
         OcrPageEvidence pageEvidence = ocrImage(
-                imageFile,
+                ocrImageFile,
                 1,
                 languageSelection,
                 jobDirectory,
@@ -455,8 +464,31 @@ public class InvoiceProductListingService {
                 pageEvidence.attempts(),
                 warnings,
                 List.of(pageImage),
-                imageFile
+                ocrImageFile
         );
+    }
+
+    /**
+     * The photo turned upright, cropped to the receipt and straightened, with even light (#113), written next to the
+     * upload; the upload itself when it can't be decoded or prepared, so OCR still gets its chance.
+     */
+    private Path preparedPhoto(Path imageFile, Path jobDirectory, List<String> diagnostics) {
+        try {
+            byte[] bytes = Files.readAllBytes(imageFile);
+            BufferedImage photo = ImageIO.read(new ByteArrayInputStream(bytes));
+            if (photo == null) {
+                diagnostics.add("photo: not prepared, the image could not be decoded");
+                return imageFile;
+            }
+            NormalizedPhoto prepared = photoNormalizer.normalize(photo, ExifOrientation.read(bytes));
+            Path preparedFile = jobDirectory.resolve("photo-normalized.png");
+            ImageIO.write(prepared.image(), "png", preparedFile.toFile());
+            prepared.steps().forEach(step -> diagnostics.add("photo: " + step));
+            return preparedFile;
+        } catch (IOException | RuntimeException exception) {
+            diagnostics.add("photo: not prepared, " + exception.getMessage());
+            return imageFile;
+        }
     }
 
     private ExtractionDocumentText targetedRegionOcr(ExtractionDocumentText extracted,

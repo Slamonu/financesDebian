@@ -31,6 +31,8 @@
 
                 <label for="invoiceProductFile" th:text="#{invoiceProducts.fileLabel}">PDF or image</label>
                 <input id="invoiceProductFile" name="file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" required>
+                <input id="invoiceProductPhoto" type="file" accept="image/*" capture="environment" hidden>
+                <button class="secondary-action compact-action take-photo-action" id="takeInvoicePhoto" type="button" th:text="#{invoiceProducts.takePhoto}">Take photo</button>
 
                 <label for="invoiceProductVendor" th:text="#{invoiceProducts.vendor}">Vendor</label>
                 <div class="vendor-select-row">

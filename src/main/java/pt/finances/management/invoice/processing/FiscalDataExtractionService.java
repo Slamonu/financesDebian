@@ -15,6 +15,8 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import pt.finances.management.invoice.ocr.ExifOrientation;
+import pt.finances.management.invoice.ocr.ReceiptPhotoNormalizer;
 import pt.finances.management.service.UploadedFileTypes;
 
 import javax.imageio.ImageIO;
@@ -57,6 +59,7 @@ public class FiscalDataExtractionService {
 
     private final int qrPdfMaxPages;
     private final List<Integer> qrPdfDpis;
+    private final ReceiptPhotoNormalizer photoNormalizer = new ReceiptPhotoNormalizer();
 
     /**
      * @param qrPdfDpis the resolutions tried, in order, to find the QR code on each PDF page (#109): a scan whose
@@ -206,7 +209,15 @@ public class FiscalDataExtractionService {
         }
 
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(data));
-        return image == null ? null : decodeFiscalQr(image);
+        if (image == null) {
+            return null;
+        }
+        String decoded = decodeFiscalQr(image);
+        if (decoded != null) {
+            return decoded;
+        }
+        // A photo taken at an angle or in uneven light often reads once the receipt is straightened and evened out (#113).
+        return decodeFiscalQr(photoNormalizer.normalize(image, ExifOrientation.read(data)).image());
     }
 
     /**
