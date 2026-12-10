@@ -55,12 +55,20 @@ public class InvoiceImportDraftService {
     public InvoiceImportDraftDTO createDraft(MultipartFile file) {
         // Hashed before extraction, which copies the upload to a temporary folder.
         String fileSha256 = PurchaseInvoiceFingerprints.sha256Hex(file);
+        InvoiceImportDraftDTO draft = draftFor(file);
+        Long userId = currentUserService.getAccountOwner().getId();
+        return draft.withDuplicateOf(purchaseInvoiceDuplicates.find(userId, fileSha256, draft.atcud()).orElse(null));
+    }
+
+    /**
+     * The draft of a file, before it is compared with the account's saved invoices: what the receipt says, read with
+     * OCR and its fiscal QR code (#109). The draft benchmark measures exactly this (#22).
+     */
+    public InvoiceImportDraftDTO draftFor(MultipartFile file) {
         InvoiceExtractionResult extraction = invoiceProductListingService.extractProductListing(file);
         // The fiscal QR code's values are exact; they replace what OCR read (#109).
         FiscalExtractionResult fiscal = fiscalDataExtractionService.extract(file, extraction.rawText());
-        InvoiceImportDraftDTO draft = toDraft(file, extraction, fiscal);
-        Long userId = currentUserService.getAccountOwner().getId();
-        return draft.withDuplicateOf(purchaseInvoiceDuplicates.find(userId, fileSha256, draft.atcud()).orElse(null));
+        return toDraft(file, extraction, fiscal);
     }
 
     InvoiceImportDraftDTO toDraft(MultipartFile file, InvoiceExtractionResult extraction) {
