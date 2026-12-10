@@ -41,7 +41,7 @@ final class DraftBenchmark {
     }
 
     Path run(Path inputDirectory, Path groundTruthFile, Path outputRoot, int limit) throws IOException {
-        Map<String, GroundTruthInvoice> truth = GroundTruth.bySha256(groundTruthFile);
+        GroundTruthIndex truth = new GroundTruthIndex(GroundTruth.bySha256(groundTruthFile));
         List<Path> receipts = receipts(inputDirectory, limit);
         String runId = "draft-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
         Path runDirectory = Files.createDirectories(outputRoot.resolve(runId));
@@ -54,7 +54,7 @@ final class DraftBenchmark {
             index++;
             byte[] content = Files.readAllBytes(receipt);
             String name = receipt.getFileName().toString();
-            GroundTruthInvoice saved = truth.get(sha256(content));
+            GroundTruthInvoice saved = truth.find(sha256(content), name);
             if (saved == null) {
                 skipped.add(name);
                 continue;
