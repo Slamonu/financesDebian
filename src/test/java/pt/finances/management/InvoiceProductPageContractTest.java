@@ -139,4 +139,36 @@ class InvoiceProductPageContractTest {
                 ".invoice-import-raw pre"
         );
     }
+
+    private static final Path TEMPLATE = Path.of("src/main/resources/templates/invoice-products.html");
+
+    @Test
+    void takePhotoOpensThePhonesRearCamera() throws IOException {
+        assertThat(Files.readString(TEMPLATE, StandardCharsets.UTF_8))
+                .contains("<input id=\"invoiceProductPhoto\" type=\"file\" accept=\"image/*\" capture=\"environment\" hidden>");
+    }
+
+    @Test
+    void takePhotoIsAButtonWithATranslatedLabel() throws IOException {
+        assertThat(Files.readString(TEMPLATE, StandardCharsets.UTF_8))
+                .contains("<button class=\"secondary-action compact-action take-photo-action\" id=\"takeInvoicePhoto\" type=\"button\" th:text=\"#{invoiceProducts.takePhoto}\">Take photo</button>");
+    }
+
+    @Test
+    void takePhotoIsInPortuguese() throws IOException {
+        assertThat(Files.readString(Path.of("src/main/resources/messages_pt.properties"), StandardCharsets.UTF_8))
+                .contains("invoiceProducts.takePhoto=Tirar foto");
+    }
+
+    @Test
+    void takePhotoIsInEnglish() throws IOException {
+        assertThat(Files.readString(Path.of("src/main/resources/messages.properties"), StandardCharsets.UTF_8))
+                .contains("invoiceProducts.takePhoto=Take photo");
+    }
+
+    @Test
+    void takePhotoIsHiddenWhereThereIsAMouse() throws IOException {
+        assertThat(Files.readString(STYLES, StandardCharsets.UTF_8))
+                .contains("@media (hover: hover) and (pointer: fine) {\n    .take-photo-action {\n        display: none;");
+    }
 }

@@ -620,3 +620,9 @@ test.describe("product links per vendor", () => {
         expect(JSON.parse(multipartFields(upload.raw).products)[0].sourceName).toBeUndefined();
     });
 });
+
+test("a photo taken with the camera becomes the invoice's file (#113)", async ({page}) => {
+    await page.locator("#invoiceProductPhoto").setInputFiles({name: "talao.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9])});
+
+    await expect.poll(() => page.locator("#invoiceProductFile").evaluate(input => input.files[0] && input.files[0].name)).toBe("talao.jpg");
+});

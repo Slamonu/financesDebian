@@ -13,6 +13,7 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import pt.finances.management.invoice.ocr.ReceiptPhotos;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -146,6 +147,20 @@ class FiscalDataExtractionServiceTest {
     @Test
     void fallsBackTo220DpiWithoutAnyResolution() {
         assertThat(new FiscalDataExtractionService(1, " ").qrPdfDpis()).isEqualTo(List.of(220));
+    }
+
+    @Test
+    void theQrOfAReceiptPhotographedAtASteepAngleCannotBeReadAsTaken() throws WriterException {
+        assertThat(service.decodeFiscalQr(ReceiptPhotos.qrReceiptAtASteepAngle(qrImage(FISCAL_QR)))).isNull();
+    }
+
+    @Test
+    void readsTheQrOfAReceiptPhotographedAtASteepAngleOnceTheReceiptIsStraightened() throws WriterException {
+        byte[] photo = ReceiptPhotos.png(ReceiptPhotos.qrReceiptAtASteepAngle(qrImage(FISCAL_QR)));
+
+        FiscalExtractionResult result = service.extract(new MockMultipartFile("file", "receipt.png", MediaType.IMAGE_PNG_VALUE, photo), "");
+
+        assertThat(result.qrStatus()).isEqualTo("DECODED");
     }
 
     @Test

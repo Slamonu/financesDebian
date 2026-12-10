@@ -289,6 +289,60 @@ class InvoiceProductListingServiceTest {
                         .count());
     }
 
+    @Test
+    void tesseractReadsThePhotoOnceItIsPrepared() throws Exception {
+        FakeProcessRunner processRunner = new FakeProcessRunner(PORTUGUESE_INSTALLED);
+
+        extractPhoto(processRunner, receiptImageBytes());
+
+        assertThat(processRunner.commandsContaining("photo-normalized.png")).isNotEmpty();
+    }
+
+    @Test
+    void theDiagnosticsSayHowThePhotoWasPrepared() throws Exception {
+        InvoiceExtractionResult result = extractPhoto(new FakeProcessRunner(PORTUGUESE_INSTALLED), receiptImageBytes());
+
+        assertThat(result.extraction().diagnostics()).contains("photo: evened out light and shadows");
+    }
+
+    @Test
+    void anImageThatCannotBeDecodedIsReadAsUploaded() {
+        FakeProcessRunner processRunner = new FakeProcessRunner(PORTUGUESE_INSTALLED);
+
+        extractPhoto(processRunner, fakeJpegBytes());
+
+        assertThat(processRunner.commandsContaining("photo-normalized.png")).isEmpty();
+    }
+
+    private static final String PORTUGUESE_INSTALLED = """
+            List of available languages (2):
+            por
+            osd
+            """;
+
+    /** Issue #113: an image upload goes through the photo preparation before Tesseract. */
+    private static InvoiceExtractionResult extractPhoto(FakeProcessRunner processRunner, byte[] image) {
+        InvoiceProductListingService ocrService = new InvoiceProductListingService(
+                "tesseract",
+                "por",
+                "pdftotext",
+                "pdftoppm",
+                3,
+                300,
+                "4",
+                "ORIGINAL",
+                "",
+                1,
+                0.0,
+                10,
+                false,
+                60,
+                "pt-PT",
+                processRunner
+        );
+        return ocrService.extractProductListing(new MockMultipartFile("image", "receipt.jpg", MediaType.IMAGE_JPEG_VALUE, image));
+    }
+
     private static InvoiceExtractionResult extractFakeReceipt(FakeProcessRunner processRunner) {
         InvoiceProductListingService fallbackService = new InvoiceProductListingService(
                 "tesseract",
