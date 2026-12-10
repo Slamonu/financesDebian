@@ -122,6 +122,7 @@ Capture persists nothing, so these are **rules every capture result must satisfy
 | **INV-CAP-13** | Invoice contents and extracted financial data are not written to application logs. | No log statement prints extracted text today, but a Tesseract failure logs a summary of the tool output (`LocalTesseractInvoiceOcrService`) and unhandled exceptions log full stack traces | ⚠️ Holds by convention; nothing tests it |
 | **INV-CAP-14** | In the import draft, the fiscal QR code is the source of the issuer NIF, customer NIF (unless it is the final-consumer NIF 999999990), invoice number, date, ATCUD, VAT total and total whenever it can be read; OCR never overrides it, and every value where OCR disagrees is reported as a warning. When no QR code can be read, the draft says so. | `InvoiceImportDraftService`, `FiscalDataExtractionService` | ✅ #109 |
 | **INV-CAP-15** | When every draft line has an amount and they don't add up to the draft total (beyond €0.01), the draft needs review. A line that looks like a VAT summary row is flagged for review, never silently kept as a product. | `InvoiceImportDraftService` | ✅ #109 |
+| **INV-CAP-16** | An image upload is read upright: its EXIF orientation is applied before OCR. A photo's straightening never loses the receipt: when no receipt outline is found, the whole photo is read. Scanned PDFs are read exactly as before. | `ReceiptPhotoNormalizer`, `InvoiceProductListingService` | ✅ #113 |
 
 ## Change history
 
