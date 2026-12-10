@@ -272,6 +272,17 @@ class InvoiceImportDraftServiceTest {
                 9L, "Mercadona Paços de Ferreira", LocalDate.of(2025, 8, 31), "SAME_ATCUD"));
     }
 
+    // ---- #22: the draft of a file, as the benchmark measures it, without the account's duplicate check
+
+    @Test
+    void draftForGivesTheDraftOfAFileWithoutLookingForDuplicates() {
+        MockMultipartFile file = receipt();
+        when(listingService.extractProductListing(file)).thenReturn(extraction());
+        when(fiscalDataExtractionService.extract(any(), any())).thenReturn(qrReader.fromQrText(FISCAL_QR, ""));
+
+        assertThat(service.draftFor(file).total()).isEqualByComparingTo("19.54");
+    }
+
     // ---- #109: the lines are checked against the total, and VAT summary rows don't pass as products
 
     @Test
