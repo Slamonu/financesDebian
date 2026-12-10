@@ -3,12 +3,13 @@ package pt.finances.management.invoice.ocr;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
  * Prepares a photo of a receipt for OCR and the QR decoder (#113): turns it upright from its EXIF orientation, finds
  * the receipt against what it lies on and straightens it (undoing the turn and the angle it was photographed at),
- * shrinks very large photos and evens out shadows and uneven light. When the receipt's outline can't be found, the
+ * shrinks very large photos, evens out shadows and uneven light, and levels print that is still tilted. When the receipt's outline can't be found, the
  * whole photo is kept, upright and evened out, so nothing is ever cut off by mistake.
  */
 public final class ReceiptPhotoNormalizer {
@@ -55,6 +56,11 @@ public final class ReceiptPhotoNormalizer {
         }
         GrayImage flat = IlluminationFlattener.flatten(straight);
         steps.add("evened out light and shadows");
+        double skew = PrintSkew.angleOf(flat);
+        if (Math.abs(skew) >= PrintSkew.MIN_DEGREES) {
+            flat = PrintSkew.levelled(flat, skew);
+            steps.add(String.format(Locale.ROOT, "levelled the print (%.1f degrees)", skew));
+        }
         return new NormalizedPhoto(flat.toBufferedImage(), outline.isPresent(), steps);
     }
 
