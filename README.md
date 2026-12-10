@@ -222,6 +222,41 @@ npm run screenshots    # regenerate docs/screenshots/*.png from the running app
 
 Set `E2E_BASE_URL` to test another running instance (for example `http://192.168.1.78`).
 
+### Measuring the import draft
+
+How often is the import draft right? The draft benchmark (#21, #22) answers it with your own receipts: it reads each
+receipt with the same code as **Extract draft** and compares the draft with the purchase invoice you saved for it (the
+same file, found by its SHA-256). Nothing here leaves your PC: the receipts and the export of your purchase invoices stay
+in `invoices/`, and the report in `benchmark-results/`, both ignored by Git.
+
+1. Export your saved purchase invoices from the Pi to `invoices/ground-truth.json` (the query is in
+   `docs/benchmark/export-ground-truth.sql`; it reads only and leaves out the demo account):
+
+   ```bash
+   sudo -u postgres psql -d mywallet -At -o /tmp/ground-truth.json -f export-ground-truth.sql
+   ```
+
+2. Run the benchmark on the receipts in `invoices/treated` (Tesseract and Poppler must be installed):
+
+   ```powershell
+   .\mvnw.cmd test -Dtest=DraftBenchmarkRunnerTest -Ddraft.benchmark.enabled=true
+   ```
+
+   `-Ddraft.benchmark.limit=20` reads only the first 20 receipts; `-Ddraft.benchmark.input-dir`,
+   `-Ddraft.benchmark.ground-truth` and `-Ddraft.benchmark.output-dir` change where it reads and writes.
+
+It writes `benchmark-results/draft-<date-time>/`:
+
+- `REPORT.md`: for the vendor NIF, date and total, how often the draft is right, wrong or empty; how many of the saved
+  lines the draft found, how many lines it made up, and how often a found line has the right quantity and unit price;
+  the same split by store and by whether the fiscal QR code was read; the receipts with the most missed lines; the
+  time per receipt.
+- `results.csv`: one row per receipt.
+- `lines.csv`: every draft line next to the saved line it matched, which shows how each store's line texts read.
+
+A draft line matches a saved line when their totals are equal to the cent (each saved line is matched once). The
+correct total is the sum of the saved lines.
+
 ## Production Profile
 
 The production profile is configured in `src/main/resources/application-prod.properties`.
