@@ -31,7 +31,7 @@ class SharedAccountPageContractTest {
     @Test
     void accountPageListsMembersAndLetsTheOwnerManageInvites() throws IOException {
         assertThat(read("src/main/resources/templates/account.html")).contains(
-                "@{/js/account.js}",
+                "@{/js/account.js(v=${appVersion})}",
                 "id=\"accountMembersTableBody\"",
                 "id=\"accountInvitesPanel\" hidden",
                 "id=\"createInvite\"",
@@ -49,7 +49,7 @@ class SharedAccountPageContractTest {
     @Test
     void historyPageFiltersByPersonAndKindOfRecord() throws IOException {
         assertThat(read("src/main/resources/templates/history.html")).contains(
-                "@{/js/history.js}",
+                "@{/js/history.js(v=${appVersion})}",
                 "id=\"historyPersonFilter\"",
                 "id=\"historyTypeFilter\"",
                 "id=\"historyTableBody\""
@@ -66,10 +66,10 @@ class SharedAccountPageContractTest {
     @Test
     void expensesIncomesAndDashboardHaveAPersonFilter() throws IOException {
         assertThat(read("src/main/resources/templates/expenses.html"))
-                .contains("@{/js/people.js}", "id=\"expensePersonSelect\"", "id=\"expenseFilterPersonSelect\"");
+                .contains("@{/js/people.js(v=${appVersion})}", "id=\"expensePersonSelect\"", "id=\"expenseFilterPersonSelect\"");
         assertThat(read("src/main/resources/templates/incomes.html"))
-                .contains("@{/js/people.js}", "id=\"profitPersonSelect\"", "id=\"profitFilterPersonSelect\"");
+                .contains("@{/js/people.js(v=${appVersion})}", "id=\"profitPersonSelect\"", "id=\"profitFilterPersonSelect\"");
         assertThat(read("src/main/resources/templates/dashboard.html"))
-                .contains("@{/js/people.js}", "id=\"dashboardPersonFilter\"");
+                .contains("@{/js/people.js(v=${appVersion})}", "id=\"dashboardPersonFilter\"");
     }
 }

@@ -19,7 +19,7 @@ class DarkModePageContractTest {
     @Test
     void everyPageLoadsTheThemeScriptBeforeItDraws() throws IOException {
         assertThat(read("src/main/resources/templates/fragments/pwa/head.html"))
-                .contains("<script th:src=\"@{/js/theme.js}\"></script>");
+                .contains("<script th:src=\"@{/js/theme.js(v=${appVersion})}\"></script>");
         assertThat(read("src/main/resources/static/offline.html")).contains("<script src=\"/js/theme.js\"></script>");
         assertThat(read("src/main/resources/static/sw.js")).contains("\"/js/theme.js\"");
     }

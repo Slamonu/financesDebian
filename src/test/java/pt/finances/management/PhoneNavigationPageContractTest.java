@@ -21,7 +21,7 @@ class PhoneNavigationPageContractTest {
         assertThat(read("src/main/resources/templates/fragments/home/sidebar.html")).contains(
                 "data-sidebar-toggle", "aria-controls=\"sidebarMenu\"", "aria-expanded=\"false\"",
                 "id=\"sidebarMenu\"", "data-sidebar-menu", "#{menu.open}", "#{menu.close}",
-                "<script th:src=\"@{/js/sidebar-menu.js}\" defer></script>");
+                "<script th:src=\"@{/js/sidebar-menu.js(v=${appVersion})}\" defer></script>");
     }
 
     @Test

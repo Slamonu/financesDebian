@@ -68,7 +68,7 @@ class ProductPageContractTest {
         String styles = read(STYLES);
 
         assertThat(template).contains(
-                "@{/js/category-picker.js}",
+                "@{/js/category-picker.js(v=${appVersion})}",
                 "id=\"productCategoryPicker\""
         );
         assertThat(template.indexOf("category-picker.js")).isLessThan(template.indexOf("/js/products.js"));

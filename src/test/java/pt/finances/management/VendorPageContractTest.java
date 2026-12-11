@@ -21,7 +21,7 @@ class VendorPageContractTest {
         String javascript = read("src/main/resources/static/js/vendors.js");
 
         assertThat(template).contains(
-                "@{/js/vendors.js}",
+                "@{/js/vendors.js(v=${appVersion})}",
                 "id=\"toggleVendorForm\"",
                 "id=\"vendorFormPanel\" hidden",
                 "id=\"vendorNif\"",
@@ -39,7 +39,7 @@ class VendorPageContractTest {
     void vendorsPageIsReachableFromSidebarSecurityAndServiceWorker() throws IOException {
         assertThat(read("src/main/resources/templates/fragments/home/sidebar.html")).contains("@{/vendors}", "#{menu.vendors}");
         assertThat(read("src/main/java/pt/finances/management/config/SecurityConfig.java")).contains("\"/vendors\"", "\"/api/vendors/**\"");
-        assertThat(read("src/main/resources/static/sw.js")).contains("\"/vendors\"", "\"/js/vendors.js\"", "my-wallet-pwa-v23");
+        assertThat(read("src/main/resources/static/sw.js")).contains("\"/vendors\"", "\"/js/vendors.js\"", "my-wallet-pwa-v24");
         assertThat(read("src/main/resources/messages.properties")).contains("menu.vendors=", "vendors.title=");
         assertThat(read("src/main/resources/messages_pt.properties")).contains("menu.vendors=", "vendors.title=");
     }
