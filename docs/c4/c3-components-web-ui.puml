@@ -19,7 +19,7 @@ Container_Boundary(webui, "Web UI / PWA") {
   Component(purchases, "invoice-products.js", "JS module", "Upload invoice → import-draft → edit lines → save purchase invoice.")
   Component(capture, "ai-invoice-reader.js", "JS module", "Upload → /api/invoices/process → show draft, issues, decision badge.")
   Component(charts, "chart/finance-charts.js, chart-utils.js", "JS module", "Reporting read model: totals, savings, overview and monthly charts computed in the browser (DEV-10).")
-  Component(pwa, "pwa.js + sw.js + manifest.json", "Service Worker", "Install prompt, app-shell cache, network-first API cache, offline page.")
+  Component(pwa, "pwa.js + sw.js + manifest.json", "Service Worker", "Install prompt, Update app button in the installed app (#116), app-shell cache, versioned CSS/JS, network-first API cache, offline page.")
   ComponentDb(local, "localStorage", "Browser", "JWT + current user (#12); last theme (#105).", $tags="store")
   ComponentDb(cache, "Cache Storage", "Browser", "App shell, static assets, API GET responses.", $tags="store")
 }

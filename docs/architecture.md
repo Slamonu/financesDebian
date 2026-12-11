@@ -653,12 +653,13 @@ The PWA layer includes:
 - `manifest.json` with app metadata, icons, shortcuts, and standalone display mode
 - `sw.js` service worker
 - app-shell caching for main pages and static assets (including `sidebar-menu.js`, so the phone menu works on pages opened offline, #114)
-- runtime caching for static files
+- runtime caching for static files. Every template links its CSS and JS with the app version (`@{/css/styles.css(v=${appVersion})}` → `/css/styles.css?v=1.4.2`, #116), so the cache key of a file changes with each release and a new page never gets the previous release's CSS or JS. Saving a versioned file removes the copies of other versions of the same file, so the cache keeps one per file. Offline, a file that isn't saved in this version falls back to any saved copy of it (`ignoreSearch`), including the app shell's unversioned one
 - offline copies of pages kept per language (`en`, `pt`): every page in both languages is saved at install, fetched without cookies so the user's language cookie is not changed, and each page loaded from the server replaces its copy for its language
 - network-first API caching for authenticated GET requests
 - per-user API cache keys derived from the Authorization header
 - offline fallback page, in the device's last theme (it loads `theme.js`, #105)
 - explicit API cache clearing on logout
+- an **Update app** button (`data-pwa-update`, next to the version badge in the sidebar), shown by `pwa.js` only in the installed app (`display-mode: standalone` or `navigator.standalone`). It fetches `/sw.js` with `cache: "no-store"` to check the server can be reached; if it can't, nothing is changed and the user is told (`pwa.updateOffline`). Otherwise it calls `registration.update()`, waits (at most 15 s) for a new service worker to take control, deletes the runtime caches (`my-wallet-pwa-*:runtime`, the saved CSS and JS) and reloads. Saved pages and API answers are kept: both are network-first anyway (#116)
 
 The service worker is intentionally conservative:
 
