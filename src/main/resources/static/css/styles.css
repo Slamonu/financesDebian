@@ -207,6 +207,58 @@ textarea {
     gap: 10px;
 }
 
+.brand-version-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+}
+
+/* Update app (#116): only in the installed app (pwa.js removes `hidden` there). */
+.brand-update {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    padding: 3px 8px;
+    border: 1px solid rgba(45, 212, 191, 0.28);
+    border-radius: 6px;
+    background: transparent;
+    color: #99f6e4;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.brand-update:hover {
+    background: rgba(20, 184, 166, 0.12);
+}
+
+.brand-update:focus-visible {
+    outline: 2px solid #2dd4bf;
+    outline-offset: 2px;
+}
+
+.brand-update:disabled {
+    cursor: progress;
+    opacity: 0.7;
+}
+
+.brand-update[aria-busy="true"] .brand-update-icon {
+    animation: brand-update-spin 0.8s linear infinite;
+}
+
+@keyframes brand-update-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+[data-pwa-update][hidden] {
+    display: none !important;
+}
+
 .brand-version {
     align-self: flex-start;
     padding: 4px 8px;
@@ -2599,9 +2651,13 @@ tfoot td {
         min-width: 0;
     }
 
-    .brand-version {
+    .brand-version-row {
         order: 1;
         align-self: center;
+    }
+
+    .brand-update {
+        min-height: 30px;
     }
 
     .brand-mark {
@@ -2794,6 +2850,20 @@ tfoot td {
 @media (max-width: 480px) {
     .sidebar-left {
         padding: 8px 12px;
+    }
+
+    /* Too narrow for the words: the button keeps its icon and its name (aria-label). */
+    .brand-update-label {
+        display: none;
+    }
+
+    .brand-update {
+        justify-content: center;
+        min-width: 32px;
+    }
+
+    .brand-update-icon {
+        font-size: 15px;
     }
 
     .sidebar-left.is-menu-open .sidebar-menu {

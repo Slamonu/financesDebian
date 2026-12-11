@@ -1,4 +1,4 @@
-const CACHE_VERSION = "my-wallet-pwa-v23";
+const CACHE_VERSION = "my-wallet-pwa-v24";
 const APP_SHELL_CACHE = `${CACHE_VERSION}:app-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}:runtime`;
 const PAGE_CACHE = `${CACHE_VERSION}:pages`;
@@ -243,15 +243,33 @@ async function staleWhileRevalidate(request) {
     const cachedResponse = await cache.match(request);
     const updateCache = fetchAndCache(request, cache).catch(() => undefined);
 
-    return cachedResponse || await updateCache || new Response("", {status: 504, statusText: "Offline"});
+    return cachedResponse
+        || await updateCache
+        // Offline, another version of the file (styles.css?v=1.4.1 for ?v=1.4.2) or the app shell's unversioned
+        // copy is better than none (#116).
+        || await caches.match(request, {ignoreSearch: true})
+        || new Response("", {status: 504, statusText: "Offline"});
 }
 
 async function fetchAndCache(request, cache) {
     const response = await fetch(request);
     if (isCacheableResponse(response)) {
         await cache.put(request, response.clone());
+        await forgetOtherVersions(request, cache);
     }
     return response;
+}
+
+/** Pages link CSS and JS with the app version (?v=, #116): keep only the copy of the version just saved. */
+async function forgetOtherVersions(request, cache) {
+    const url = new URL(request.url);
+    if (url.origin !== self.location.origin || !url.searchParams.has("v")) {
+        return;
+    }
+    const copies = await cache.keys(request, {ignoreSearch: true});
+    await Promise.all(copies
+        .filter(copy => copy.url !== request.url)
+        .map(copy => cache.delete(copy)));
 }
 
 function isCacheableStaticRequest(url) {

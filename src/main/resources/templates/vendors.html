@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="#{vendors.title}">Vendors | My Wallet</title>
     <th:block th:replace="~{fragments/pwa/head :: metadata}"></th:block>
-    <link rel="stylesheet" th:href="@{/css/styles.css}">
-    <script th:src="@{/js/auth-guard.js}"></script>
+    <link rel="stylesheet" th:href="@{/css/styles.css(v=${appVersion})}">
+    <script th:src="@{/js/auth-guard.js(v=${appVersion})}"></script>
     <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
-    <script th:src="@{/js/new-row.js}" defer></script>
-    <script th:src="@{/js/vendors.js}" defer></script>
+    <script th:src="@{/js/new-row.js(v=${appVersion})}" defer></script>
+    <script th:src="@{/js/vendors.js(v=${appVersion})}" defer></script>
 </head>
 <body>
 <div class="content">

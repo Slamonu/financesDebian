@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="#{app.title}">Finance Dashboard</title>
     <th:block th:replace="~{fragments/pwa/head :: metadata}"></th:block>
-    <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <link rel="stylesheet" th:href="@{/css/styles.css(v=${appVersion})}">
     <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
 </head>
 <body>

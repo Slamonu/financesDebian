@@ -84,10 +84,13 @@ test("Update app drops the saved CSS and JS and reloads the page", async ({page}
     await page.goto("/expenses");
     await saveFileAndMarkPage(page);
 
+    const reloaded = page.waitForEvent("load");
+
     await updateButton(page).click();
 
-    await expect.poll(() => page.evaluate(() => window.__beforeUpdate)).toBeUndefined();
-    await expect.poll(() => page.evaluate(name => caches.has(name), RUNTIME_CACHE)).toBe(false);
+    await reloaded;
+    expect(await page.evaluate(() => window.__beforeUpdate)).toBeUndefined();
+    expect(await page.evaluate(name => caches.has(name), RUNTIME_CACHE)).toBe(false);
     await expect(updateButton(page)).toBeVisible();
 });
 

@@ -1,8 +1,8 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
-<script th:src="@{/js/chart/chart-white.js}" defer></script>
-<script th:src="@{/js/chart/chart-utils.js}" defer></script>
-<script th:src="@{/js/chart/finance-charts.js}" defer></script>
+<script th:src="@{/js/chart/chart-white.js(v=${appVersion})}" defer></script>
+<script th:src="@{/js/chart/chart-utils.js(v=${appVersion})}" defer></script>
+<script th:src="@{/js/chart/finance-charts.js(v=${appVersion})}" defer></script>
 <!-- Charts Section -->
 <div class="chart" th:fragment="financeChartFragment">
     <div class="section-title">

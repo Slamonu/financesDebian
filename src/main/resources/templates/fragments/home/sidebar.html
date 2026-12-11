@@ -2,7 +2,17 @@
 <aside class="sidebar-left" data-sidebar>
     <div class="sidebar-top">
         <div class="brand-stack">
-            <div class="brand-version" th:text="|v${appVersion}|">v1.0.0</div>
+            <div class="brand-version-row">
+                <div class="brand-version" th:text="|v${appVersion}|">v1.0.0</div>
+                <button class="brand-update"
+                        type="button"
+                        data-pwa-update
+                        hidden
+                        th:attr="aria-label=#{pwa.update},title=#{pwa.update},data-pwa-update-offline=#{pwa.updateOffline}">
+                    <span class="brand-update-icon" aria-hidden="true">&#8635;</span>
+                    <span class="brand-update-label" th:text="#{pwa.update}">Update app</span>
+                </button>
+            </div>
             <div class="brand-lockup">
                 <div class="brand-mark" th:text="#{app.logoMark}">MW</div>
                 <div>
@@ -93,4 +103,4 @@
         </button>
     </div>
 </aside>
-<script th:src="@{/js/sidebar-menu.js}" defer></script>
+<script th:src="@{/js/sidebar-menu.js(v=${appVersion})}" defer></script>
