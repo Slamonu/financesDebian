@@ -186,6 +186,11 @@ The UI is server-rendered at the page level and progressively enhanced with Java
   - the sidebar's Theme select saves with `PUT /api/auth/me/theme`; if that fails (offline), the choice stays on the device marked unsaved for that user (`finance.themeUnsaved`) and is sent the next time the user is loaded from the server, instead of taking the server's value;
   - a change fires `finance:themechange` on `window`.
 - `styles.css` uses CSS custom properties for every colour of the page content. `:root` holds the light values (the colours used before #105, unchanged) and `html[data-theme="dark"]` the dark ones, with `color-scheme` so native controls match. The sidebar, the login page's hero and the JSON output were already dark and look the same in both themes.
+- `sidebar-menu.js` drives the phone layout of the sidebar fragment (#114). The fragment loads it itself, so every page with a sidebar gets it:
+  - the fragment has two wrappers: `.sidebar-top` (brand, version and the menu button) and `.sidebar-menu` (Language, Theme, Install app, the page links and Logout). From 981 px up both are `display: contents` and the menu button is hidden, so the PC sidebar is laid out exactly as before;
+  - below 981 px `styles.css` shows the sidebar as a top bar that sticks to the top of the page, and hides `.sidebar-menu` until the menu button opens it as a full-height panel under the bar, with the page links in one vertical list. `.content` clips sideways overflow with `overflow-x: clip` instead of `hidden`, so it is not a scroll container and the bar can stick;
+  - the menu button toggles `is-menu-open` on the sidebar, its `aria-expanded` and its Open/Close label (`menu.open`, `menu.close`), and `sidebar-menu-open` on `<html>`, which stops the page behind from scrolling. The panel also closes on Escape (focus goes back to the button), on choosing a page, on a page restored from the back-forward cache, and when the window widens past the phone layout;
+  - it marks the link of the current page with `aria-current="page"`, which both layouts highlight.
 - `chart/chart-white.js` sets the Chart.js text and grid colours from those properties, and on `finance:themechange` sets them again and redraws every chart.
 - `finance-records.js`, `categories.js`, `products.js`, `invoice-products.js`, and `ai-invoice-reader.js` drive the main workflows.
 - `chart/finance-charts.js` draws the dashboard charts. It loads their data itself, and `finance-records.js` asks it to load again (`financeCharts.load()`) once the records are loaded or changed, so on the dashboard two loads can be in flight and either can finish first (#103):
@@ -647,7 +652,7 @@ The PWA layer includes:
 
 - `manifest.json` with app metadata, icons, shortcuts, and standalone display mode
 - `sw.js` service worker
-- app-shell caching for main pages and static assets
+- app-shell caching for main pages and static assets (including `sidebar-menu.js`, so the phone menu works on pages opened offline, #114)
 - runtime caching for static files
 - offline copies of pages kept per language (`en`, `pt`): every page in both languages is saved at install, fetched without cookies so the user's language cookie is not changed, and each page loaded from the server replaces its copy for its language
 - network-first API caching for authenticated GET requests
