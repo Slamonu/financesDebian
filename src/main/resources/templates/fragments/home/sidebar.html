@@ -1,83 +1,96 @@
 
-<aside class="sidebar-left">
-    <div class="brand-stack">
-        <div class="brand-version" th:text="|v${appVersion}|">v1.0.0</div>
-        <div class="brand-lockup">
-            <div class="brand-mark" th:text="#{app.logoMark}">MW</div>
-            <div>
-                <h2 th:text="#{app.logo}">My Wallet</h2>
-                <span th:text="#{app.tagline}">Finance OS</span>
+<aside class="sidebar-left" data-sidebar>
+    <div class="sidebar-top">
+        <div class="brand-stack">
+            <div class="brand-version" th:text="|v${appVersion}|">v1.0.0</div>
+            <div class="brand-lockup">
+                <div class="brand-mark" th:text="#{app.logoMark}">MW</div>
+                <div>
+                    <h2 th:text="#{app.logo}">My Wallet</h2>
+                    <span th:text="#{app.tagline}">Finance OS</span>
+                </div>
             </div>
         </div>
+        <button class="sidebar-menu-toggle"
+                type="button"
+                data-sidebar-toggle
+                aria-controls="sidebarMenu"
+                aria-expanded="false"
+                th:attr="aria-label=#{menu.open},data-label-open=#{menu.open},data-label-close=#{menu.close}">
+            <span class="sidebar-menu-toggle-bars" aria-hidden="true"></span>
+        </button>
     </div>
-    <form class="language-switcher" method="get" th:attr="aria-label=#{app.language}">
-        <label for="appLanguage" th:text="#{app.language}">Language</label>
-        <select id="appLanguage" name="lang" onchange="this.form.submit()">
-            <option value="en" th:selected="${#locale.language == 'en'}">English</option>
-            <option value="pt" th:selected="${#locale.language == 'pt'}">Portugu&ecirc;s</option>
-        </select>
-    </form>
-    <div class="language-switcher theme-switcher">
-        <label for="appTheme" th:text="#{app.theme}">Theme</label>
-        <select id="appTheme" data-theme-select>
-            <option value="system" th:text="#{theme.system}">System</option>
-            <option value="light" th:text="#{theme.light}">Light</option>
-            <option value="dark" th:text="#{theme.dark}">Dark</option>
-        </select>
+    <div class="sidebar-menu" id="sidebarMenu" data-sidebar-menu>
+        <form class="language-switcher" method="get" th:attr="aria-label=#{app.language}">
+            <label for="appLanguage" th:text="#{app.language}">Language</label>
+            <select id="appLanguage" name="lang" onchange="this.form.submit()">
+                <option value="en" th:selected="${#locale.language == 'en'}">English</option>
+                <option value="pt" th:selected="${#locale.language == 'pt'}">Portugu&ecirc;s</option>
+            </select>
+        </form>
+        <div class="language-switcher theme-switcher">
+            <label for="appTheme" th:text="#{app.theme}">Theme</label>
+            <select id="appTheme" data-theme-select>
+                <option value="system" th:text="#{theme.system}">System</option>
+                <option value="light" th:text="#{theme.light}">Light</option>
+                <option value="dark" th:text="#{theme.dark}">Dark</option>
+            </select>
+        </div>
+        <button class="sidebar-btn pwa-install-button"
+                type="button"
+                data-pwa-install
+                hidden
+                th:attr="data-pwa-install-instructions=#{pwa.installInstructions}">
+            <span class="nav-icon" aria-hidden="true">+</span>
+            <span class="btn-label" th:text="#{pwa.install}">Install app</span>
+        </button>
+        <nav class="sidebar-center-group">
+            <a th:href="@{/dashboard}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.dashboardMark}">D</span>
+                <span class="btn-label" th:text="#{menu.dashboard}">Dashboard</span>
+            </a>
+            <a th:href="@{/expenses}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.expensesMark}">E</span>
+                <span class="btn-label" th:text="#{menu.expenses}">Expenses</span>
+            </a>
+            <a th:href="@{/incomes}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.incomesMark}">I</span>
+                <span class="btn-label" th:text="#{menu.incomes}">Incomes</span>
+            </a>
+            <a th:href="@{/categories}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.categoriesMark}">C</span>
+                <span class="btn-label" th:text="#{menu.categories}">Categories</span>
+            </a>
+            <a th:href="@{/products}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.productsMark}">P</span>
+                <span class="btn-label" th:text="#{menu.products}">Products</span>
+            </a>
+            <a th:href="@{/vendors}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.vendorsMark}">V</span>
+                <span class="btn-label" th:text="#{menu.vendors}">Vendors</span>
+            </a>
+            <a th:href="@{/invoice-products}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.invoiceProductsMark}">IP</span>
+                <span class="btn-label" th:text="#{menu.invoiceProducts}">Invoice products</span>
+            </a>
+            <a th:href="@{/history}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.historyMark}">H</span>
+                <span class="btn-label" th:text="#{menu.history}">History</span>
+            </a>
+            <a th:href="@{/account}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.accountMark}">A</span>
+                <span class="btn-label" th:text="#{menu.account}">Account</span>
+            </a>
+            <div class="sidebar-section-label" th:text="#{menu.aiSection}">AI</div>
+            <a th:href="@{/ai/invoice-reader}" class="sidebar-btn">
+                <span class="nav-icon" th:text="#{menu.aiInvoiceReaderMark}">AI</span>
+                <span class="btn-label" th:text="#{menu.aiInvoiceReader}">Invoice Reader</span>
+            </a>
+        </nav>
+        <button class="sidebar-btn sidebar-logout" type="button" data-auth-logout>
+            <span class="nav-icon" th:text="#{menu.logoutMark}">L</span>
+            <span class="btn-label" th:text="#{menu.logout}">Logout</span>
+        </button>
     </div>
-    <button class="sidebar-btn pwa-install-button"
-            type="button"
-            data-pwa-install
-            hidden
-            th:attr="data-pwa-install-instructions=#{pwa.installInstructions}">
-        <span class="nav-icon" aria-hidden="true">+</span>
-        <span class="btn-label" th:text="#{pwa.install}">Install app</span>
-    </button>
-    <nav class="sidebar-center-group">
-        <a th:href="@{/dashboard}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.dashboardMark}">D</span>
-            <span class="btn-label" th:text="#{menu.dashboard}">Dashboard</span>
-        </a>
-        <a th:href="@{/expenses}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.expensesMark}">E</span>
-            <span class="btn-label" th:text="#{menu.expenses}">Expenses</span>
-        </a>
-        <a th:href="@{/incomes}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.incomesMark}">I</span>
-            <span class="btn-label" th:text="#{menu.incomes}">Incomes</span>
-        </a>
-        <a th:href="@{/categories}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.categoriesMark}">C</span>
-            <span class="btn-label" th:text="#{menu.categories}">Categories</span>
-        </a>
-        <a th:href="@{/products}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.productsMark}">P</span>
-            <span class="btn-label" th:text="#{menu.products}">Products</span>
-        </a>
-        <a th:href="@{/vendors}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.vendorsMark}">V</span>
-            <span class="btn-label" th:text="#{menu.vendors}">Vendors</span>
-        </a>
-        <a th:href="@{/invoice-products}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.invoiceProductsMark}">IP</span>
-            <span class="btn-label" th:text="#{menu.invoiceProducts}">Invoice products</span>
-        </a>
-        <a th:href="@{/history}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.historyMark}">H</span>
-            <span class="btn-label" th:text="#{menu.history}">History</span>
-        </a>
-        <a th:href="@{/account}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.accountMark}">A</span>
-            <span class="btn-label" th:text="#{menu.account}">Account</span>
-        </a>
-        <div class="sidebar-section-label" th:text="#{menu.aiSection}">AI</div>
-        <a th:href="@{/ai/invoice-reader}" class="sidebar-btn">
-            <span class="nav-icon" th:text="#{menu.aiInvoiceReaderMark}">AI</span>
-            <span class="btn-label" th:text="#{menu.aiInvoiceReader}">Invoice Reader</span>
-        </a>
-    </nav>
-    <button class="sidebar-btn sidebar-logout" type="button" data-auth-logout>
-        <span class="nav-icon" th:text="#{menu.logoutMark}">L</span>
-        <span class="btn-label" th:text="#{menu.logout}">Logout</span>
-    </button>
 </aside>
+<script th:src="@{/js/sidebar-menu.js}" defer></script>

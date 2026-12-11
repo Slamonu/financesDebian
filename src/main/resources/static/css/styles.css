@@ -356,6 +356,23 @@ textarea {
     margin-top: auto;
 }
 
+/* Phone navigation (#114). On the PC the two wrappers leave the layout as it was and the menu button is hidden;
+   below 981px the sidebar becomes a top bar whose menu button opens .sidebar-menu (see the media query). */
+.sidebar-top,
+.sidebar-menu {
+    display: contents;
+}
+
+.sidebar-menu-toggle {
+    display: none;
+}
+
+.sidebar-btn[aria-current="page"] {
+    background: #1f2937;
+    color: #ffffff;
+    box-shadow: inset 3px 0 0 #14b8a6;
+}
+
 .nav-icon {
     display: grid;
     place-items: center;
@@ -2540,35 +2557,154 @@ tfoot td {
 }
 
 @media (max-width: 980px) {
+    /* clip, unlike hidden, doesn't make an element a scroll container, so the top bar below can stick to the
+       screen (#114). Browsers without clip keep hidden: the bar then scrolls away with the page. */
+    html,
+    body {
+        overflow-x: clip;
+    }
+
     .content {
         flex-direction: column;
         height: auto;
         overflow-x: hidden;
+        overflow-x: clip;
         overflow-y: visible;
     }
 
+    /* The sidebar is a top bar: brand, version and the menu button (#114). */
     .sidebar-left {
-        position: static;
+        position: sticky;
+        top: 0;
+        z-index: 50;
         flex-basis: auto;
         width: 100%;
         height: auto;
-        overflow-y: visible;
-        overflow-x: hidden;
+        gap: 0;
+        padding: 10px 14px;
+        overflow: visible;
+    }
+
+    .sidebar-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    .brand-stack {
+        flex-direction: row;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .brand-version {
+        order: 1;
+        align-self: center;
+    }
+
+    .brand-mark {
+        width: 38px;
+        height: 38px;
+    }
+
+    .sidebar-menu-toggle {
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 auto;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        background: #1f2937;
+        color: #f8fafc;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .sidebar-menu-toggle:focus-visible {
+        outline: 2px solid #2dd4bf;
+        outline-offset: 2px;
+    }
+
+    /* Three bars that turn into a cross while the menu is open. */
+    .sidebar-menu-toggle-bars,
+    .sidebar-menu-toggle-bars::before,
+    .sidebar-menu-toggle-bars::after {
+        display: block;
+        width: 20px;
+        height: 2px;
+        border-radius: 1px;
+        background: currentColor;
+        transition: transform 160ms ease, background 160ms ease;
+    }
+
+    .sidebar-menu-toggle-bars {
+        position: relative;
+    }
+
+    .sidebar-menu-toggle-bars::before,
+    .sidebar-menu-toggle-bars::after {
+        content: "";
+        position: absolute;
+        left: 0;
+    }
+
+    .sidebar-menu-toggle-bars::before {
+        top: -6px;
+    }
+
+    .sidebar-menu-toggle-bars::after {
+        top: 6px;
+    }
+
+    .sidebar-menu-toggle[aria-expanded="true"] .sidebar-menu-toggle-bars {
+        background: transparent;
+    }
+
+    .sidebar-menu-toggle[aria-expanded="true"] .sidebar-menu-toggle-bars::before {
+        transform: translateY(6px) rotate(45deg);
+    }
+
+    .sidebar-menu-toggle[aria-expanded="true"] .sidebar-menu-toggle-bars::after {
+        transform: translateY(-6px) rotate(-45deg);
+    }
+
+    /* The menu: every page in one list, in a panel that fills the screen under the bar. */
+    .sidebar-menu {
+        display: none;
+    }
+
+    .sidebar-left.is-menu-open .sidebar-menu {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        height: calc(100vh - 100%);
+        height: calc(100dvh - 100%);
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        padding: 16px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border-top: 1px solid rgba(148, 163, 184, 0.24);
+        background: #111827;
+    }
+
+    /* Only <html>: hidden on <body> would make it the bar's scroll container and unstick the bar. */
+    html.sidebar-menu-open {
+        overflow: hidden;
     }
 
     .sidebar-center-group {
-        width: 100%;
-        max-width: 100%;
-        min-width: 0;
-        flex-direction: row;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
+        gap: 4px;
     }
 
-    .sidebar-btn {
-        width: auto;
-        max-width: 100%;
-        flex: 0 0 max-content;
+    .sidebar-logout {
+        margin-top: 8px;
     }
 
     .main {
@@ -2657,8 +2793,12 @@ tfoot td {
 
 @media (max-width: 480px) {
     .sidebar-left {
-        gap: 16px;
-        padding: 16px 12px;
+        padding: 8px 12px;
+    }
+
+    .sidebar-left.is-menu-open .sidebar-menu {
+        padding-right: 12px;
+        padding-left: 12px;
     }
 
     .sidebar-btn {
