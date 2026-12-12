@@ -154,6 +154,8 @@ package "Purchases" #F1F8E9 {
     source : StoredFile
     fileSha256 : unique per owner
     atcud : 0..1, unique per owner
+    {field} invoiceTotal : 0..1, > 0
+    {field} vatTotal : 0..1, 0 <= v <= invoiceTotal
     --
     lines : 1..*
   }
