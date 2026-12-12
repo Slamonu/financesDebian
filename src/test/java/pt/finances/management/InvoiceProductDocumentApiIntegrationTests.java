@@ -568,6 +568,66 @@ class InvoiceProductDocumentApiIntegrationTests {
                 .andExpect(jsonPath("$[0].totalMismatchNote").value("Second bread was free"));
     }
 
+    // ---- #117: a purchase invoice keeps its VAT total (INV-PUR-12)
+
+    @Test
+    void aVatTotalIsSavedWithTheInvoice() throws Exception {
+        saveBreadWithVat("1.20", "0.07")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vatTotal").value(0.07));
+    }
+
+    @Test
+    void aVatTotalAboveTheInvoiceTotalIsRefused() throws Exception {
+        saveBreadWithVat("1.20", "2.00")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("VAT total can't be more than the invoice total (1.20)"));
+    }
+
+    @Test
+    void aNegativeVatTotalIsRefused() throws Exception {
+        saveBreadWithVat(null, "-0.07")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("VAT total can't be negative"));
+    }
+
+    @Test
+    void anInvoiceWithARefusedVatTotalIsNotSaved() throws Exception {
+        saveBreadWithVat("1.20", "2.00");
+
+        assertThat(documentRepository.findAllByUserIdOrderByUploadedAtDescIdDesc(currentUser.getId())).isEmpty();
+    }
+
+    @Test
+    void anInvoiceWithoutAVatTotalHasNone() throws Exception {
+        saveBread(currentUserToken, currentVendor, "%PDF-1.4 talao 1", null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vatTotal").doesNotExist());
+    }
+
+    @Test
+    void theVatTotalIsListedWithTheSavedInvoice() throws Exception {
+        saveBreadWithVat("1.20", "0.07").andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/invoice-products").header("Authorization", bearer(currentUserToken)))
+                .andExpect(jsonPath("$[0].vatTotal").value(0.07));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions saveBreadWithVat(String invoiceTotal, String vatTotal)
+            throws Exception {
+        var request = multipart("/api/invoice-products")
+                .file(file("talao.pdf", MediaType.APPLICATION_PDF_VALUE, "%PDF-1.4 talao 1".getBytes(StandardCharsets.UTF_8)))
+                .file(products("[{\"name\":\"Bread\",\"quantity\":1,\"unit\":\"un.\",\"unitPrice\":1.20}]"))
+                .param("vendorId", String.valueOf(currentVendor.getId()))
+                .param("purchaseDate", PURCHASE_DATE)
+                .param("vatTotal", vatTotal)
+                .header("Authorization", bearer(currentUserToken));
+        if (invoiceTotal != null) {
+            request.param("invoiceTotal", invoiceTotal);
+        }
+        return mockMvc.perform(request);
+    }
+
     private org.springframework.test.web.servlet.ResultActions saveBreadWithTotal(String invoiceTotal, String accept,
                                                                                   String note) throws Exception {
         var request = multipart("/api/invoice-products")
