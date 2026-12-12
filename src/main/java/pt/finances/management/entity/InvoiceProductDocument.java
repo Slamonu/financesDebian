@@ -84,6 +84,10 @@ public class InvoiceProductDocument {
     @Column(name = "TOTAL_MISMATCH_NOTE", length = 500)
     private String totalMismatchNote;
 
+    /** The VAT total printed on the invoice, when known: at least 0, at most the invoice total (#117). */
+    @Column(name = "VAT_TOTAL", precision = 12, scale = 2)
+    private BigDecimal vatTotal;
+
     /** Up to the 20 MB upload limit; only shapes the table Hibernate creates in tests (prod: Flyway BYTEA). */
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "DATA", nullable = false, length = 20 * 1024 * 1024)

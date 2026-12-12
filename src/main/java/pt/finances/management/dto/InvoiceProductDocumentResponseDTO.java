@@ -21,6 +21,8 @@ public record InvoiceProductDocumentResponseDTO(
         /* The total printed on the invoice, or null when none was given (#110). */
         BigDecimal invoiceTotal,
         /* Why the lines don't add up to the invoice total, when that was confirmed (#110). */
-        String totalMismatchNote
+        String totalMismatchNote,
+        /* The VAT total printed on the invoice, or null when none was given (#117). */
+        BigDecimal vatTotal
 ) {
 }

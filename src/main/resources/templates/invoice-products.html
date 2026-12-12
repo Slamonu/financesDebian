@@ -9,6 +9,7 @@
     <script th:src="@{/js/auth-guard.js(v=${appVersion})}"></script>
     <th:block th:replace="~{fragments/i18n/messages :: messages}"></th:block>
     <script th:src="@{/js/new-row.js(v=${appVersion})}" defer></script>
+    <script th:src="@{/js/invoice-handover.js(v=${appVersion})}" defer></script>
     <script th:src="@{/js/invoice-products.js(v=${appVersion})}" defer></script>
 </head>
 <body>
@@ -57,6 +58,10 @@
 
                 <label for="invoiceProductInvoiceTotal" th:text="#{invoiceProducts.invoiceTotal}">Invoice total (optional)</label>
                 <input id="invoiceProductInvoiceTotal" name="invoiceTotal" type="number" min="0.01" step="0.01"
+                       inputmode="decimal" autocomplete="off" placeholder="0.00">
+
+                <label for="invoiceProductVatTotal" th:text="#{invoiceProducts.vatTotal}">VAT total (optional)</label>
+                <input id="invoiceProductVatTotal" name="vatTotal" type="number" min="0" step="0.01"
                        inputmode="decimal" autocomplete="off" placeholder="0.00">
 
                 <div class="button-row">

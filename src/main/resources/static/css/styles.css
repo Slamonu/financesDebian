@@ -1059,6 +1059,30 @@ tfoot td {
     padding: 0 12px;
 }
 
+/* A field the receipt didn't give, to fill in before saving (#117). */
+.field-missing-hint {
+    display: block;
+    margin-top: -4px;
+    color: var(--color-warning-text, var(--color-danger-text));
+    font-size: 12px;
+}
+
+.field-missing-hint[hidden] {
+    display: none;
+}
+
+input.is-missing,
+select.is-missing {
+    border-color: var(--color-warning-text, var(--color-danger-text));
+}
+
+.invoice-fix-and-save {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    margin-top: 12px;
+}
+
 .take-photo-action {
     justify-self: start;
     margin-top: 6px;

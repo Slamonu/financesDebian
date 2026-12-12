@@ -118,6 +118,24 @@ public class InvoiceProductDocumentService {
                                                                           String invoiceTotal,
                                                                           boolean acceptTotalMismatch,
                                                                           String totalMismatchNote) {
+        return createDocumentForCurrentUser(file, products, vendorId, purchaseDate, atcud, invoiceTotal,
+                acceptTotalMismatch, totalMismatchNote, null);
+    }
+
+    /**
+     * Saves a purchase invoice, as above, with the VAT total printed on it when given (#117, INV-PUR-12): at least 0
+     * and no more than the invoice total, otherwise a 400 saying so.
+     */
+    @Transactional
+    public InvoiceProductDocumentResponseDTO createDocumentForCurrentUser(MultipartFile file,
+                                                                          List<InvoiceProductLineRequestDTO> products,
+                                                                          Long vendorId,
+                                                                          String purchaseDate,
+                                                                          String atcud,
+                                                                          String invoiceTotal,
+                                                                          boolean acceptTotalMismatch,
+                                                                          String totalMismatchNote,
+                                                                          String vatTotal) {
         String detectedContentType = validateFile(file);
         String normalizedAtcud = PurchaseInvoiceFingerprints.normalizeAtcud(atcud);
         User user = currentUserService.getAccountOwner();
@@ -133,6 +151,8 @@ public class InvoiceProductDocumentService {
                         .map(InvoiceProductLineRequestDTO::getTotalPrice)
                         .reduce(BigDecimal.ZERO, BigDecimal::add));
 
+        BigDecimal checkedVatTotal = PurchaseInvoiceVatTotal.parse(vatTotal, totalCheck.invoiceTotal());
+
         InvoiceProductDocument document = new InvoiceProductDocument();
         document.setUser(user);
         document.setVendor(vendor);
@@ -146,6 +166,7 @@ public class InvoiceProductDocumentService {
         document.setAtcud(normalizedAtcud);
         document.setInvoiceTotal(totalCheck.invoiceTotal());
         document.setTotalMismatchNote(totalCheck.mismatchNote());
+        document.setVatTotal(checkedVatTotal);
 
         List<InvoiceProduct> productEntities = new ArrayList<>();
         for (int index = 0; index < normalizedProducts.size(); index++) {
@@ -410,7 +431,8 @@ public class InvoiceProductDocumentService {
                 total,
                 expenseId,
                 document.getInvoiceTotal(),
-                document.getTotalMismatchNote()
+                document.getTotalMismatchNote(),
+                document.getVatTotal()
         );
     }
 

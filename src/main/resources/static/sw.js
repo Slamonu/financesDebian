@@ -41,6 +41,7 @@ const APP_SHELL_URLS = [
     "/js/products.js",
     "/js/vendors.js",
     "/js/invoice-products.js",
+    "/js/invoice-handover.js",
     "/js/ai-invoice-reader.js",
     "/js/chart/chart-white.js",
     "/js/chart/chart-utils.js",

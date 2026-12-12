@@ -22,6 +22,7 @@
     const atcudInput = document.getElementById("invoiceProductAtcud");
     // #110: the invoice total and the check of the lines against it.
     const invoiceTotalInput = document.getElementById("invoiceProductInvoiceTotal");
+    const vatTotalInput = document.getElementById("invoiceProductVatTotal");
     const totalCheck = document.getElementById("invoiceTotalCheck");
     const totalCheckSummary = document.getElementById("invoiceTotalCheckSummary");
     const totalMismatch = document.getElementById("invoiceTotalMismatch");
@@ -64,7 +65,16 @@
     fileInput.addEventListener("change", () => {
         currentDraft = null;
         hideDraftPanel();
+        clearMissingFields();
         renderPreview(fileInput.files && fileInput.files[0]);
+    });
+    // A field marked as not read from the receipt is unmarked once it is filled in (#117).
+    missingCandidates().forEach(field => {
+        ["input", "change"].forEach(eventName => field.addEventListener(eventName, () => {
+            if (field.value) {
+                setMissing(field, false);
+            }
+        }));
     });
     if (takePhotoButton && photoInput) {
         takePhotoButton.addEventListener("click", () => photoInput.click());
@@ -134,6 +144,45 @@
             return;
         }
         await loadDocuments();
+        await takeHandedOverReceipt();
+    }
+
+    /*
+     * Fix and save on the AI Invoice Reader (#117) opens this page with ?from=reader after keeping the receipt in this
+     * browser: it is read into the draft here, with its lines filled in, ready to correct and save.
+     */
+    async function takeHandedOverReceipt() {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("from") !== "reader") {
+            return;
+        }
+        let file = null;
+        try {
+            file = window.invoiceHandover ? await window.invoiceHandover.take() : null;
+        } catch (error) {
+            file = null;
+        }
+        // Only once the receipt is taken (and deleted), so reloading doesn't look for it again.
+        params.delete("from");
+        const query = params.toString();
+        window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+        if (!file) {
+            setStatus(t("invoiceProductsHandoverMissing", "The receipt couldn't be brought over from the Invoice Reader: choose it again."), "error");
+            return;
+        }
+        const files = new DataTransfer();
+        files.items.add(file);
+        fileInput.files = files.files;
+        fileInput.dispatchEvent(new Event("change", {bubbles: true}));
+        const extracted = await extractImportDraft();
+        const lineItems = currentDraft && Array.isArray(currentDraft.lineItems) ? currentDraft.lineItems : [];
+        if (extracted && lineItems.length) {
+            applyImportDraftProducts();
+            const duplicate = duplicateText(currentDraft);
+            if (duplicate) {
+                setStatus(duplicate, "error");
+            }
+        }
     }
 
     function renderPreview(file) {
@@ -256,6 +305,7 @@
             currentDraft = body;
             renderImportDraft(body);
             prefillDocumentFromDraft(body);
+            markMissingFields();
             // The same file or ATCUD was already saved: say so before the lines are filled in (#17).
             const duplicate = duplicateText(body);
             if (duplicate) {
@@ -263,10 +313,12 @@
             } else {
                 setStatus(t("invoiceImportDraftReady", "Invoice draft extracted. Review values before saving."), "success");
             }
+            return true;
         } catch (error) {
             currentDraft = null;
             hideDraftPanel();
             setStatus(error.message || t("requestFailed", "Request failed"), "error");
+            return false;
         } finally {
             setSaving(false);
         }
@@ -449,6 +501,10 @@
         formData.append("products", JSON.stringify(products));
         formData.append("vendorId", vendorSelect.value);
         formData.append("purchaseDate", purchaseDateInput.value);
+        const vatTotal = vatTotalInput ? vatTotalInput.value.trim() : "";
+        if (vatTotal) {
+            formData.append("vatTotal", vatTotal);
+        }
         const atcud = atcudInput ? atcudInput.value.trim() : "";
         if (atcud) {
             formData.append("atcud", atcud);
@@ -487,6 +543,7 @@
                 totalMismatchNote.value = "";
             }
             updateTotalCheck();
+            clearMissingFields();
             renderPreview(null);
             setStatus(t("invoiceProductsSaved", "Invoice products saved."), "success");
             await loadDocuments();
@@ -624,6 +681,12 @@
             invoiceTotalInput.value = draftTotal.toFixed(2);
             updateTotalCheck();
         }
+        // The VAT total printed on the receipt, the fiscal QR code's when it was read (#117).
+        const draftVat = Number(draft && draft.taxTotal);
+        if (vatTotalInput && draft && draft.taxTotal != null && Number.isFinite(draftVat) && draftVat >= 0
+                && !vatTotalInput.value) {
+            vatTotalInput.value = draftVat.toFixed(2);
+        }
         const draftDate = draft && (draft.invoiceDate || draft.transactionDate);
         if (draftDate && !purchaseDateInput.value && /^\d{4}-\d{2}-\d{2}/.test(String(draftDate))) {
             purchaseDateInput.value = String(draftDate).slice(0, 10);
@@ -633,7 +696,62 @@
             const match = availableVendors.find(vendor => vendor.nif === nif);
             if (match) {
                 vendorSelect.value = String(match.id);
+            } else {
+                openQuickVendorFromDraft(nif, draft.merchant);
             }
+        }
+    }
+
+    /* None of your vendors has the NIF read from the receipt: the new-vendor form opens with it and the name (#117). */
+    function openQuickVendorFromDraft(nif, name) {
+        if (!quickVendorForm) {
+            return;
+        }
+        const nifInput = document.getElementById("quickVendorNif");
+        const nameInput = document.getElementById("quickVendorName");
+        if (nifInput && !nifInput.value) {
+            nifInput.value = nif;
+        }
+        if (nameInput && !nameInput.value && name) {
+            nameInput.value = String(name).trim();
+        }
+        // Opened without moving the focus: on a phone that would pop the keyboard up over the draft.
+        quickVendorForm.hidden = false;
+        quickVendorToggle.setAttribute("aria-expanded", "true");
+    }
+
+    /* The fields a receipt should give; the ones it didn't are marked until filled in (#117). */
+    function missingCandidates() {
+        return [vendorSelect, purchaseDateInput, invoiceTotalInput, vatTotalInput].filter(Boolean);
+    }
+
+    function markMissingFields() {
+        missingCandidates().forEach(field => setMissing(field, !field.value));
+    }
+
+    function clearMissingFields() {
+        missingCandidates().forEach(field => setMissing(field, false));
+    }
+
+    function setMissing(field, missing) {
+        let hint = document.getElementById(`${field.id}Missing`);
+        if (!missing && !hint) {
+            return;
+        }
+        if (!hint) {
+            hint = document.createElement("small");
+            hint.id = `${field.id}Missing`;
+            hint.className = "field-missing-hint";
+            hint.textContent = t("invoiceProductsNotRead", "Not read from the receipt: fill it in.");
+            const anchor = field === vendorSelect && field.closest(".vendor-select-row") ? field.closest(".vendor-select-row") : field;
+            anchor.insertAdjacentElement("afterend", hint);
+        }
+        hint.hidden = !missing;
+        field.classList.toggle("is-missing", missing);
+        if (missing) {
+            field.setAttribute("aria-describedby", hint.id);
+        } else if (field.getAttribute("aria-describedby") === hint.id) {
+            field.removeAttribute("aria-describedby");
         }
     }
 

@@ -10,14 +10,22 @@
     const ocrText = document.getElementById("aiInvoiceOcrText");
     const processingResult = document.getElementById("aiInvoiceProcessingResult");
     const analyzeButton = document.getElementById("aiInvoiceAnalyzeButton");
+    const fixAndSaveButton = document.getElementById("aiInvoiceFixAndSave");
+    const fixHint = document.getElementById("aiInvoiceFixHint");
     let previewUrl = null;
 
     if (!form || !fileInput) {
         return;
     }
 
-    fileInput.addEventListener("change", () => renderPreview(selectedFile()));
+    fileInput.addEventListener("change", () => {
+        hideFixAndSave();
+        renderPreview(selectedFile());
+    });
     form.addEventListener("submit", analyzeInvoice);
+    if (fixAndSaveButton) {
+        fixAndSaveButton.addEventListener("click", fixAndSave);
+    }
 
     if (dropZone) {
         ["dragenter", "dragover"].forEach(eventName => {
@@ -61,6 +69,7 @@
 
         const formData = new FormData();
         formData.append("file", file);
+        hideFixAndSave();
         setLoading(true);
         setStatus(t("aiInvoiceReaderAnalyzing", "Processing invoice locally..."), "success");
         if (summary) {
@@ -89,6 +98,7 @@
                 throw new Error(body && body.message ? body.message : `${t("requestFailed", "Request failed")} ${response.status}`);
             }
             renderProcessingResult(body || {});
+            showFixAndSave(body || {});
             renderOcrText(body && body.draft && typeof body.draft.sourceText === "string" ? body.draft.sourceText : "");
             setStatus(t("aiInvoiceReaderAnalyzed", "Invoice processing complete."), "success");
         } catch (error) {
@@ -99,6 +109,57 @@
         } finally {
             setLoading(false);
         }
+    }
+
+    /*
+     * Fix and save (#117): what was read can't be corrected or saved here, so the receipt is handed over to Invoice
+     * products, which reads it into its editable draft. The hint says whether something needs fixing first.
+     */
+    function showFixAndSave(result) {
+        if (!fixAndSaveButton) {
+            return;
+        }
+        const validation = result.validation || {};
+        const issues = Array.isArray(validation.issues) ? validation.issues : [];
+        const status = result.status || validation.decision || "MANUAL_REVIEW";
+        const problems = status !== "AUTO_IMPORT"
+                || issues.some(issue => ["WARNING", "ERROR", "CRITICAL"].includes(String(issue.severity || "").toUpperCase()));
+        if (fixHint) {
+            fixHint.textContent = problems
+                    ? t("aiInvoiceReaderFixHint", "Some values are missing or don't add up. Fix them and save the receipt in Invoice products.")
+                    : t("aiInvoiceReaderSaveHint", "Check the values and save the receipt in Invoice products.");
+            fixHint.classList.toggle("is-error", problems);
+            fixHint.hidden = false;
+        }
+        fixAndSaveButton.hidden = false;
+    }
+
+    function hideFixAndSave() {
+        if (fixAndSaveButton) {
+            fixAndSaveButton.hidden = true;
+        }
+        if (fixHint) {
+            fixHint.hidden = true;
+            fixHint.textContent = "";
+        }
+    }
+
+    async function fixAndSave() {
+        const file = selectedFile();
+        if (!file) {
+            setStatus(t("aiInvoiceReaderChooseFile", "Choose an invoice file to analyze."), "error");
+            return;
+        }
+        try {
+            if (!window.invoiceHandover) {
+                throw new Error("The handover is not available");
+            }
+            await window.invoiceHandover.keep(file);
+        } catch (error) {
+            setStatus(t("aiInvoiceReaderHandoverFailed", "The receipt couldn't be handed over. Open Invoice products and choose it there."), "error");
+            return;
+        }
+        window.location.assign("/invoice-products?from=reader");
     }
 
     function selectedFile() {

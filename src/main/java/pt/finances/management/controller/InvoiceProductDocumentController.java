@@ -63,9 +63,10 @@ public class InvoiceProductDocumentController {
                                                             @RequestParam(value = "atcud", required = false) String atcud,
                                                             @RequestParam(value = "invoiceTotal", required = false) String invoiceTotal,
                                                             @RequestParam(value = "acceptTotalMismatch", defaultValue = "false") boolean acceptTotalMismatch,
-                                                            @RequestParam(value = "totalMismatchNote", required = false) String totalMismatchNote) {
+                                                            @RequestParam(value = "totalMismatchNote", required = false) String totalMismatchNote,
+                                                            @RequestParam(value = "vatTotal", required = false) String vatTotal) {
         return documentService.createDocumentForCurrentUser(file, readProducts(productsJson), parseVendorId(vendorId),
-                purchaseDate, atcud, invoiceTotal, acceptTotalMismatch, totalMismatchNote);
+                purchaseDate, atcud, invoiceTotal, acceptTotalMismatch, totalMismatchNote, vatTotal);
     }
 
     @GetMapping("/{documentId}/file")
