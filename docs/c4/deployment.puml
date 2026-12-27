@@ -30,8 +30,8 @@ Deployment_Node(server, "Raspberry Pi", "Debian-based Linux, hostname raspberry"
     ContainerDb(db, "Application database", "PostgreSQL (name set in SPRING_DATASOURCE_URL)", "Schema owned by Flyway; clean disabled.")
   }
 
-  Deployment_Node(stick, "USB stick", "mounted at /mnt/my-wallet-backups") {
-    Container(backups, "Database backups", "pg_dump -Fc + .sha256", "deploy/backup.sh: nightly (my-wallet-backup.timer) and before each deploy; newest 14 daily, 8 weekly, 10 pre-deploy.")
+  Deployment_Node(stick, "USB stick", "mounted at /mnt/backups, one folder per app") {
+    Container(backups, "Database backups", "pg_dump -Fc + .sha256", "deploy/backup.sh: nightly (my-wallet-backup.timer) and before each deploy; daily until Sunday, weekly until the first Sunday of the month, monthly for a year, newest 10 pre-deploy.")
   }
 
   Deployment_Node(llmHost, "Optional inference server", "llama.cpp / Ollama / vLLM / LM Studio", $tags="optional") {

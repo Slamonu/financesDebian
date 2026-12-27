@@ -562,7 +562,7 @@ After changing `SERVER_ADDRESS`, restart the app with `sudo systemctl restart my
 
 ## Backups
 
-On the Raspberry Pi, `deploy/backup.sh` (run nightly by `my-wallet-backup.timer`) dumps the database to a USB stick and keeps 14 daily and 8 weekly copies; `deploy/deploy.sh` puts its pre-deploy backup there too, so backups add almost no writes to the microSD card. The script refuses to write anywhere but the stick. Setup, checks, a restore test and the full restore procedure are in [`docs/backup-and-restore.md`](docs/backup-and-restore.md).
+On the Raspberry Pi, `deploy/backup.sh` (run nightly by `my-wallet-backup.timer`) dumps the database to a USB stick and keeps daily copies until Sunday, weekly copies until the first Sunday of the month, and monthly copies for a year; `deploy/deploy.sh` puts its pre-deploy backup there too, so backups add almost no writes to the microSD card. The script refuses to write anywhere but the stick. Setup, checks, a restore test and the full restore procedure are in [`docs/backup-and-restore.md`](docs/backup-and-restore.md).
 
 ## Continuous Integration
 

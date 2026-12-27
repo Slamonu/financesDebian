@@ -22,22 +22,35 @@ the only copy.
 
 ## Where the copies live
 
-A USB stick in the Pi, formatted ext4 with the label `MYWALLET-BKP` and mounted at `/mnt/my-wallet-backups`:
+A USB stick in the Pi, formatted ext4 with the label `BACKUPS` and mounted at `/mnt/backups`. The stick is shared:
+each app on the Pi gets its own folder there, and this one only ever touches `my-wallet/`:
 
 ```text
-/mnt/my-wallet-backups/
+/mnt/backups/my-wallet/
   .my-wallet-backups                       marker file: proves the stick, not the microSD card, is mounted here
-  daily/mywallet-20261206-031702.dump      newest 14 (KEEP_DAILY)
-  daily/mywallet-20261206-031702.dump.sha256
-  weekly/…                                 the first daily of each ISO week, newest 8 (KEEP_WEEKLY)
+  daily/mywallet-20261212-031702.dump      one per night, kept until Sunday
+  daily/mywallet-20261212-031702.dump.sha256
+  weekly/…                                 one per Sunday, kept until the first Sunday of the month
+  monthly/…                                one per first Sunday, kept until it is 13 months old (KEEP_MONTHS=12)
   pre-deploy/mywallet-before-build-12-20261206-131500.dump
                                            one per release, newest 10 (KEEP_PRE_DEPLOY)
 ```
 
+How the copies roll up:
+
+- **Sunday:** the night's copy goes to `weekly/` and the daily copies are deleted.
+- **First Sunday of the month:** the night's copy goes to `monthly/` and the weekly and daily copies are deleted.
+- If the Pi was off, or the backup failed, on a Sunday, the next successful backup takes its place. The very first
+  backup is a monthly one, because there is none yet.
+- Old copies are deleted only after the new one has been checked and is in its final folder.
+
+So right after a first Sunday, the copies older than that night are the monthly ones and the newest 10 pre-deploy
+ones: a mistake made in the last week of a month and noticed after that Sunday can only be undone from one of those.
+
 Each copy has a `.sha256` file next to it, so a copy damaged on the stick can be detected before it is restored.
 
 The script refuses to run when the marker file is missing. If the stick is unplugged or failed to mount,
-`/mnt/my-wallet-backups` is just an empty folder on the microSD card, and writing there would silently fill the card
+`/mnt/backups` is just a folder on the microSD card, and writing there would silently fill the card
 with copies that die with it.
 
 Before each backup the script checks the free space on the stick. If there is less than `MIN_FREE_MB` (200 MB)
@@ -62,18 +75,20 @@ and only then renamed into place.
 ```bash
 # 1. Format the stick as ext4 and label it
 sudo umount /dev/sda1 2>/dev/null || true
-sudo mkfs.ext4 -L MYWALLET-BKP /dev/sda1
+sudo mkfs.ext4 -L BACKUPS /dev/sda1
 
 # 2. Mount it by label on every boot; "nofail" lets the Pi boot without the stick
-sudo mkdir -p /mnt/my-wallet-backups
-echo 'LABEL=MYWALLET-BKP /mnt/my-wallet-backups ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2' \
+sudo mkdir -p /mnt/backups
+echo 'LABEL=BACKUPS /mnt/backups ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2' \
   | sudo tee -a /etc/fstab
 sudo systemctl daemon-reload
-sudo mount /mnt/my-wallet-backups
+sudo mount /mnt/backups
+mountpoint /mnt/backups   # must say it is a mountpoint before you go on
 
-# 3. Mark it and lock it down (dumps contain all your financial data)
-sudo touch /mnt/my-wallet-backups/.my-wallet-backups
-sudo chmod 0700 /mnt/my-wallet-backups
+# 3. Make this app's folder, mark it and lock it down (dumps contain all your financial data)
+sudo mkdir -p /mnt/backups/my-wallet
+sudo touch /mnt/backups/my-wallet/.my-wallet-backups
+sudo chmod 0700 /mnt/backups/my-wallet
 
 # 4. Install the script and the timer. The Pi has no checkout of the repository, so first copy the files
 #    from the PC, in the repository folder (PowerShell or Git Bash):
@@ -88,7 +103,7 @@ sudo systemctl enable --now my-wallet-backup.timer
 # 5. Take the first backup now and check it
 sudo systemctl start my-wallet-backup.service
 journalctl -u my-wallet-backup -n 20 --no-pager
-ls -lh /mnt/my-wallet-backups/daily
+sudo find /mnt/backups/my-wallet -name '*.dump' -ls
 ```
 
 Pre-deploy dumps already on the card from before this setup are copied to the stick by the first nightly run; after
@@ -103,7 +118,7 @@ defaults above apply.
 systemctl list-timers my-wallet-backup.timer     # last and next run
 systemctl status my-wallet-backup.service        # "failed" if the last backup failed
 journalctl -u my-wallet-backup -n 50 --no-pager  # what it did
-ls -lht /mnt/my-wallet-backups/daily | head      # newest copies
+sudo find /mnt/backups/my-wallet -name '*.dump' -printf '%TY-%Tm-%Td %TH:%TM %s %P\n' | sort -r | head   # newest copies
 ```
 
 A failed backup shows up in `systemctl --failed`.
@@ -113,12 +128,15 @@ A failed backup shows up in `systemctl --failed`.
 Restore a copy into a scratch database and compare row counts with the live one. Do this after the first backup
 and from time to time afterwards; a backup that has never been restored is not known to work.
 
+Only root can read the stick, so these commands open the dump as root and pipe it to `pg_restore`, which runs as
+`postgres`. The checksum has to be checked from inside the dump's folder.
+
 ```bash
-dump=$(ls -t /mnt/my-wallet-backups/daily/*.dump | head -1)
-sudo sha256sum --check "$dump.sha256"
+dump=$(sudo bash -c 'ls -t /mnt/backups/my-wallet/{daily,weekly,monthly}/*.dump 2>/dev/null | head -1')
+sudo bash -c 'cd "$(dirname "$1")" && sha256sum --check "$(basename "$1").sha256"' _ "$dump"
 
 sudo -u postgres createdb mywallet_restore_test
-sudo -u postgres pg_restore --dbname=mywallet_restore_test --exit-on-error "$dump"
+sudo cat "$dump" | sudo -u postgres pg_restore --dbname=mywallet_restore_test --exit-on-error
 
 for t in $(sudo -u postgres psql -d mywallet -Atc "select tablename from pg_tables where schemaname = 'public' order by 1"); do
   live=$(sudo -u postgres psql -d mywallet -Atc "select count(*) from public.\"$t\"")
@@ -136,8 +154,9 @@ Counts can differ only by what was recorded in the app after the dump was taken.
 Use this when the data is wrong or lost. The current database is kept under another name until you are sure.
 
 ```bash
-dump=/mnt/my-wallet-backups/daily/mywallet-YYYYMMDD-HHMMSS.dump   # the copy to restore
-sudo sha256sum --check "$dump.sha256"
+sudo find /mnt/backups/my-wallet -name '*.dump' | sort                # what there is
+dump=/mnt/backups/my-wallet/daily/mywallet-YYYYMMDD-HHMMSS.dump      # the copy to restore
+sudo bash -c 'cd "$(dirname "$1")" && sha256sum --check "$(basename "$1").sha256"' _ "$dump"   # must say OK
 
 # 1. Stop the app, and the auto-deploy so it does not restart the app halfway
 sudo systemctl stop my-wallet-deploy.timer my-wallet
@@ -147,7 +166,7 @@ sudo -u postgres psql -c "ALTER DATABASE mywallet RENAME TO mywallet_before_rest
 sudo -u postgres createdb --owner=mywallet mywallet
 
 # 3. Restore (as postgres, so tables keep their owner, mywallet)
-sudo -u postgres pg_restore --dbname=mywallet --exit-on-error "$dump"
+sudo cat "$dump" | sudo -u postgres pg_restore --dbname=mywallet --exit-on-error
 
 # 4. Start again and check
 sudo systemctl start my-wallet my-wallet-deploy.timer
