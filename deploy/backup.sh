@@ -12,8 +12,11 @@
 # 2. Makes room: while free space is below MIN_FREE_MB plus the size of the last dump, deletes the oldest daily
 #    copy (never the newest one).
 # 3. pg_dump -Fc to a temporary file, checks it with pg_restore --list, moves it into daily/ and writes a .sha256.
-# 4. Keeps the first copy of each ISO week in weekly/, and copies deploy.sh's pre-deploy backups to pre-deploy/.
-# 5. Deletes all but the newest KEEP_DAILY, KEEP_WEEKLY and KEEP_PRE_DEPLOY copies.
+# 4. Rolls copies up: the first Sunday's copy of a month goes to monthly/ and replaces the weekly and daily copies;
+#    any other Sunday's copy goes to weekly/ and replaces the daily copies. If the Pi was off that Sunday, the next
+#    backup takes its place. Also copies deploy.sh's pre-deploy backups from the card to pre-deploy/.
+# 5. Deletes monthly copies more than KEEP_MONTHS calendar months old and all but the newest KEEP_PRE_DEPLOY
+#    pre-deploy copies.
 #
 # Settings live in /etc/my-wallet/backup.env (see backup.env.example). PG_DUMP_CMD, PG_RESTORE_CMD, FREE_KB_CMD,
 # LOCK_FILE and BACKUP_DATE exist so src/test/shell/backup_test.sh can run this without PostgreSQL or root.
@@ -40,11 +43,10 @@ if [[ -r $BACKUP_CONFIG ]]; then
   source "$BACKUP_CONFIG"
 fi
 
-BACKUP_DIR="${BACKUP_DIR:-/mnt/my-wallet-backups}"
+BACKUP_DIR="${BACKUP_DIR:-/mnt/backups/my-wallet}"
 DB_NAME="${DB_NAME:-mywallet}"
 DEPLOY_BACKUPS_DIR="${DEPLOY_BACKUPS_DIR:-/opt/my-wallet/backups}"
-KEEP_DAILY="${KEEP_DAILY:-14}"
-KEEP_WEEKLY="${KEEP_WEEKLY:-8}"
+KEEP_MONTHS="${KEEP_MONTHS:-12}"
 KEEP_PRE_DEPLOY="${KEEP_PRE_DEPLOY:-10}"
 MIN_FREE_MB="${MIN_FREE_MB:-200}"
 PG_DUMP_CMD="${PG_DUMP_CMD:-runuser -u postgres -- pg_dump}"
@@ -57,6 +59,7 @@ MARKER=".my-wallet-backups"
 
 DAILY="$BACKUP_DIR/daily"
 WEEKLY="$BACKUP_DIR/weekly"
+MONTHLY="$BACKUP_DIR/monthly"
 PRE_DEPLOY="$BACKUP_DIR/pre-deploy"
 
 read -ra pg_dump_cmd <<<"$PG_DUMP_CMD"
@@ -78,13 +81,35 @@ remove_copy() { # <folder> <file name>
   rm -f -- "$1/$2" "$1/$2.sha256"
 }
 
-keep_newest_by_name() { # <folder> <how many>
-  local copies i
-  mapfile -t copies < <(copies_oldest_first "$1")
-  for ((i = 0; i < ${#copies[@]} - $2; i++)); do
-    remove_copy "$1" "${copies[$i]}"
-    log "removed old copy ${copies[$i]}"
-  done
+day_of() { # <copy file name>, e.g. mywallet-20261207-031700.dump -> 20261207
+  local stamp=${1#"$DB_NAME"-}
+  echo "${stamp:0:8}"
+}
+
+has_copy_since() { # <folder> <YYYYMMDD>
+  local copy
+  while read -r copy; do
+    (($(day_of "$copy") >= $2)) && return 0
+  done < <(copies_oldest_first "$1")
+  return 1
+}
+
+remove_all_copies() { # <folder>
+  local copy
+  while read -r copy; do
+    remove_copy "$1" "$copy"
+    log "removed $copy from $(basename "$1")/"
+  done < <(copies_oldest_first "$1")
+}
+
+first_sunday_of() { # <YYYY-MM> -> YYYYMMDD
+  local weekday
+  weekday=$(date -d "$1-01" +%w)
+  date -d "$1-01 +$(((7 - weekday) % 7)) days" +%Y%m%d
+}
+
+month_number() { # <YYYYMMDD> -> months since year 0, so two dates can be subtracted
+  echo $((10#${1:0:4} * 12 + 10#${1:4:2}))
 }
 
 keep_newest_by_age() { # <folder> <how many>: for pre-deploy copies, whose names start with the release tag
@@ -94,12 +119,6 @@ keep_newest_by_age() { # <folder> <how many>: for pre-deploy copies, whose names
       remove_copy "$1" "$file"
       log "removed old pre-deploy copy $file"
     done
-}
-
-iso_week_of() { # <copy file name>, e.g. mywallet-20261207-031700.dump -> 2026-W50
-  local stamp=${1#"$DB_NAME"-}
-  stamp=${stamp%.dump}
-  date -d "${stamp:0:4}-${stamp:4:2}-${stamp:6:2} ${stamp:9:2}:${stamp:11:2}:${stamp:13:2}" +%G-W%V
 }
 
 # --- 0. One backup at a time (flock is part of util-linux on the Pi) ---------------------------------------------
@@ -117,9 +136,9 @@ fi
   || die "$BACKUP_DIR is not the backup stick (no $MARKER marker); is it plugged in and mounted? Nothing was written."
 
 umask 077
-mkdir -p "$DAILY" "$WEEKLY" "$PRE_DEPLOY"
+mkdir -p "$DAILY" "$WEEKLY" "$MONTHLY" "$PRE_DEPLOY"
 stamp=$(date -d "$BACKUP_DATE" +%Y%m%d-%H%M%S)
-week=$(date -d "$BACKUP_DATE" +%G-W%V)
+today=${stamp:0:8}
 if [[ $mode == nightly ]]; then
   target="$DAILY"
   name="$DB_NAME-$stamp.dump"
@@ -129,9 +148,14 @@ else
 fi
 
 # --- 2. Make room ----------------------------------------------------------------------------------------------------
-last=$(copies_oldest_first "$DAILY" | tail -n 1)
 last_kb=0
-[[ -n $last ]] && last_kb=$(($(wc -c <"$DAILY/$last") / 1024))
+for folder in "$DAILY" "$WEEKLY" "$MONTHLY"; do   # the newest copy is in the first of these that has any
+  last=$(copies_oldest_first "$folder" | tail -n 1)
+  if [[ -n $last ]]; then
+    last_kb=$(($(wc -c <"$folder/$last") / 1024))
+    break
+  fi
+done
 needed_kb=$((MIN_FREE_MB * 1024 + last_kb))
 while (($(free_kb) < needed_kb)); do
   mapfile -t dailies < <(copies_oldest_first "$DAILY")
@@ -156,14 +180,23 @@ if [[ $mode == pre-deploy ]]; then
   exit 0
 fi
 
-# --- 4. Weekly copy and pre-deploy copies -----------------------------------------------------------------------------
-has_this_week=false
-while read -r copy; do
-  [[ $(iso_week_of "$copy") == "$week" ]] && has_this_week=true
-done < <(copies_oldest_first "$WEEKLY")
-if ! $has_this_week; then
-  cp -p -- "$DAILY/$name" "$DAILY/$name.sha256" "$WEEKLY/"
-  log "kept $name as the weekly copy for $week"
+# --- 4. Roll up into weekly and monthly copies, and collect pre-deploy copies -----------------------------------------
+# Older copies are only deleted once the new one, already checked above, is in its final folder.
+last_sunday=$(date -d "$today -$(date -d "$today" +%w) days" +%Y%m%d)
+month_start=$(first_sunday_of "${today:0:4}-${today:4:2}")
+if ((today < month_start)); then   # before this month's first Sunday the previous month's still counts
+  month_start=$(first_sunday_of "$(date -d "${today:0:6}01 -1 month" +%Y-%m)")
+fi
+
+if ! has_copy_since "$MONTHLY" "$month_start"; then
+  mv -- "$DAILY/$name" "$DAILY/$name.sha256" "$MONTHLY/"
+  log "kept $name as the monthly copy"
+  remove_all_copies "$WEEKLY"
+  remove_all_copies "$DAILY"
+elif ! has_copy_since "$WEEKLY" "$last_sunday" && ! has_copy_since "$MONTHLY" "$last_sunday"; then
+  mv -- "$DAILY/$name" "$DAILY/$name.sha256" "$WEEKLY/"
+  log "kept $name as the weekly copy"
+  remove_all_copies "$DAILY"
 fi
 
 if [[ -d $DEPLOY_BACKUPS_DIR ]]; then
@@ -176,7 +209,11 @@ if [[ -d $DEPLOY_BACKUPS_DIR ]]; then
 fi
 
 # --- 5. Retention ---------------------------------------------------------------------------------------------------
-keep_newest_by_name "$DAILY" "$KEEP_DAILY"
-keep_newest_by_name "$WEEKLY" "$KEEP_WEEKLY"
+while read -r copy; do
+  if (($(month_number "$today") - $(month_number "$(day_of "$copy")") > KEEP_MONTHS)); then
+    remove_copy "$MONTHLY" "$copy"
+    log "removed old monthly copy $copy"
+  fi
+done < <(copies_oldest_first "$MONTHLY")
 keep_newest_by_age "$PRE_DEPLOY" "$KEEP_PRE_DEPLOY"
 log "done: $(free_kb) KB free on $BACKUP_DIR"
