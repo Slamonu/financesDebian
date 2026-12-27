@@ -10,7 +10,7 @@ set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 SCRIPT="$ROOT/deploy/backup.sh"
-NOW="2026-12-06 03:17:02"          # a Sunday; the run's file is mywallet-20261206-031702.dump
+NOW="2026-12-12 03:17:02"          # a Saturday; the run's file is mywallet-20261212-031702.dump
 
 passed=0
 failures=()
@@ -23,6 +23,7 @@ setup() {
   PRE="$T/opt-backups"
   mkdir -p "$STICK" "$PRE" "$T/bin"
   touch "$STICK/.my-wallet-backups"
+  seed_copy monthly 20261206-031700   # the first Sunday of December, so an ordinary run is just a daily one
 
   # pg_dump: a "dump" that starts like a real custom-format one. FAKE_DUMP=fail fails halfway; =corrupt writes junk.
   cat >"$T/bin/pg_dump" <<'FAKE'
@@ -77,7 +78,7 @@ run_pre_deploy() {
   run_script "$@" -- --pre-deploy "$tag"
 }
 
-# A finished daily (or weekly) copy with its checksum, as an earlier run would have left it.
+# A finished daily, weekly or monthly copy with its checksum, as an earlier run would have left it.
 seed_copy() { # <folder> <timestamp YYYYMMDD-HHMMSS>
   mkdir -p "$STICK/$1"
   printf 'PGDMP old\n' >"$STICK/$1/mywallet-$2.dump"
@@ -111,41 +112,105 @@ test_refuses_to_run_when_the_stick_marker_is_missing() {
 test_writes_nothing_when_the_stick_marker_is_missing() {
   rm "$STICK/.my-wallet-backups"
   run_backup
-  [ -z "$(ls -A "$STICK")" ]
+  [ "$(ls -A "$STICK")" = "monthly" ]
 }
 
 test_writes_the_daily_dump_named_after_the_run_time() {
   run_backup
-  grep -q '^PGDMP fake dump of mywallet$' "$STICK/daily/mywallet-20261206-031702.dump"
+  grep -q '^PGDMP fake dump of mywallet$' "$STICK/daily/mywallet-20261212-031702.dump"
 }
 
 test_writes_a_checksum_that_matches_the_daily_dump() {
   run_backup
-  (cd "$STICK/daily" && sha256sum --check --status mywallet-20261206-031702.dump.sha256)
+  (cd "$STICK/daily" && sha256sum --check --status mywallet-20261212-031702.dump.sha256)
 }
 
-test_keeps_only_the_newest_daily_copies() {
-  for day in 01 02 03 04 05; do seed_copy daily "202612$day-031700"; done
-  run_backup KEEP_DAILY=3
-  [ "$(dumps_in daily)" = "$(printf '%s\n' mywallet-20261204-031700.dump mywallet-20261205-031700.dump mywallet-20261206-031702.dump)" ]
+test_keeps_every_daily_copy_until_sunday() {
+  for day in 07 08 09 10 11; do seed_copy daily "202612$day-031700"; done
+  run_backup
+  [ "$(dumps_in daily | wc -l)" -eq 6 ]
 }
 
-test_removes_the_checksums_of_pruned_daily_copies() {
-  for day in 01 02 03 04 05; do seed_copy daily "202612$day-031700"; done
-  run_backup KEEP_DAILY=3
-  [ "$(find "$STICK/daily" -name '*.sha256' | wc -l)" -eq 3 ]
+test_sunday_keeps_its_copy_as_the_weekly_one() {
+  run_backup BACKUP_DATE="2026-12-13 03:17:00"
+  [ "$(dumps_in weekly)" = "mywallet-20261213-031700.dump" ]
 }
 
-test_makes_one_weekly_copy_per_week() {
-  run_backup BACKUP_DATE="2026-12-07 03:17:00"   # Monday
-  run_backup BACKUP_DATE="2026-12-08 03:17:00"   # Tuesday, same ISO week
-  [ "$(dumps_in weekly)" = "mywallet-20261207-031700.dump" ]
+test_sunday_deletes_the_daily_copies() {
+  for day in 07 08 09 10 11 12; do seed_copy daily "202612$day-031700"; done
+  run_backup BACKUP_DATE="2026-12-13 03:17:00"
+  [ -z "$(find "$STICK/daily" -type f)" ]
 }
 
-test_keeps_only_the_newest_weekly_copies() {
-  for day in 01 08 15 22; do seed_copy weekly "202611$day-031700"; done
-  run_backup KEEP_WEEKLY=2
-  [ "$(dumps_in weekly)" = "$(printf '%s\n' mywallet-20261122-031700.dump mywallet-20261206-031702.dump)" ]
+test_sunday_keeps_the_earlier_weekly_copies() {
+  seed_copy weekly 20261213-031700
+  run_backup BACKUP_DATE="2026-12-20 03:17:00"
+  [ "$(dumps_in weekly)" = "$(printf '%s\n' mywallet-20261213-031700.dump mywallet-20261220-031700.dump)" ]
+}
+
+test_weekly_copy_keeps_a_checksum_that_matches() {
+  run_backup BACKUP_DATE="2026-12-13 03:17:00"
+  (cd "$STICK/weekly" && sha256sum --check --status mywallet-20261213-031700.dump.sha256)
+}
+
+test_monday_makes_the_weekly_copy_when_the_pi_was_off_on_sunday() {
+  seed_copy daily 20261212-031700
+  run_backup BACKUP_DATE="2026-12-14 09:00:00"
+  [ "$(dumps_in weekly)" = "mywallet-20261214-090000.dump" ]
+}
+
+test_a_second_backup_on_sunday_is_a_daily_copy() {
+  seed_copy weekly 20261213-031700
+  run_backup BACKUP_DATE="2026-12-13 12:00:00"
+  [ "$(dumps_in daily)" = "mywallet-20261213-120000.dump" ]
+}
+
+test_first_sunday_of_the_month_keeps_its_copy_as_the_monthly_one() {
+  run_backup BACKUP_DATE="2027-01-03 03:17:00"
+  [ "$(dumps_in monthly)" = "$(printf '%s\n' mywallet-20261206-031700.dump mywallet-20270103-031700.dump)" ]
+}
+
+test_first_sunday_of_the_month_deletes_the_weekly_copies() {
+  for day in 13 20 27; do seed_copy weekly "202612$day-031700"; done
+  run_backup BACKUP_DATE="2027-01-03 03:17:00"
+  [ -z "$(find "$STICK/weekly" -type f)" ]
+}
+
+test_first_sunday_of_the_month_deletes_the_daily_copies() {
+  seed_copy weekly 20261227-031700
+  for day in 28 29 30 31; do seed_copy daily "202612$day-031700"; done
+  run_backup BACKUP_DATE="2027-01-03 03:17:00"
+  [ -z "$(find "$STICK/daily" -type f)" ]
+}
+
+test_days_before_the_first_sunday_stay_daily() {
+  seed_copy weekly 20261227-031700
+  run_backup BACKUP_DATE="2027-01-02 03:17:00"
+  [ "$(dumps_in daily)" = "mywallet-20270102-031700.dump" ]
+}
+
+test_the_first_backup_ever_is_the_monthly_one() {
+  rm -r "$STICK/monthly"
+  run_backup
+  [ "$(dumps_in monthly)" = "mywallet-20261212-031702.dump" ]
+}
+
+test_a_failed_first_sunday_backup_deletes_nothing() {
+  seed_copy weekly 20261227-031700
+  run_backup BACKUP_DATE="2027-01-03 03:17:00" FAKE_DUMP=fail
+  [ "$(dumps_in weekly)" = "mywallet-20261227-031700.dump" ]
+}
+
+test_deletes_monthly_copies_13_months_old() {
+  seed_copy monthly 20251102-031700
+  run_backup
+  [ "$(dumps_in monthly)" = "mywallet-20261206-031700.dump" ]
+}
+
+test_keeps_monthly_copies_12_months_old() {
+  seed_copy monthly 20251207-031700
+  run_backup
+  [ "$(dumps_in monthly)" = "$(printf '%s\n' mywallet-20251207-031700.dump mywallet-20261206-031700.dump)" ]
 }
 
 test_copies_the_pre_deploy_backups_to_the_stick() {
@@ -174,7 +239,7 @@ test_fails_when_pg_dump_fails() {
 
 test_leaves_no_partial_file_when_pg_dump_fails() {
   run_backup FAKE_DUMP=fail
-  [ -z "$(find "$STICK" -path "$STICK/.my-wallet-backups" -prune -o -type f -print)" ]
+  [ -z "$(find "$STICK/daily" -type f)" ]
 }
 
 test_fails_when_the_dump_does_not_pass_pg_restore_list() {
@@ -183,35 +248,35 @@ test_fails_when_the_dump_does_not_pass_pg_restore_list() {
 
 test_deletes_a_dump_that_does_not_pass_pg_restore_list() {
   run_backup FAKE_DUMP=corrupt
-  [ -z "$(find "$STICK" -path "$STICK/.my-wallet-backups" -prune -o -type f -print)" ]
+  [ -z "$(find "$STICK/daily" -type f)" ]
 }
 
 test_deletes_the_oldest_daily_copies_until_there_is_room() {
   # 6 copies: 1000 - 6*100 = 400 MB free, 600 MB needed -> the two oldest go (600 MB free), then the new dump.
-  for day in 01 02 03 04 05; do seed_copy daily "202612$day-031700"; done
-  seed_copy daily 20261205-120000
+  for day in 07 08 09 10 11; do seed_copy daily "202612$day-031700"; done
+  seed_copy daily 20261211-120000
   run_backup MIN_FREE_MB=600 FAKE_FREE_BASE_KB=$((1000 * 1024)) FAKE_FREE_PER_DUMP_KB=$((100 * 1024))
-  [ "$(dumps_in daily)" = "$(printf '%s\n' mywallet-20261203-031700.dump mywallet-20261204-031700.dump \
-      mywallet-20261205-031700.dump mywallet-20261205-120000.dump mywallet-20261206-031702.dump)" ]
+  [ "$(dumps_in daily)" = "$(printf '%s\n' mywallet-20261209-031700.dump mywallet-20261210-031700.dump \
+      mywallet-20261211-031700.dump mywallet-20261211-120000.dump mywallet-20261212-031702.dump)" ]
 }
 
 test_fails_without_a_new_dump_when_even_pruning_leaves_too_little_room() {
   # 300 MB minus 100 MB per copy can never reach 600 MB; the newest old copy must survive.
-  for day in 01 02 03; do seed_copy daily "202612$day-031700"; done
+  for day in 07 08 09; do seed_copy daily "202612$day-031700"; done
   run_backup MIN_FREE_MB=600 FAKE_FREE_BASE_KB=$((300 * 1024)) FAKE_FREE_PER_DUMP_KB=$((100 * 1024))
-  [ "$(dumps_in daily)" = "mywallet-20261203-031700.dump" ]
+  [ "$(dumps_in daily)" = "mywallet-20261209-031700.dump" ]
 }
 
 # --- pre-deploy mode (deploy.sh, before a release starts) ----------------------------------------------------------
 
 test_pre_deploy_writes_a_dump_named_after_the_release_into_pre_deploy() {
   run_pre_deploy build-12
-  grep -q '^PGDMP fake dump of mywallet$' "$STICK/pre-deploy/mywallet-before-build-12-20261206-031702.dump"
+  grep -q '^PGDMP fake dump of mywallet$' "$STICK/pre-deploy/mywallet-before-build-12-20261212-031702.dump"
 }
 
 test_pre_deploy_writes_a_checksum_that_matches_the_dump() {
   run_pre_deploy build-12
-  (cd "$STICK/pre-deploy" && sha256sum --check --status mywallet-before-build-12-20261206-031702.dump.sha256)
+  (cd "$STICK/pre-deploy" && sha256sum --check --status mywallet-before-build-12-20261212-031702.dump.sha256)
 }
 
 test_pre_deploy_makes_no_daily_copy() {
@@ -224,7 +289,7 @@ test_pre_deploy_keeps_only_the_newest_pre_deploy_copies() {
   seed_stick_pre_deploy mywallet-before-build-11-20261205-100000.dump "2026-12-05 10:00"
   run_pre_deploy build-12 KEEP_PRE_DEPLOY=2
   [ "$(dumps_in pre-deploy)" = "$(printf '%s\n' mywallet-before-build-11-20261205-100000.dump \
-      mywallet-before-build-12-20261206-031702.dump)" ]
+      mywallet-before-build-12-20261212-031702.dump)" ]
 }
 
 test_pre_deploy_refuses_to_run_when_the_stick_marker_is_missing() {
@@ -246,7 +311,7 @@ test_pre_deploy_waits_for_a_running_backup_instead_of_skipping() {
   command -v flock >/dev/null 2>&1 || return 0
   (exec 9>"$T/backup.lock"; flock 9; sleep 2) &
   sleep 0.5
-  run_pre_deploy build-12 && [ -f "$STICK/pre-deploy/mywallet-before-build-12-20261206-031702.dump" ]
+  run_pre_deploy build-12 && [ -f "$STICK/pre-deploy/mywallet-before-build-12-20261212-031702.dump" ]
 }
 
 # --- runner ------------------------------------------------------------------------------------------------------
