@@ -49,6 +49,29 @@
             <strong id="netSavings" class="money-income">EUR 0.00</strong>
             <small th:text="#{card.balance}">Balance</small>
         </section>
+        <section class="panel span-3" id="personBreakdown" hidden>
+            <div class="table-header">
+                <div>
+                    <h2 th:text="#{dashboard.perPerson}">Per person</h2>
+                    <p th:text="#{dashboard.perPersonDescription}">What each of you earned and spent, over all records.</p>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table class="person-breakdown-table">
+                    <thead>
+                    <tr>
+                        <th scope="col" th:text="#{person.label}">Person</th>
+                        <th scope="col" th:text="#{dashboard.earned}">Earned</th>
+                        <th scope="col" th:text="#{dashboard.incomeShare}">Share of income</th>
+                        <th scope="col" th:text="#{dashboard.spent}">Spent</th>
+                        <th scope="col" th:text="#{dashboard.leftOver}">Left over</th>
+                    </tr>
+                    </thead>
+                    <tbody id="personBreakdownTableBody"></tbody>
+                    <tfoot id="personBreakdownTableFoot"></tfoot>
+                </table>
+            </div>
+        </section>
         <section class="panel span-2">
             <div th:replace="~{fragments/home/chart}"></div>
         </section>

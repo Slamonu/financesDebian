@@ -3469,6 +3469,25 @@ a.secondary-action {
     margin: 0;
 }
 
+.person-breakdown-table td {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.person-breakdown-table tbody th,
+.person-breakdown-table tfoot th {
+    background: transparent;
+    color: var(--color-heading);
+    font-size: inherit;
+    text-transform: none;
+}
+
+.person-breakdown-table tfoot th,
+.person-breakdown-table tfoot td {
+    border-top: 2px solid var(--color-border-card);
+    font-weight: 700;
+}
+
 .invite-link-box {
     margin: 12px 0 18px;
 }

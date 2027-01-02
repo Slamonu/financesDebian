@@ -33,6 +33,10 @@
     const expenseFilterPersonSelect = document.getElementById("expenseFilterPersonSelect");
     const profitFilterPersonSelect = document.getElementById("profitFilterPersonSelect");
     const dashboardPersonFilter = document.getElementById("dashboardPersonFilter");
+    // Who earned and spent what in a shared account (#119); hidden while the account has one member.
+    const personBreakdown = document.getElementById("personBreakdown");
+    const personBreakdownTableBody = document.getElementById("personBreakdownTableBody");
+    const personBreakdownTableFoot = document.getElementById("personBreakdownTableFoot");
     const pageParameters = new URLSearchParams(window.location.search);
     // ?fromInvoice=<id> preselects a purchase invoice; ?expense=<id> opens that expense's invoice lines.
     let pendingInvoiceId = pageParameters.get("fromInvoice");
@@ -1403,6 +1407,7 @@
     }
 
     function renderTotals(allExpenses, allProfits) {
+        renderPersonBreakdown(allExpenses, allProfits);
         if (!totalExpenses || !totalProfits || !netSavings) {
             return;
         }
@@ -1417,6 +1422,44 @@
         netSavings.textContent = formatMoney(balance);
         netSavings.classList.toggle("money-income", balance >= 0);
         netSavings.classList.toggle("money-expense", balance < 0);
+    }
+
+    /** Each member's income, share of the income, spending and balance, whatever the Person filter says (#119). */
+    function renderPersonBreakdown(allExpenses, allProfits) {
+        if (!personBreakdown || !personBreakdownTableBody || !personBreakdownTableFoot) {
+            return;
+        }
+        personBreakdown.hidden = loadedMembers.length < 2;
+        const totalEarned = sumAmounts(allProfits);
+        personBreakdownTableBody.innerHTML = loadedMembers.map(member => {
+            const ofMember = record => String(record.personId) === String(member.id);
+            const name = member.you ? `${member.name} (${t("personYou", "you")})` : member.name;
+            return personBreakdownRow(name, sumAmounts(allProfits.filter(ofMember)), sumAmounts(allExpenses.filter(ofMember)),
+                totalEarned, `data-person-id="${escapeHtml(member.id)}"`);
+        }).join("");
+        personBreakdownTableFoot.innerHTML =
+            personBreakdownRow(t("personTotal", "Total"), totalEarned, sumAmounts(allExpenses), totalEarned, "");
+    }
+
+    function personBreakdownRow(name, earned, spent, totalEarned, attributes) {
+        const balance = earned - spent;
+        return `
+            <tr ${attributes}>
+                <th scope="row">${escapeHtml(name)}</th>
+                <td class="money-income">${escapeHtml(formatMoney(earned))}</td>
+                <td>${escapeHtml(formatShare(earned, totalEarned))}</td>
+                <td class="money-expense">${escapeHtml(formatMoney(spent))}</td>
+                <td class="${balance >= 0 ? "money-income" : "money-expense"}">${escapeHtml(formatMoney(balance))}</td>
+            </tr>
+        `;
+    }
+
+    /** A part of the total as a percentage; a dash while there is no income to share. */
+    function formatShare(part, total) {
+        if (!(total > 0)) {
+            return "–";
+        }
+        return new Intl.NumberFormat(i18n.locale || "en", {style: "percent", maximumFractionDigits: 1}).format(part / total);
     }
 
     /** The records of the person chosen in the dashboard Person filter, or all of them (#94). */
