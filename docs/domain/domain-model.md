@@ -221,6 +221,7 @@ There is no aggregate. Views:
 - **Left out of the charts**: Transactions whose Category (or its parent) is marked `excludedFromCharts` are not drawn in the overview, savings-per-month or monthly charts, but they still count in the period totals and in the savings total, so the balance stays right.
 - **Drill-down**: clicking a bar of the overview or monthly charts opens the Expenses or Incomes behind it, filtered to that bar's period (narrowed by the chart's own filters) (#92).
 - **Per person**: a Person filter (everyone, or one Member) narrows the period totals, every chart, the savings and the transactions table on the dashboard, and the Expenses and Incomes lists, to the Transactions of that Person (#94).
+- **Per-person breakdown**: for an Account with two or more Members, each Member's Σ Income, share of the Account's income, Σ Expenses and balance (= Income − Expenses), and the Account's total. It covers every Transaction and ignores the Person filter, so the Members can always be compared (#119).
 
 ### 5.7 Change history
 
