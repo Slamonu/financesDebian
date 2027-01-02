@@ -72,4 +72,14 @@ class SharedAccountPageContractTest {
         assertThat(read("src/main/resources/templates/dashboard.html"))
                 .contains("@{/js/people.js(v=${appVersion})}", "id=\"dashboardPersonFilter\"");
     }
+
+    @Test
+    void theDashboardHasAPerPersonBreakdownInBothLanguages() throws IOException {
+        assertThat(read("src/main/resources/templates/dashboard.html"))
+                .contains("id=\"personBreakdown\" hidden", "id=\"personBreakdownTableBody\"", "id=\"personBreakdownTableFoot\"");
+        assertThat(read("src/main/resources/messages.properties"))
+                .contains("dashboard.perPerson=", "dashboard.earned=", "dashboard.incomeShare=", "dashboard.spent=", "dashboard.leftOver=", "js.personTotal=");
+        assertThat(read("src/main/resources/messages_pt.properties"))
+                .contains("dashboard.perPerson=", "dashboard.earned=", "dashboard.incomeShare=", "dashboard.spent=", "dashboard.leftOver=", "js.personTotal=");
+    }
 }

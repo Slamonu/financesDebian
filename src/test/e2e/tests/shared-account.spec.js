@@ -170,6 +170,66 @@ test.describe("dashboard of a shared account", () => {
     });
 });
 
+/** The Per person table's rows, cell by cell. */
+function breakdownRows(page, sectionId) {
+    return page.locator(`#${sectionId} tr`).evaluateAll(rows =>
+        rows.map(row => [...row.cells].map(cell => cell.textContent.trim())));
+}
+
+test.describe("who earned and spent what (#119)", () => {
+    const EACH = [
+        ["E2E (you)", "€1,500.00", "55.6%", "€12.50", "€1,487.50"],
+        ["Ana", "€1,200.00", "44.4%", "€40.00", "€1,160.00"]
+    ];
+
+    test("the dashboard puts every member side by side", async ({page, api}) => {
+        shareTheAccount(api);
+        addRecords(api);
+        await page.goto("/dashboard");
+
+        await expect(page.locator("#personBreakdown")).toBeVisible();
+        await expect.poll(() => breakdownRows(page, "personBreakdownTableBody")).toEqual(EACH);
+    });
+
+    test("the last row is the account's total", async ({page, api}) => {
+        shareTheAccount(api);
+        addRecords(api);
+        await page.goto("/dashboard");
+
+        await expect.poll(() => breakdownRows(page, "personBreakdownTableFoot"))
+            .toEqual([["Total", "€2,700.00", "100%", "€52.50", "€2,647.50"]]);
+    });
+
+    test("the Person filter doesn't change it", async ({page, api}) => {
+        shareTheAccount(api);
+        addRecords(api);
+        await page.goto("/dashboard");
+        await expect(page.locator("#totalProfits")).toHaveText("€2,700.00");
+
+        await page.locator("#dashboardPersonFilter").selectOption("2");
+
+        await expect(page.locator("#totalProfits")).toHaveText("€1,200.00");
+        expect(await breakdownRows(page, "personBreakdownTableBody")).toEqual(EACH);
+    });
+
+    test("there is no share while nobody has an income", async ({page, api}) => {
+        shareTheAccount(api);
+        api.state.profits.length = 0;
+        await page.goto("/dashboard");
+
+        await expect(page.locator('#personBreakdownTableBody tr[data-person-id="2"] td').nth(1)).toHaveText("–");
+    });
+
+    test("an account of one doesn't show it", async ({page, api}) => {
+        addRecords(api);
+        await page.goto("/dashboard");
+        await expect(page.locator("#totalProfits")).toHaveText("€2,700.00");
+
+        await expect(page.locator("#personBreakdownTableFoot tr")).toHaveCount(1);
+        await expect(page.locator("#personBreakdown")).toBeHidden();
+    });
+});
+
 test.describe("an account of one", () => {
     test("shows no Person picker or filter", async ({page, api}) => {
         addRecords(api);
